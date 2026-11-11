@@ -25,3 +25,15 @@ public class RefreshToken : BaseEntity
     public bool IsActive => !IsRevoked && !IsExpired;
 }
 
+public class EmailLog : BaseEntity
+{
+    public long? RelatedUserId { get; set; }
+    public string RecipientEmail { get; set; } = string.Empty;
+    public string RecipientName { get; set; } = string.Empty;
+    public string Subject { get; set; } = string.Empty;
+    public string Content { get; set; } = string.Empty;
+    public string DeliveryMode { get; set; } = "OUTBOX_LOG";
+    public string Status { get; set; } = "SENT";
+    public string? ErrorMessage { get; set; }
+}
+
