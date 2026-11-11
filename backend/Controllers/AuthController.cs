@@ -26,10 +26,20 @@ public class AuthController : ControllerBase
         return StatusCode(result.StatusCode, result);
     }
 
+    [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request)
     {
-        var result = await _authService.RegisterAsync(request);
+        var actorRole = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        var result = await _authService.RegisterAsync(request, actorRole);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
+    [HttpPost("provision-tenant")]
+    public async Task<IActionResult> ProvisionTenant([FromBody] ProvisionTenantRequest request)
+    {
+        var result = await _authService.ProvisionTenantAccountAsync(request);
         return StatusCode(result.StatusCode, result);
     }
 
@@ -38,6 +48,35 @@ public class AuthController : ControllerBase
     {
         var result = await _authService.RefreshTokenAsync(request);
         return StatusCode(result.StatusCode, result);
+    }
+
+    [Authorize]
+    [HttpGet("verify")]
+    public IActionResult VerifyToken()
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!long.TryParse(userIdStr, out var userId))
+        {
+            return Unauthorized(ApiResponse<object>.Fail("Token không hợp lệ.", 401));
+        }
+
+        DateTime? expiresAt = null;
+        if (long.TryParse(User.FindFirstValue("exp"), out var expSeconds))
+        {
+            expiresAt = DateTimeOffset.FromUnixTimeSeconds(expSeconds).UtcDateTime;
+        }
+
+        var verification = new TokenVerificationDto
+        {
+            Valid = true,
+            UserId = userId,
+            Username = User.FindFirstValue(ClaimTypes.Name) ?? string.Empty,
+            FullName = User.FindFirstValue("fullName") ?? string.Empty,
+            Role = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty,
+            ExpiresAt = expiresAt
+        };
+
+        return Ok(ApiResponse<TokenVerificationDto>.Ok(verification, "Token hợp lệ."));
     }
 
     [Authorize]
@@ -58,7 +97,17 @@ public class AuthController : ControllerBase
     [HttpGet("users")]
     public async Task<IActionResult> GetAllUsers()
     {
-        var result = await _authService.GetAllUsersAsync();
+        var actorRole = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        var result = await _authService.GetAllUsersAsync(actorRole);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
+    [HttpGet("email-logs")]
+    public async Task<IActionResult> GetEmailLogs()
+    {
+        var actorRole = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        var result = await _authService.GetEmailLogsAsync(actorRole);
         return StatusCode(result.StatusCode, result);
     }
 
@@ -66,7 +115,9 @@ public class AuthController : ControllerBase
     [HttpPatch("users/{id:long}/status")]
     public async Task<IActionResult> UpdateUserStatus(long id, [FromBody] UpdateUserStatusRequest request)
     {
-        var result = await _authService.UpdateUserStatusAsync(id, request.IsActive);
+        var actorRole = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId);
+        var result = await _authService.UpdateUserStatusAsync(id, request.IsActive, actorRole, currentUserId);
         return StatusCode(result.StatusCode, result);
     }
 

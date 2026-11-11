@@ -1,3 +1,4 @@
+using System;
 using System.ComponentModel.DataAnnotations;
 
 namespace RentalManagement.Backend.Models.DTOs;
@@ -68,4 +69,52 @@ public class AuthResponse
     public string AccessToken { get; set; } = string.Empty;
     public string RefreshToken { get; set; } = string.Empty;
     public UserDto User { get; set; } = null!;
+}
+
+public class TokenVerificationDto
+{
+    public bool Valid { get; set; }
+    public long UserId { get; set; }
+    public string Username { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Role { get; set; } = string.Empty;
+    public DateTime? ExpiresAt { get; set; }
+}
+
+public class ProvisionTenantRequest
+{
+    public long? TenantProfileId { get; set; }
+
+    [Required(ErrorMessage = "Họ và tên khách thuê là bắt buộc.")]
+    public string FullName { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Số điện thoại là bắt buộc.")]
+    public string Phone { get; set; } = string.Empty;
+
+    [EmailAddress(ErrorMessage = "Email không đúng định dạng.")]
+    public string? Email { get; set; }
+
+    public string? Username { get; set; }
+    public string? Password { get; set; }
+}
+
+public class ProvisionTenantResponse
+{
+    public UserDto User { get; set; } = null!;
+    public bool IsNewlyCreated { get; set; }
+    public string? InitialPassword { get; set; }
+    public bool EmailSent { get; set; }
+    public string EmailStatus { get; set; } = string.Empty;
+}
+
+public class EmailLogDto
+{
+    public long Id { get; set; }
+    public string RecipientEmail { get; set; } = string.Empty;
+    public string RecipientName { get; set; } = string.Empty;
+    public string Subject { get; set; } = string.Empty;
+    public string Content { get; set; } = string.Empty;
+    public string DeliveryMode { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
 }

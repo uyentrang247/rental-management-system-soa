@@ -19,11 +19,13 @@ namespace RentalManagement.Backend.Services;
 public interface IAuthService
 {
     Task<ApiResponse<AuthResponse>> LoginAsync(LoginRequest request);
-    Task<ApiResponse<UserDto>> RegisterAsync(RegisterRequest request);
+    Task<ApiResponse<UserDto>> RegisterAsync(RegisterRequest request, string actorRole);
+    Task<ApiResponse<ProvisionTenantResponse>> ProvisionTenantAccountAsync(ProvisionTenantRequest request);
     Task<ApiResponse<AuthResponse>> RefreshTokenAsync(RefreshTokenRequest request);
     Task<ApiResponse<UserDto>> GetUserByIdAsync(long userId);
-    Task<ApiResponse<List<UserDto>>> GetAllUsersAsync();
-    Task<ApiResponse<UserDto>> UpdateUserStatusAsync(long userId, bool isActive);
+    Task<ApiResponse<List<UserDto>>> GetAllUsersAsync(string actorRole);
+    Task<ApiResponse<List<EmailLogDto>>> GetEmailLogsAsync(string actorRole);
+    Task<ApiResponse<UserDto>> UpdateUserStatusAsync(long userId, bool isActive, string actorRole, long currentUserId);
     Task<ApiResponse<bool>> ChangePasswordAsync(long userId, ChangePasswordRequest request);
 }
 
@@ -31,17 +33,21 @@ public class AuthService : IAuthService
 {
     private readonly AppDbContext _context;
     private readonly IConfiguration _config;
+    private readonly IEmailService _emailService;
 
-    public AuthService(AppDbContext context, IConfiguration config)
+    public AuthService(AppDbContext context, IConfiguration config, IEmailService emailService)
     {
         _context = context;
         _config = config;
+        _emailService = emailService;
     }
 
     public async Task<ApiResponse<AuthResponse>> LoginAsync(LoginRequest request)
     {
+        var loginKey = request.Username.Trim();
         var user = await _context.Users
-            .FirstOrDefaultAsync(u => u.Username == request.Username && !u.IsDeleted);
+            .FirstOrDefaultAsync(u => !u.IsDeleted &&
+                (u.Username == loginKey || u.Email == loginKey || u.Phone == loginKey));
 
         if (user == null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
@@ -50,7 +56,7 @@ public class AuthService : IAuthService
 
         if (!user.IsActive)
         {
-            return ApiResponse<AuthResponse>.Fail("Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản lý.", 403);
+            return ApiResponse<AuthResponse>.Fail("Tài khoản của bạn đã bị khóa quyền truy cập. Vui lòng liên hệ quản lý.", 403);
         }
 
         var accessToken = GenerateJwtToken(user);
@@ -66,24 +72,30 @@ public class AuthService : IAuthService
         return ApiResponse<AuthResponse>.Ok(response, "Đăng nhập thành công.");
     }
 
-    public async Task<ApiResponse<UserDto>> RegisterAsync(RegisterRequest request)
+    public async Task<ApiResponse<UserDto>> RegisterAsync(RegisterRequest request, string actorRole)
     {
+        var allowedRoles = new[] { UserRoles.Admin, UserRoles.Landlord, UserRoles.Tenant };
+        var role = allowedRoles.Contains(request.Role?.ToUpper())
+            ? request.Role!.ToUpper()
+            : UserRoles.Tenant;
+
+        if (actorRole != UserRoles.Admin && role != UserRoles.Tenant)
+        {
+            return ApiResponse<UserDto>.Fail("Chỉ Quản trị viên mới được phép tạo tài khoản Chủ trọ hoặc Quản trị.", 403);
+        }
+
+        var normalizedUsername = request.Username.Trim();
         var exists = await _context.Users
-            .AnyAsync(u => u.Username == request.Username && !u.IsDeleted);
+            .AnyAsync(u => u.Username == normalizedUsername && !u.IsDeleted);
 
         if (exists)
         {
             return ApiResponse<UserDto>.Fail("Tên đăng nhập đã tồn tại trong hệ thống.", 409);
         }
 
-        var allowedRoles = new[] { UserRoles.Admin, UserRoles.Landlord, UserRoles.Tenant };
-        var role = allowedRoles.Contains(request.Role?.ToUpper())
-            ? request.Role!.ToUpper()
-            : UserRoles.Tenant;
-
         var user = new User
         {
-            Username = request.Username.Trim(),
+            Username = normalizedUsername,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
             FullName = request.FullName.Trim(),
             Email = request.Email?.Trim(),
@@ -95,7 +107,104 @@ public class AuthService : IAuthService
         _context.Users.Add(user);
         await _context.SaveChangesAsync();
 
-        return ApiResponse<UserDto>.Ok(MapToDto(user), "Tạo tài khoản thành công.");
+        var emailResult = await _emailService.SendAccountCredentialsAsync(
+            user.Email,
+            user.FullName,
+            user.Username,
+            request.Password,
+            user.Role,
+            "Tài khoản của bạn đã được cấp trên Hệ thống Quản lý Nhà trọ.",
+            user.Id);
+
+        return ApiResponse<UserDto>.Ok(MapToDto(user), $"Cấp tài khoản thành công. {emailResult.Message}");
+    }
+
+    public async Task<ApiResponse<ProvisionTenantResponse>> ProvisionTenantAccountAsync(ProvisionTenantRequest request)
+    {
+        var phone = request.Phone.Trim();
+        var existingUser = await _context.Users
+            .FirstOrDefaultAsync(u => !u.IsDeleted && u.Role == UserRoles.Tenant &&
+                (u.Phone == phone || (!string.IsNullOrEmpty(request.Username) && u.Username == request.Username.Trim())));
+
+        if (existingUser != null)
+        {
+            if (!existingUser.IsActive)
+            {
+                existingUser.IsActive = true;
+                existingUser.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+            }
+
+            await LinkTenantProfileAsync(request.TenantProfileId, existingUser.Id);
+
+            return ApiResponse<ProvisionTenantResponse>.Ok(new ProvisionTenantResponse
+            {
+                User = MapToDto(existingUser),
+                IsNewlyCreated = false,
+                InitialPassword = null,
+                EmailSent = false,
+                EmailStatus = "Tài khoản khách thuê đã tồn tại nên đã được kích hoạt lại."
+            }, "Đã kích hoạt lại tài khoản khách thuê hiện có.");
+        }
+
+        var baseUsername = !string.IsNullOrWhiteSpace(request.Username) ? request.Username.Trim() : phone;
+        var candidateUsername = baseUsername;
+        var suffix = 1;
+        while (await _context.Users.AnyAsync(u => u.Username == candidateUsername && !u.IsDeleted))
+        {
+            candidateUsername = $"{baseUsername}_{suffix++}";
+        }
+
+        var rawPassword = !string.IsNullOrWhiteSpace(request.Password) && request.Password.Trim().Length >= 6
+            ? request.Password.Trim()
+            : (phone.Length >= 6 ? phone : "Tro123456");
+
+        var newUser = new User
+        {
+            Username = candidateUsername,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(rawPassword),
+            FullName = request.FullName.Trim(),
+            Email = request.Email?.Trim(),
+            Phone = phone,
+            Role = UserRoles.Tenant,
+            IsActive = true
+        };
+
+        _context.Users.Add(newUser);
+        await _context.SaveChangesAsync();
+
+        await LinkTenantProfileAsync(request.TenantProfileId, newUser.Id);
+
+        var emailResult = await _emailService.SendAccountCredentialsAsync(
+            newUser.Email,
+            newUser.FullName,
+            newUser.Username,
+            rawPassword,
+            newUser.Role,
+            "Hợp đồng thuê phòng của bạn vừa được kích hoạt.",
+            newUser.Id);
+
+        return ApiResponse<ProvisionTenantResponse>.Ok(new ProvisionTenantResponse
+        {
+            User = MapToDto(newUser),
+            IsNewlyCreated = true,
+            InitialPassword = rawPassword,
+            EmailSent = emailResult.Sent,
+            EmailStatus = emailResult.Message
+        }, $"Hệ thống đã tự động cấp tài khoản cho Khách thuê. {emailResult.Message}");
+    }
+
+    private async Task LinkTenantProfileAsync(long? tenantProfileId, long userId)
+    {
+        if (!tenantProfileId.HasValue) return;
+        var profile = await _context.TenantProfiles
+            .FirstOrDefaultAsync(t => t.Id == tenantProfileId.Value && !t.IsDeleted);
+        if (profile != null && profile.UserId != userId)
+        {
+            profile.UserId = userId;
+            profile.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+        }
     }
 
     public async Task<ApiResponse<AuthResponse>> RefreshTokenAsync(RefreshTokenRequest request)
@@ -145,10 +254,17 @@ public class AuthService : IAuthService
         return ApiResponse<UserDto>.Ok(MapToDto(user));
     }
 
-    public async Task<ApiResponse<List<UserDto>>> GetAllUsersAsync()
+    public async Task<ApiResponse<List<UserDto>>> GetAllUsersAsync(string actorRole)
     {
-        var users = await _context.Users
-            .Where(u => !u.IsDeleted)
+        var query = _context.Users.AsNoTracking().Where(u => !u.IsDeleted);
+
+        // Chủ trọ chỉ xem và quản lý tài khoản Khách thuê (FR-02)
+        if (actorRole != UserRoles.Admin)
+        {
+            query = query.Where(u => u.Role == UserRoles.Tenant);
+        }
+
+        var users = await query
             .OrderByDescending(u => u.CreatedAt)
             .Select(u => MapToDto(u))
             .ToListAsync();
@@ -156,7 +272,30 @@ public class AuthService : IAuthService
         return ApiResponse<List<UserDto>>.Ok(users);
     }
 
-    public async Task<ApiResponse<UserDto>> UpdateUserStatusAsync(long userId, bool isActive)
+    public async Task<ApiResponse<List<EmailLogDto>>> GetEmailLogsAsync(string actorRole)
+    {
+        var query = from e in _context.EmailLogs.AsNoTracking()
+                    where !e.IsDeleted
+                    join u in _context.Users.AsNoTracking() on e.RelatedUserId equals u.Id into ug
+                    from user in ug.DefaultIfEmpty()
+                    where actorRole == UserRoles.Admin || (user != null && user.Role == UserRoles.Tenant)
+                    orderby e.CreatedAt descending
+                    select new EmailLogDto
+                    {
+                        Id = e.Id,
+                        RecipientEmail = e.RecipientEmail,
+                        RecipientName = e.RecipientName,
+                        Subject = e.Subject,
+                        Content = e.Content,
+                        DeliveryMode = e.DeliveryMode,
+                        Status = e.Status,
+                        CreatedAt = e.CreatedAt
+                    };
+
+        return ApiResponse<List<EmailLogDto>>.Ok(await query.Take(20).ToListAsync());
+    }
+
+    public async Task<ApiResponse<UserDto>> UpdateUserStatusAsync(long userId, bool isActive, string actorRole, long currentUserId)
     {
         var user = await _context.Users
             .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted);
@@ -164,6 +303,16 @@ public class AuthService : IAuthService
         if (user == null)
         {
             return ApiResponse<UserDto>.Fail("Không tìm thấy tài khoản.", 404);
+        }
+
+        if (user.Id == currentUserId && !isActive)
+        {
+            return ApiResponse<UserDto>.Fail("Không thể tự khóa tài khoản đang đăng nhập.", 400);
+        }
+
+        if (actorRole != UserRoles.Admin && user.Role != UserRoles.Tenant)
+        {
+            return ApiResponse<UserDto>.Fail("Chủ trọ chỉ được phép khóa/mở khóa tài khoản Khách thuê.", 403);
         }
 
         user.IsActive = isActive;
