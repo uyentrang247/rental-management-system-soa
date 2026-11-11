@@ -1,0 +1,40 @@
+@model RentalManagement.Frontend.Models.DashboardSummaryViewModel
+@{
+    ViewData["Title"] = "Giám Sát Dịch Vụ SOA";
+}
+
+<div class="card border shadow-sm">
+    <div class="card-header bg-white fw-semibold">
+        Danh sách Dịch vụ (Service Registry)
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Dịch vụ</th>
+                    <th>Đường dẫn API</th>
+                    <th>Tình trạng</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var svc in Model.ServicesStatus)
+                {
+                    <tr>
+                        <td class="fw-medium">@svc.ServiceName</td>
+                        <td><code>@svc.Endpoint</code></td>
+                        <td>
+                            @if (svc.Status == "Online")
+                            {
+                                <span class="badge bg-success">Online</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">@svc.Status</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

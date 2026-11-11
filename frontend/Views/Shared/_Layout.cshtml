@@ -1,3 +1,15 @@
+@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+@{
+    var token = HttpContextAccessor.HttpContext?.Session.GetString("AccessToken");
+    var fullName = HttpContextAccessor.HttpContext?.Session.GetString("FullName");
+    var role = HttpContextAccessor.HttpContext?.Session.GetString("Role");
+    var isAuthenticated = !string.IsNullOrEmpty(token);
+
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+    var currentTab = Context.Request.Query["tab"].ToString();
+}
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -5,53 +17,287 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - Quản Lý Nhà Trọ SOA</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <style>
+        .sidebar {
+            width: 265px;
+            min-height: 100vh;
+        }
+        .sidebar .nav-link {
+            color: #334155;
+            border-radius: 6px;
+            padding: 8px 12px;
+            font-size: 0.92rem;
+            margin-bottom: 2px;
+        }
+        .sidebar .nav-link:hover {
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+        .sidebar .nav-link.active {
+            background-color: #0f172a;
+            color: #ffffff;
+            font-weight: 500;
+        }
+        .sidebar-heading {
+            font-size: 0.72rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #64748b;
+            padding: 12px 12px 4px;
+        }
+    </style>
 </head>
-<body>
-    <header>
-        <nav class="navbar navbar-expand-lg navbar-dark bg-dark border-bottom shadow-sm mb-3">
-            <div class="container">
-                <a class="navbar-brand fw-bold" asp-controller="Rooms" asp-action="Index">
-                    QUẢN LÝ NHÀ TRỌ (SOA)
+<body class="bg-light">
+    @if (isAuthenticated)
+    {
+        <div class="d-flex">
+            <!-- Sidebar theo phân quyền -->
+            <aside class="sidebar bg-white border-end d-flex flex-column p-3">
+                <a class="d-flex align-items-center text-decoration-none text-dark mb-3 pb-3 border-bottom"
+                   asp-controller="Dashboard" asp-action="@(role == "TENANT" ? "TenantHome" : "Index")">
+                    <i class="bi bi-building fs-4 me-2"></i>
+                    <div>
+                        <div class="fw-bold lh-1">QUẢN LÝ TRỌ</div>
+                        <small class="text-muted" style="font-size: 0.75rem;">Kiến trúc SOA</small>
+                    </div>
                 </a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarContent">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="collapse navbar-collapse" id="navbarContent">
-                    <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-                        <li class="nav-item">
-                            <a class="nav-link" asp-controller="Rooms" asp-action="Index">Phòng Trọ</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" asp-controller="Contracts" asp-action="Index">Hợp Đồng</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" asp-controller="Billing" asp-action="Index">Hóa Đơn & VietQR</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" asp-controller="Commerce" asp-action="Index">Dịch Vụ & Lãi/Lỗ</a>
-                        </li>
-                    </ul>
-                    <ul class="navbar-nav">
-                        <li class="nav-item">
-                            <a class="btn btn-outline-light btn-sm" asp-controller="Auth" asp-action="Login">Đăng Nhập</a>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-        </nav>
-    </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
-    </div>
 
-    <footer class="border-top footer text-muted text-center py-3 mt-4">
-        <div class="container">
-            &copy; 2026 - Hệ Thống Quản Lý Phòng Trọ (SOA)
+                <ul class="nav flex-column flex-grow-1">
+                    @if (role == "ADMIN")
+                    {
+                        <li class="sidebar-heading">Quản trị hệ thống</li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Dashboard" && currentAction == "Index" ? "active" : "")"
+                               asp-controller="Dashboard" asp-action="Index">
+                                <i class="bi bi-speedometer2 me-2"></i> Tổng quan hệ thống
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Auth" && currentAction == "Users" ? "active" : "")"
+                               asp-controller="Auth" asp-action="Users">
+                                <i class="bi bi-people me-2"></i> Tài khoản & Phân quyền
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Rooms" ? "active" : "")"
+                               href="/Rooms?tab=branches">
+                                <i class="bi bi-geo-alt me-2"></i> Chuỗi chi nhánh
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Dashboard" && currentAction == "SystemHealth" ? "active" : "")"
+                               asp-controller="Dashboard" asp-action="SystemHealth">
+                                <i class="bi bi-hdd-network me-2"></i> Giám sát Dịch vụ SOA
+                            </a>
+                        </li>
+                    }
+                    else if (role == "LANDLORD")
+                    {
+                        <li class="sidebar-heading">Tổng quan</li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Dashboard" ? "active" : "")"
+                               asp-controller="Dashboard" asp-action="Index">
+                                <i class="bi bi-speedometer2 me-2"></i> Tổng quan kinh doanh
+                            </a>
+                        </li>
+
+                        <li class="sidebar-heading">Phòng & Hợp đồng</li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Rooms" && currentTab == "branches" ? "active" : "")"
+                               href="/Rooms?tab=branches">
+                                <i class="bi bi-map me-2"></i> Chi nhánh & Bản đồ
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Rooms" && string.IsNullOrEmpty(currentTab) ? "active" : "")"
+                               asp-controller="Rooms" asp-action="Index">
+                                <i class="bi bi-door-open me-2"></i> Quản lý Phòng trọ
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Contracts" ? "active" : "")"
+                               asp-controller="Contracts" asp-action="Index">
+                                <i class="bi bi-file-earmark-text me-2"></i> Khách thuê & Hợp đồng
+                            </a>
+                        </li>
+
+                        <li class="sidebar-heading">Tài chính & Điện nước</li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Billing" && currentTab == "meters" ? "active" : "")"
+                               href="/Billing?tab=meters">
+                                <i class="bi bi-lightning-charge me-2"></i> Ghi chỉ số Điện - Nước
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Billing" && string.IsNullOrEmpty(currentTab) ? "active" : "")"
+                               asp-controller="Billing" asp-action="Index">
+                                <i class="bi bi-qr-code-scan me-2"></i> Hóa đơn & VietQR
+                            </a>
+                        </li>
+
+                        <li class="sidebar-heading">Thương mại & Lãi/Lỗ</li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Commerce" && currentTab == "expenses" ? "active" : "")"
+                               href="/Commerce?tab=expenses">
+                                <i class="bi bi-receipt me-2"></i> Chi phí EVN / Nước / Rác
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Commerce" && string.IsNullOrEmpty(currentTab) ? "active" : "")"
+                               asp-controller="Commerce" asp-action="Index">
+                                <i class="bi bi-shop me-2"></i> Dịch vụ tiện ích nội khu
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Commerce" && currentTab == "profit" ? "active" : "")"
+                               href="/Commerce?tab=profit">
+                                <i class="bi bi-graph-up-arrow me-2"></i> Đối soát Lãi / Lỗ
+                            </a>
+                        </li>
+
+                        <li class="sidebar-heading">Vận hành</li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Commerce" && currentTab == "tickets" ? "active" : "")"
+                               href="/Commerce?tab=tickets">
+                                <i class="bi bi-tools me-2"></i> Báo hỏng & Sửa chữa
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Auth" && currentAction == "Users" ? "active" : "")"
+                               asp-controller="Auth" asp-action="Users">
+                                <i class="bi bi-person-lines-fill me-2"></i> Tài khoản Khách thuê
+                            </a>
+                        </li>
+                    }
+                    else if (role == "TENANT")
+                    {
+                        <li class="sidebar-heading">Cổng người thuê</li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Dashboard" ? "active" : "")"
+                               asp-controller="Dashboard" asp-action="TenantHome">
+                                <i class="bi bi-house-door me-2"></i> Phòng trọ của tôi
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Rooms" ? "active" : "")"
+                               asp-controller="Rooms" asp-action="Index">
+                                <i class="bi bi-search me-2"></i> Tìm chi nhánh / Phòng trống
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Billing" ? "active" : "")"
+                               asp-controller="Billing" asp-action="Index">
+                                <i class="bi bi-qr-code me-2"></i> Hóa đơn & Thanh toán QR
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Commerce" && string.IsNullOrEmpty(currentTab) ? "active" : "")"
+                               asp-controller="Commerce" asp-action="Index">
+                                <i class="bi bi-cart me-2"></i> Đặt dịch vụ nội khu
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Commerce" && currentTab == "tickets" ? "active" : "")"
+                               href="/Commerce?tab=tickets">
+                                <i class="bi bi-wrench me-2"></i> Báo hỏng & Sự cố
+                            </a>
+                        </li>
+                    }
+
+                    <li class="sidebar-heading">Cá nhân</li>
+                    <li class="nav-item">
+                        <a class="nav-link @(currentController == "Auth" && currentAction == "Profile" ? "active" : "")"
+                           asp-controller="Auth" asp-action="Profile">
+                            <i class="bi bi-person-badge me-2"></i> Hồ sơ cá nhân
+                        </a>
+                    </li>
+                </ul>
+
+                <div class="border-top pt-3 mt-3">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <div class="text-truncate me-2">
+                            <div class="fw-semibold small text-dark text-truncate">@fullName</div>
+                            <span class="badge bg-secondary" style="font-size: 0.7rem;">@role</span>
+                        </div>
+                        <a class="btn btn-outline-secondary btn-sm" asp-controller="Auth" asp-action="Logout" title="Đăng xuất">
+                            <i class="bi bi-box-arrow-right"></i>
+                        </a>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Nội dung chính -->
+            <div class="flex-grow-1 d-flex flex-column min-vh-100">
+                <header class="bg-white border-bottom px-4 py-3 d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 text-dark fw-semibold">@ViewData["Title"]</h6>
+                    <div class="small text-muted">
+                        Vai trò hiện tại: <span class="fw-semibold text-dark">@role</span>
+                    </div>
+                </header>
+
+                <main class="p-4 flex-grow-1">
+                    @if (TempData["SuccessMessage"] != null)
+                    {
+                        <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
+                            @TempData["SuccessMessage"]
+                            <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button>
+                        </div>
+                    }
+                    @if (TempData["ErrorMessage"] != null)
+                    {
+                        <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
+                            @TempData["ErrorMessage"]
+                            <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button>
+                        </div>
+                    }
+
+                    @RenderBody()
+                </main>
+            </div>
         </div>
-    </footer>
+    }
+    else
+    {
+        <!-- Giao diện tối giản khi chưa đăng nhập -->
+        <header>
+            <nav class="navbar navbar-light bg-white border-bottom mb-4">
+                <div class="container">
+                    <a class="navbar-brand fw-semibold text-dark" asp-controller="Auth" asp-action="Login">
+                        <i class="bi bi-building me-1"></i> Hệ Thống Quản Lý Nhà Trọ (SOA)
+                    </a>
+                    <div>
+                        <a class="btn btn-outline-secondary btn-sm me-2" asp-controller="Auth" asp-action="Register">Đăng ký</a>
+                        <a class="btn btn-dark btn-sm" asp-controller="Auth" asp-action="Login">Đăng nhập</a>
+                    </div>
+                </div>
+            </nav>
+        </header>
+
+        <div class="container">
+            @if (TempData["SuccessMessage"] != null)
+            {
+                <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
+                    @TempData["SuccessMessage"]
+                    <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button>
+                </div>
+            }
+            @if (TempData["ErrorMessage"] != null)
+            {
+                <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
+                    @TempData["ErrorMessage"]
+                    <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button>
+                </div>
+            }
+
+            <main role="main" class="pb-4">
+                @RenderBody()
+            </main>
+        </div>
+    }
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)

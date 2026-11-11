@@ -1,0 +1,78 @@
+@model RentalManagement.Frontend.Models.ChangePasswordViewModel
+@using RentalManagement.Frontend.Models
+@{
+    ViewData["Title"] = "Hồ Sơ Cá Nhân";
+    var user = ViewBag.UserInfo as UserViewModel;
+}
+
+<div class="row g-4">
+    <div class="col-md-5">
+        <div class="card border shadow-sm">
+            <div class="card-header bg-white fw-semibold">
+                Thông tin tài khoản
+            </div>
+            <div class="card-body">
+                @if (user != null)
+                {
+                    <div class="mb-2">
+                        <span class="text-muted small">Tên đăng nhập:</span>
+                        <div class="fw-semibold">@user.Username</div>
+                    </div>
+                    <div class="mb-2">
+                        <span class="text-muted small">Họ và tên:</span>
+                        <div class="fw-semibold">@user.FullName</div>
+                    </div>
+                    <div class="mb-2">
+                        <span class="text-muted small">Email:</span>
+                        <div>@(user.Email ?? "-")</div>
+                    </div>
+                    <div class="mb-2">
+                        <span class="text-muted small">Số điện thoại:</span>
+                        <div>@(user.Phone ?? "-")</div>
+                    </div>
+                    <div>
+                        <span class="text-muted small">Vai trò:</span>
+                        <div><span class="badge bg-secondary">@user.Role</span></div>
+                    </div>
+                }
+                else
+                {
+                    <p class="text-muted mb-0">Không tải được thông tin người dùng.</p>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-7">
+        <div class="card border shadow-sm">
+            <div class="card-header bg-white fw-semibold">
+                Đổi mật khẩu
+            </div>
+            <div class="card-body">
+                <form asp-action="ChangePassword" method="post">
+                    @Html.AntiForgeryToken()
+
+                    <div class="mb-3">
+                        <label asp-for="CurrentPassword" class="form-label">Mật khẩu hiện tại</label>
+                        <input asp-for="CurrentPassword" type="password" class="form-control" />
+                        <span asp-validation-for="CurrentPassword" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="NewPassword" class="form-label">Mật khẩu mới</label>
+                        <input asp-for="NewPassword" type="password" class="form-control" />
+                        <span asp-validation-for="NewPassword" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="ConfirmPassword" class="form-label">Xác nhận mật khẩu mới</label>
+                        <input asp-for="ConfirmPassword" type="password" class="form-control" />
+                        <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+                    </div>
+
+                    <button type="submit" class="btn btn-dark">Cập nhật mật khẩu</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
