@@ -52,30 +52,6 @@ public class DashboardController : Controller
         return View(summary);
     }
 
-    public async Task<IActionResult> SystemHealth()
-    {
-        var role = HttpContext.Session.GetString("Role");
-        if (string.IsNullOrEmpty(role)) return RedirectToAction("Login", "Auth");
-        if (role != "ADMIN") return RedirectToAction("AccessDenied", "Auth");
-
-        var summary = new DashboardSummaryViewModel();
-        try
-        {
-            var response = await _apiClient.GetAsync("/api/dashboard/summary");
-            if (response.IsSuccessStatusCode)
-            {
-                var apiResult = await response.Content.ReadFromJsonAsync<ApiResponse<DashboardSummaryViewModel>>();
-                if (apiResult?.Data != null) summary = apiResult.Data;
-            }
-        }
-        catch (Exception)
-        {
-            ViewBag.ErrorMessage = "Lỗi kết nối API.";
-        }
-
-        return View(summary);
-    }
-
     public IActionResult TenantHome()
     {
         var token = HttpContext.Session.GetString("AccessToken");
@@ -87,3 +63,4 @@ public class DashboardController : Controller
         return View();
     }
 }
+

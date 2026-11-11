@@ -25,3 +25,4 @@ public class DashboardController : ControllerBase
         return StatusCode(result.StatusCode, result);
     }
 }
+

@@ -1,3 +1,4 @@
+using System;
 using System.ComponentModel.DataAnnotations;
 
 namespace RentalManagement.Frontend.Models;
@@ -77,13 +78,27 @@ public class DashboardSummaryViewModel
     public int ActiveUsers { get; set; }
     public int LandlordCount { get; set; }
     public int TenantCount { get; set; }
-    public System.Collections.Generic.List<ServiceStatusViewModel> ServicesStatus { get; set; } = new();
+
+    public int TotalBranches { get; set; }
+    public int TotalRooms { get; set; }
+    public int AvailableRooms { get; set; }
+    public int OccupiedRooms { get; set; }
+    public int MaintenanceRooms { get; set; }
+    public int ActiveContracts { get; set; }
+    public int UnpaidInvoices { get; set; }
+    public int OpenTickets { get; set; }
+    public int WaitlistCount { get; set; }
 }
 
-public class ServiceStatusViewModel
+public class EmailLogViewModel
 {
-    public string ServiceName { get; set; } = string.Empty;
-    public string Endpoint { get; set; } = string.Empty;
+    public long Id { get; set; }
+    public string RecipientEmail { get; set; } = string.Empty;
+    public string RecipientName { get; set; } = string.Empty;
+    public string Subject { get; set; } = string.Empty;
+    public string Content { get; set; } = string.Empty;
+    public string DeliveryMode { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
 }
 
