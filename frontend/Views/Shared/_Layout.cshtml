@@ -15,21 +15,26 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - Quản Lý Nhà Trọ SOA</title>
+    <title>@ViewData["Title"] - Hệ Thống Quản Lý Nhà Trọ</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <style>
         .sidebar {
-            width: 265px;
+            width: 270px;
+            min-width: 270px;
+            flex-shrink: 0;
             min-height: 100vh;
         }
         .sidebar .nav-link {
             color: #334155;
             border-radius: 6px;
-            padding: 8px 12px;
-            font-size: 0.92rem;
+            padding: 9px 12px;
+            font-size: 0.9rem;
             margin-bottom: 2px;
+            display: flex;
+            align-items: center;
+            white-space: nowrap;
         }
         .sidebar .nav-link:hover {
             background-color: #f1f5f9;
@@ -47,6 +52,7 @@
             letter-spacing: 0.05em;
             color: #64748b;
             padding: 12px 12px 4px;
+            white-space: nowrap;
         }
     </style>
 </head>
@@ -58,10 +64,10 @@
             <aside class="sidebar bg-white border-end d-flex flex-column p-3">
                 <a class="d-flex align-items-center text-decoration-none text-dark mb-3 pb-3 border-bottom"
                    asp-controller="Dashboard" asp-action="@(role == "TENANT" ? "TenantHome" : "Index")">
-                    <i class="bi bi-building fs-4 me-2"></i>
-                    <div>
-                        <div class="fw-bold lh-1">QUẢN LÝ TRỌ</div>
-                        <small class="text-muted" style="font-size: 0.75rem;">Kiến trúc SOA</small>
+                    <i class="bi bi-building fs-4 me-2 flex-shrink-0"></i>
+                    <div class="text-nowrap">
+                        <div class="fw-bold lh-sm">QUẢN LÝ NHÀ TRỌ</div>
+                        <small class="text-muted" style="font-size: 0.75rem;">Chuỗi Phòng Trọ &amp; Dịch Vụ</small>
                     </div>
                 </a>
 
@@ -76,21 +82,21 @@
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link @(currentController == "Auth" && currentAction == "Users" ? "active" : "")"
+                            <a class="nav-link @(currentController == "Auth" && (currentAction == "Users" || currentAction == "Register") ? "active" : "")"
                                asp-controller="Auth" asp-action="Users">
-                                <i class="bi bi-people me-2"></i> Tài khoản & Phân quyền
+                                <i class="bi bi-people me-2"></i> Tài khoản &amp; Phân quyền
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link @(currentController == "Rooms" ? "active" : "")"
+                            <a class="nav-link @(currentController == "Rooms" && currentTab == "branches" ? "active" : "")"
                                href="/Rooms?tab=branches">
                                 <i class="bi bi-geo-alt me-2"></i> Chuỗi chi nhánh
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link @(currentController == "Dashboard" && currentAction == "SystemHealth" ? "active" : "")"
-                               asp-controller="Dashboard" asp-action="SystemHealth">
-                                <i class="bi bi-hdd-network me-2"></i> Giám sát Dịch vụ SOA
+                            <a class="nav-link @(currentController == "Rooms" && string.IsNullOrEmpty(currentTab) ? "active" : "")"
+                               asp-controller="Rooms" asp-action="Index">
+                                <i class="bi bi-door-open me-2"></i> Danh sách Phòng trọ
                             </a>
                         </li>
                     }
@@ -230,7 +236,7 @@
             </aside>
 
             <!-- Nội dung chính -->
-            <div class="flex-grow-1 d-flex flex-column min-vh-100">
+            <div class="flex-grow-1 d-flex flex-column min-vh-100" style="min-width: 0;">
                 <header class="bg-white border-bottom px-4 py-3 d-flex justify-content-between align-items-center">
                     <h6 class="mb-0 text-dark fw-semibold">@ViewData["Title"]</h6>
                     <div class="small text-muted">
@@ -266,10 +272,9 @@
             <nav class="navbar navbar-light bg-white border-bottom mb-4">
                 <div class="container">
                     <a class="navbar-brand fw-semibold text-dark" asp-controller="Auth" asp-action="Login">
-                        <i class="bi bi-building me-1"></i> Hệ Thống Quản Lý Nhà Trọ (SOA)
+                        <i class="bi bi-building me-1"></i> Hệ Thống Quản Lý Nhà Trọ
                     </a>
                     <div>
-                        <a class="btn btn-outline-secondary btn-sm me-2" asp-controller="Auth" asp-action="Register">Đăng ký</a>
                         <a class="btn btn-dark btn-sm" asp-controller="Auth" asp-action="Login">Đăng nhập</a>
                     </div>
                 </div>

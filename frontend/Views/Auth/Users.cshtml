@@ -1,12 +1,22 @@
 @model List<RentalManagement.Frontend.Models.UserViewModel>
+@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
 @{
-    ViewData["Title"] = "Quản Lý Tài Khoản";
+    var actorRole = HttpContextAccessor.HttpContext?.Session.GetString("Role");
+    ViewData["Title"] = actorRole == "ADMIN" ? "Quản Lý Tài Khoản" : "Tài Khoản Khách Thuê";
 }
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h4 class="mb-0">Quản Lý Tài Khoản Hệ Thống</h4>
-    <a asp-action="Register" class="btn btn-dark btn-sm">
-        <i class="bi bi-plus-lg me-1"></i> Thêm Tài Khoản
+<div class="d-flex justify-content-between align-items-start mb-3">
+    <div>
+        <h4 class="mb-1">@(actorRole == "ADMIN" ? "Quản Lý Tài Khoản Hệ Thống" : "Quản Lý Tài Khoản Khách Thuê")</h4>
+        <p class="text-muted small mb-0">
+            @(actorRole == "ADMIN"
+                ? "Quản trị viên cấp tài khoản Chủ trọ / Quản lý và kiểm soát trạng thái truy cập toàn hệ thống."
+                : "Tài khoản Khách thuê được hệ thống tự động cấp khi kích hoạt Hợp đồng và tự động khóa khi thanh lý. Chủ trọ có thể theo dõi hoặc khóa/mở khóa nhanh tại đây.")
+        </p>
+    </div>
+    <a asp-action="Register" class="btn btn-dark btn-sm text-nowrap ms-3">
+        <i class="bi bi-plus-lg me-1"></i> Cấp Tài Khoản
     </a>
 </div>
 
@@ -75,6 +85,62 @@
                                         <button type="submit" class="btn btn-outline-success btn-sm">Mở khóa</button>
                                     }
                                 </form>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@{
+    var emailLogs = ViewBag.EmailLogs as List<RentalManagement.Frontend.Models.EmailLogViewModel>
+        ?? new List<RentalManagement.Frontend.Models.EmailLogViewModel>();
+}
+
+<div class="card border shadow-sm mt-4">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <div>
+            <h6 class="mb-0 fw-semibold">
+                <i class="bi bi-envelope-check me-1"></i> Nhật Ký Gửi Email Thông Tin Tài Khoản
+            </h6>
+            <small class="text-muted">Tự động gửi qua SMTP khi cấu hình máy chủ mail, hoặc lưu tại đây khi chạy thử cục bộ.</small>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Thời gian</th>
+                    <th>Người nhận</th>
+                    <th>Email</th>
+                    <th>Nội dung đã gửi</th>
+                    <th>Hình thức / Trạng thái</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (emailLogs.Count == 0)
+                {
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-3">Chưa có email cấp tài khoản nào được gửi.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var mail in emailLogs)
+                    {
+                        <tr>
+                            <td class="text-nowrap text-muted">@mail.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="fw-medium">@mail.RecipientName</td>
+                            <td><code>@mail.RecipientEmail</code></td>
+                            <td>
+                                <div class="fw-semibold">@mail.Subject</div>
+                                <pre class="mb-0 mt-1 text-muted small" style="white-space: pre-wrap; font-family: inherit;">@mail.Content</pre>
+                            </td>
+                            <td class="text-nowrap">
+                                <span class="badge bg-light text-dark border me-1">@mail.DeliveryMode</span>
+                                <span class="badge @(mail.Status == "SENT" ? "bg-success" : "bg-danger")">@mail.Status</span>
                             </td>
                         </tr>
                     }

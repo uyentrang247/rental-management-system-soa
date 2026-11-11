@@ -18,8 +18,8 @@
                     @Html.AntiForgeryToken()
 
                     <div class="mb-3">
-                        <label asp-for="Username" class="form-label">Tên đăng nhập</label>
-                        <input asp-for="Username" class="form-control" placeholder="Nhập tên đăng nhập" />
+                        <label asp-for="Username" class="form-label">Tên đăng nhập, Email hoặc Số điện thoại</label>
+                        <input asp-for="Username" class="form-control" placeholder="Nhập tên đăng nhập, email hoặc SĐT" />
                         <span asp-validation-for="Username" class="text-danger small"></span>
                     </div>
 
@@ -32,16 +32,10 @@
                     <button type="submit" class="btn btn-dark w-100 mt-2">Đăng Nhập</button>
                 </form>
 
-                <div class="text-center mt-3 small">
-                    Chưa có tài khoản? <a asp-action="Register">Đăng ký tại đây</a>
-                </div>
-
                 <hr class="my-3" />
-                <div class="small text-muted">
-                    <div class="fw-semibold mb-1">Tài khoản thử nghiệm (Mật khẩu: 123456):</div>
-                    <div>- Quản trị: <code>admin</code></div>
-                    <div>- Chủ trọ: <code>chutro</code></div>
-                    <div>- Khách thuê: <code>khachthue</code></div>
+                <div class="text-center small text-muted">
+                    Tài khoản Khách thuê được hệ thống tự động cấp khi Chủ trọ kích hoạt hợp đồng thuê phòng.
+                    Mọi thắc mắc vui lòng liên hệ ban quản lý nhà trọ.
                 </div>
             </div>
         </div>

@@ -74,13 +74,26 @@ public class AuthController : Controller
     [HttpGet]
     public IActionResult Register()
     {
-        return View(new RegisterViewModel());
+        var role = HttpContext.Session.GetString("Role");
+        if (string.IsNullOrEmpty(role)) return RedirectToAction(nameof(Login));
+        if (role != "ADMIN" && role != "LANDLORD") return RedirectToAction(nameof(AccessDenied));
+
+        return View(new RegisterViewModel { Role = "TENANT" });
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Register(RegisterViewModel model)
     {
+        var role = HttpContext.Session.GetString("Role");
+        if (string.IsNullOrEmpty(role)) return RedirectToAction(nameof(Login));
+        if (role != "ADMIN" && role != "LANDLORD") return RedirectToAction(nameof(AccessDenied));
+
+        if (role != "ADMIN")
+        {
+            model.Role = "TENANT";
+        }
+
         if (!ModelState.IsValid)
         {
             return View(model);
@@ -93,11 +106,11 @@ public class AuthController : Controller
 
             if (response.IsSuccessStatusCode && apiResult?.Success == true)
             {
-                TempData["SuccessMessage"] = "Đăng ký tài khoản thành công. Vui lòng đăng nhập.";
-                return RedirectToAction(nameof(Login));
+                TempData["SuccessMessage"] = apiResult.Message ?? "Cấp tài khoản mới thành công.";
+                return RedirectToAction(nameof(Users));
             }
 
-            ViewBag.ErrorMessage = apiResult?.Message ?? "Đăng ký không thành công.";
+            ViewBag.ErrorMessage = apiResult?.Message ?? "Cấp tài khoản không thành công.";
         }
         catch (Exception)
         {
@@ -203,6 +216,14 @@ public class AuthController : Controller
             }
 
             var apiResult = await response.Content.ReadFromJsonAsync<ApiResponse<List<UserViewModel>>>();
+
+            var emailResp = await _apiClient.GetAsync("/api/auth/email-logs");
+            if (emailResp.IsSuccessStatusCode)
+            {
+                var emailResult = await emailResp.Content.ReadFromJsonAsync<ApiResponse<List<EmailLogViewModel>>>();
+                ViewBag.EmailLogs = emailResult?.Data ?? new List<EmailLogViewModel>();
+            }
+
             return View(apiResult?.Data ?? new List<UserViewModel>());
         }
         catch (Exception)
@@ -224,7 +245,14 @@ public class AuthController : Controller
         {
             var response = await _apiClient.PatchAsync($"/api/auth/users/{id}/status", new { IsActive = isActive });
             var apiResult = await response.Content.ReadFromJsonAsync<ApiResponse<UserViewModel>>();
-            TempData["SuccessMessage"] = apiResult?.Message ?? "Cập nhật trạng thái thành công.";
+            if (response.IsSuccessStatusCode && apiResult?.Success == true)
+            {
+                TempData["SuccessMessage"] = apiResult.Message ?? "Cập nhật trạng thái thành công.";
+            }
+            else
+            {
+                TempData["ErrorMessage"] = apiResult?.Message ?? "Không thể cập nhật trạng thái tài khoản.";
+            }
         }
         catch (Exception)
         {
