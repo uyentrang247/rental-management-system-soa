@@ -1,19 +1,92 @@
 using System;
+using System.Linq;
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using RentalManagement.Common;
 using RentalManagement.Services.Auth.Data;
+using RentalManagement.Services.Auth.Middleware;
+using RentalManagement.Services.Auth.Models.Entities;
+using RentalManagement.Services.Auth.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Kết nối cơ sở dữ liệu SQLite độc lập cho service (auth.db)
+// 1. Kết nối CSDL SQLite độc lập (auth.db)
 builder.Services.AddDbContext<AuthDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// 2. Cấu hình Controllers & Swagger UI
+// 2. Cấu hình JWT Authentication
+var jwtKey = builder.Configuration["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is missing");
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = builder.Configuration["Jwt:Issuer"],
+            ValidAudience = builder.Configuration["Jwt:Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var userIdStr = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (!long.TryParse(userIdStr, out var userId))
+                {
+                    context.Fail("Token không chứa định danh người dùng hợp lệ.");
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<AuthDbContext>();
+                var isActive = await db.Users
+                    .AsNoTracking()
+                    .AnyAsync(u => u.Id == userId && !u.IsDeleted && u.IsActive);
+
+                if (!isActive)
+                {
+                    context.Fail("Tài khoản đã bị khóa hoặc không còn tồn tại.");
+                }
+            },
+            OnChallenge = async context =>
+            {
+                context.HandleResponse();
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                context.Response.ContentType = "application/json; charset=utf-8";
+
+                var message = !string.IsNullOrEmpty(context.AuthenticateFailure?.Message)
+                    ? "Token không hợp lệ, đã hết hạn hoặc tài khoản đã bị khóa."
+                    : "Vui lòng đăng nhập (Bearer Token) để truy cập dịch vụ này.";
+
+                await context.Response.WriteAsJsonAsync(
+                    ApiResponse<object>.Fail(message, StatusCodes.Status401Unauthorized));
+            },
+            OnForbidden = async context =>
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                context.Response.ContentType = "application/json; charset=utf-8";
+
+                await context.Response.WriteAsJsonAsync(
+                    ApiResponse<object>.Fail("Bạn không có quyền thực hiện thao tác này.", StatusCodes.Status403Forbidden));
+            }
+        };
+    });
+
+builder.Services.AddAuthorization();
+
+// 3. Controllers & Swagger UI với JWT Bearer
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -22,11 +95,30 @@ builder.Services.AddSwaggerGen(c =>
     {
         Title = "Rental Management - Auth & Identity Service API",
         Version = "v1",
-        Description = "Dịch vụ xác thực tài khoản tập trung, cấp phát JWT, mã hóa mật khẩu BCrypt và phân quyền RBAC (ADMIN, LANDLORD, TENANT). Độc lập trên Port 5001 với CSDL SQLite auth.db."
+        Description = "Dịch vụ xác thực tài khoản tập trung, cấp phát JWT, mã hóa mật khẩu BCrypt và phân quyền RBAC. Lắng nghe Port 5001, CSDL auth.db."
+    });
+    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "Bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Nhập JWT Token vào ô bên dưới"
+    });
+    c.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+            },
+            Array.Empty<string>()
+        }
     });
 });
 
-// 3. Cấu hình CORS cho giao tiếp HTTP nội bộ và Frontend
+// 4. Cấu hình CORS
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", policy =>
@@ -35,13 +127,55 @@ builder.Services.AddCors(options =>
     });
 });
 
+// 5. Đăng ký Services nghiệp vụ Auth
+builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IDashboardService, DashboardService>();
+
 var app = builder.Build();
 
-// Tự động khởi tạo CSDL SQLite độc lập nếu chưa tồn tại
+// Tự động khởi tạo CSDL auth.db và tài khoản mẫu nếu chưa có
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
     db.Database.EnsureCreated();
+
+    if (!db.Users.Any())
+    {
+        db.Users.AddRange(
+            new User
+            {
+                Username = "admin",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
+                FullName = "Quản Trị Viên",
+                Email = "admin@rentalsystem.local",
+                Phone = "0900000001",
+                Role = UserRoles.Admin,
+                IsActive = true
+            },
+            new User
+            {
+                Username = "chutro",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
+                FullName = "Chủ Nhà Trọ",
+                Email = "chutro@rentalsystem.local",
+                Phone = "0900000002",
+                Role = UserRoles.Landlord,
+                IsActive = true
+            },
+            new User
+            {
+                Username = "khachthue",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
+                FullName = "Nguyễn Văn Thuê",
+                Email = "khach@rentalsystem.local",
+                Phone = "0900000003",
+                Role = UserRoles.Tenant,
+                IsActive = true
+            }
+        );
+        db.SaveChanges();
+    }
 }
 
 if (app.Environment.IsDevelopment())
@@ -49,16 +183,17 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI(c =>
     {
-        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Rental Management - Auth & Identity Service API v1");
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Auth Service API v1");
         c.RoutePrefix = "swagger";
     });
 }
 
 app.UseCors("AllowAll");
+app.UseMiddleware<SoaRequestMiddleware>();
+app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 
-// Health Check Endpoint
 app.MapGet("/api/health", () => new
 {
     service = "auth-service",
@@ -67,5 +202,16 @@ app.MapGet("/api/health", () => new
     status = "Healthy",
     timestamp = DateTime.UtcNow
 });
+
+app.MapGet("/api/health/secure", (ClaimsPrincipal user) =>
+{
+    return Results.Ok(ApiResponse<object>.Ok(new
+    {
+        message = "Authenticated SOA Service",
+        username = user.Identity?.Name,
+        role = user.FindFirstValue(ClaimTypes.Role),
+        timestamp = DateTime.UtcNow
+    }, "Xác thực token thành công."));
+}).RequireAuthorization();
 
 app.Run();
