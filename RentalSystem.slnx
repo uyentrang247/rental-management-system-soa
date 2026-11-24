@@ -1,6 +1,10 @@
 <Solution>
-  <Folder Name="/backend/">
-    <Project Path="backend/RentalManagement.Backend.csproj" />
+  <Folder Name="/services/">
+    <Project Path="services/auth-service/RentalManagement.Services.Auth.csproj" />
+    <Project Path="services/room-service/RentalManagement.Services.Room.csproj" />
+    <Project Path="services/contract-service/RentalManagement.Services.Contract.csproj" />
+    <Project Path="services/billing-service/RentalManagement.Services.Billing.csproj" />
+    <Project Path="services/commerce-service/RentalManagement.Services.Commerce.csproj" />
   </Folder>
   <Folder Name="/frontend/">
     <Project Path="frontend/RentalManagement.Frontend.csproj" />
