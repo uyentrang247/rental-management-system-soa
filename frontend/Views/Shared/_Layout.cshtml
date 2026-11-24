@@ -64,9 +64,8 @@
             <aside class="sidebar bg-white border-end d-flex flex-column p-3">
                 <a class="d-flex align-items-center text-decoration-none text-dark mb-3 pb-3 border-bottom"
                    asp-controller="Dashboard" asp-action="@(role == "TENANT" ? "TenantHome" : "Index")">
-                    <i class="bi bi-building fs-4 me-2 flex-shrink-0"></i>
                     <div class="text-nowrap">
-                        <div class="fw-bold lh-sm">QUẢN LÝ NHÀ TRỌ</div>
+                        <div class="fw-bold lh-sm text-dark" style="letter-spacing: 0.03em;">QUẢN LÝ NHÀ TRỌ</div>
                         <small class="text-muted" style="font-size: 0.75rem;">Chuỗi Phòng Trọ &amp; Dịch Vụ</small>
                     </div>
                 </a>
@@ -78,25 +77,57 @@
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Dashboard" && currentAction == "Index" ? "active" : "")"
                                asp-controller="Dashboard" asp-action="Index">
-                                <i class="bi bi-speedometer2 me-2"></i> Tổng quan hệ thống
+                                Tổng quan hệ thống
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link @(currentController == "Auth" && (currentAction == "Users" || currentAction == "Register") ? "active" : "")"
+                            <a class="nav-link @(currentController == "Auth" && currentAction == "Users" ? "active" : "")"
                                asp-controller="Auth" asp-action="Users">
-                                <i class="bi bi-people me-2"></i> Tài khoản &amp; Phân quyền
+                                Tài khoản &amp; Phân quyền
                             </a>
                         </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Auth" && currentAction == "Register" ? "active" : "")"
+                               asp-controller="Auth" asp-action="Register">
+                                Cấp tài khoản mới
+                            </a>
+                        </li>
+
+                        <li class="sidebar-heading">Giám sát toàn chuỗi</li>
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Rooms" && currentTab == "branches" ? "active" : "")"
                                href="/Rooms?tab=branches">
-                                <i class="bi bi-geo-alt me-2"></i> Chuỗi chi nhánh
+                                Chuỗi chi nhánh &amp; Bản đồ
                             </a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Rooms" && string.IsNullOrEmpty(currentTab) ? "active" : "")"
                                asp-controller="Rooms" asp-action="Index">
-                                <i class="bi bi-door-open me-2"></i> Danh sách Phòng trọ
+                                Tất cả Phòng trọ
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Contracts" ? "active" : "")"
+                               asp-controller="Contracts" asp-action="Index">
+                                Hợp đồng thuê phòng
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Billing" ? "active" : "")"
+                               asp-controller="Billing" asp-action="Index">
+                                Hóa đơn &amp; Thu nợ
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Commerce" ? "active" : "")"
+                               asp-controller="Commerce" asp-action="Index">
+                                Dịch vụ &amp; Đối soát Lãi/Lỗ
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Commerce" && currentTab == "tickets" ? "active" : "")"
+                               href="/Commerce?tab=tickets">
+                                Báo hỏng thiết bị
                             </a>
                         </li>
                     }
@@ -106,61 +137,61 @@
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Dashboard" ? "active" : "")"
                                asp-controller="Dashboard" asp-action="Index">
-                                <i class="bi bi-speedometer2 me-2"></i> Tổng quan kinh doanh
+                                Tổng quan kinh doanh
                             </a>
                         </li>
 
-                        <li class="sidebar-heading">Phòng & Hợp đồng</li>
+                        <li class="sidebar-heading">Phòng &amp; Hợp đồng</li>
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Rooms" && currentTab == "branches" ? "active" : "")"
                                href="/Rooms?tab=branches">
-                                <i class="bi bi-map me-2"></i> Chi nhánh & Bản đồ
+                                Chi nhánh &amp; Bản đồ
                             </a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Rooms" && string.IsNullOrEmpty(currentTab) ? "active" : "")"
                                asp-controller="Rooms" asp-action="Index">
-                                <i class="bi bi-door-open me-2"></i> Quản lý Phòng trọ
+                                Quản lý Phòng trọ
                             </a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Contracts" ? "active" : "")"
                                asp-controller="Contracts" asp-action="Index">
-                                <i class="bi bi-file-earmark-text me-2"></i> Khách thuê & Hợp đồng
+                                Khách thuê &amp; Hợp đồng
                             </a>
                         </li>
 
-                        <li class="sidebar-heading">Tài chính & Điện nước</li>
+                        <li class="sidebar-heading">Tài chính &amp; Điện nước</li>
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Billing" && currentTab == "meters" ? "active" : "")"
                                href="/Billing?tab=meters">
-                                <i class="bi bi-lightning-charge me-2"></i> Ghi chỉ số Điện - Nước
+                                Ghi chỉ số Điện - Nước
                             </a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Billing" && string.IsNullOrEmpty(currentTab) ? "active" : "")"
                                asp-controller="Billing" asp-action="Index">
-                                <i class="bi bi-qr-code-scan me-2"></i> Hóa đơn & VietQR
+                                Hóa đơn &amp; VietQR
                             </a>
                         </li>
 
-                        <li class="sidebar-heading">Thương mại & Lãi/Lỗ</li>
+                        <li class="sidebar-heading">Thương mại &amp; Lãi/Lỗ</li>
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Commerce" && currentTab == "expenses" ? "active" : "")"
                                href="/Commerce?tab=expenses">
-                                <i class="bi bi-receipt me-2"></i> Chi phí EVN / Nước / Rác
+                                Chi phí EVN / Nước / Rác
                             </a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Commerce" && string.IsNullOrEmpty(currentTab) ? "active" : "")"
                                asp-controller="Commerce" asp-action="Index">
-                                <i class="bi bi-shop me-2"></i> Dịch vụ tiện ích nội khu
+                                Dịch vụ tiện ích nội khu
                             </a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Commerce" && currentTab == "profit" ? "active" : "")"
                                href="/Commerce?tab=profit">
-                                <i class="bi bi-graph-up-arrow me-2"></i> Đối soát Lãi / Lỗ
+                                Đối soát Lãi / Lỗ
                             </a>
                         </li>
 
@@ -168,47 +199,55 @@
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Commerce" && currentTab == "tickets" ? "active" : "")"
                                href="/Commerce?tab=tickets">
-                                <i class="bi bi-tools me-2"></i> Báo hỏng & Sửa chữa
+                                Báo hỏng &amp; Sửa chữa
                             </a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Auth" && currentAction == "Users" ? "active" : "")"
                                asp-controller="Auth" asp-action="Users">
-                                <i class="bi bi-person-lines-fill me-2"></i> Tài khoản Khách thuê
+                                Tài khoản Khách thuê
                             </a>
                         </li>
                     }
                     else if (role == "TENANT")
                     {
-                        <li class="sidebar-heading">Cổng người thuê</li>
+                        <li class="sidebar-heading">Không gian cư dân</li>
                         <li class="nav-item">
-                            <a class="nav-link @(currentController == "Dashboard" ? "active" : "")"
+                            <a class="nav-link @(currentController == "Dashboard" && currentAction == "TenantHome" ? "active" : "")"
                                asp-controller="Dashboard" asp-action="TenantHome">
-                                <i class="bi bi-house-door me-2"></i> Phòng trọ của tôi
+                                Phòng trọ của tôi
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link @(currentController == "Rooms" ? "active" : "")"
-                               asp-controller="Rooms" asp-action="Index">
-                                <i class="bi bi-search me-2"></i> Tìm chi nhánh / Phòng trống
+                            <a class="nav-link @(currentController == "Contracts" ? "active" : "")"
+                               asp-controller="Contracts" asp-action="Index">
+                                Hợp đồng &amp; Người ở ghép
                             </a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Billing" ? "active" : "")"
                                asp-controller="Billing" asp-action="Index">
-                                <i class="bi bi-qr-code me-2"></i> Hóa đơn & Thanh toán QR
+                                Hóa đơn &amp; Quét mã VietQR
                             </a>
                         </li>
+
+                        <li class="sidebar-heading">Tiện ích &amp; Hỗ trợ</li>
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Commerce" && string.IsNullOrEmpty(currentTab) ? "active" : "")"
                                asp-controller="Commerce" asp-action="Index">
-                                <i class="bi bi-cart me-2"></i> Đặt dịch vụ nội khu
+                                Đặt nước &amp; Giặt sấy
                             </a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link @(currentController == "Commerce" && currentTab == "tickets" ? "active" : "")"
                                href="/Commerce?tab=tickets">
-                                <i class="bi bi-wrench me-2"></i> Báo hỏng & Sự cố
+                                Báo hỏng &amp; Sửa chữa
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(currentController == "Rooms" ? "active" : "")"
+                               asp-controller="Rooms" asp-action="Index">
+                                Tìm phòng trống khác
                             </a>
                         </li>
                     }
@@ -217,7 +256,7 @@
                     <li class="nav-item">
                         <a class="nav-link @(currentController == "Auth" && currentAction == "Profile" ? "active" : "")"
                            asp-controller="Auth" asp-action="Profile">
-                            <i class="bi bi-person-badge me-2"></i> Hồ sơ cá nhân
+                            Hồ sơ cá nhân
                         </a>
                     </li>
                 </ul>
@@ -272,7 +311,7 @@
             <nav class="navbar navbar-light bg-white border-bottom mb-4">
                 <div class="container">
                     <a class="navbar-brand fw-semibold text-dark" asp-controller="Auth" asp-action="Login">
-                        <i class="bi bi-building me-1"></i> Hệ Thống Quản Lý Nhà Trọ
+                        Hệ Thống Quản Lý Nhà Trọ
                     </a>
                     <div>
                         <a class="btn btn-dark btn-sm" asp-controller="Auth" asp-action="Login">Đăng nhập</a>
