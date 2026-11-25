@@ -1,13 +1,183 @@
+using System;
+using System.Collections.Generic;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
+using RentalManagement.Frontend.Models;
+using RentalManagement.Frontend.Services;
 
 namespace RentalManagement.Frontend.Controllers;
 
 public class RoomsController : Controller
 {
-    public IActionResult Index()
+    private readonly BackendApiClient _apiClient;
+    private static readonly JsonSerializerOptions JsonOptions = new()
     {
-        ViewData["Title"] = "Quản lý Phòng Trọ";
-        return View();
+        PropertyNameCaseInsensitive = true
+    };
+
+    public RoomsController(BackendApiClient apiClient)
+    {
+        _apiClient = apiClient;
+    }
+
+    [HttpGet("/Rooms")]
+    [HttpGet("/Rooms/Index")]
+    public async Task<IActionResult> Index(
+        long? branchId = null,
+        string? status = null,
+        int? floor = null,
+        decimal? minPrice = null,
+        decimal? maxPrice = null,
+        string? search = null)
+    {
+        ViewData["Title"] = "Sơ Đồ Phòng Trọ & Chi Nhánh";
+
+        var vm = new RoomDashboardViewModel
+        {
+            SelectedBranchId = branchId,
+            SelectedStatus = status,
+            SelectedFloor = floor,
+            MinPrice = minPrice,
+            MaxPrice = maxPrice,
+            Search = search
+        };
+
+        try
+        {
+            var branchesResp = await _apiClient.GetFromJsonAsync<ApiResponseDto<List<BranchViewModel>>>("/api/branches");
+            if (branchesResp?.Success == true && branchesResp.Data != null)
+            {
+                vm.Branches = branchesResp.Data;
+            }
+
+            var queryParts = new List<string>();
+            if (branchId.HasValue && branchId.Value > 0) queryParts.Add($"branchId={branchId.Value}");
+            if (!string.IsNullOrWhiteSpace(status)) queryParts.Add($"status={Uri.EscapeDataString(status)}");
+            if (floor.HasValue) queryParts.Add($"floor={floor.Value}");
+            if (minPrice.HasValue) queryParts.Add($"minPrice={minPrice.Value}");
+            if (maxPrice.HasValue) queryParts.Add($"maxPrice={maxPrice.Value}");
+            if (!string.IsNullOrWhiteSpace(search)) queryParts.Add($"search={Uri.EscapeDataString(search)}");
+
+            var roomEndpoint = queryParts.Count > 0
+                ? "/api/rooms?" + string.Join("&", queryParts)
+                : "/api/rooms";
+
+            var roomsResp = await _apiClient.GetFromJsonAsync<ApiResponseDto<RoomGridSummaryViewModel>>(roomEndpoint);
+            if (roomsResp?.Success == true && roomsResp.Data != null)
+            {
+                vm.Grid = roomsResp.Data;
+            }
+
+            var waitlistEndpoint = branchId.HasValue && branchId.Value > 0
+                ? $"/api/rooms/waitlist?branchId={branchId.Value}"
+                : "/api/rooms/waitlist";
+
+            var waitlistResp = await _apiClient.GetFromJsonAsync<ApiResponseDto<List<WaitlistItemViewModel>>>(waitlistEndpoint);
+            if (waitlistResp?.Success == true && waitlistResp.Data != null)
+            {
+                vm.Waitlists = waitlistResp.Data;
+            }
+        }
+        catch (HttpRequestException)
+        {
+            vm.ErrorMessage = "Không thể kết nối tới Room Service (http://localhost:5002). Vui lòng khởi chạy services/room-service trước.";
+        }
+        catch (Exception ex)
+        {
+            vm.ErrorMessage = $"Đã xảy ra lỗi khi tải dữ liệu phòng trọ: {ex.Message}";
+        }
+
+        return View(vm);
+    }
+
+    [HttpPost("/Rooms/CreateBranch")]
+    public async Task<IActionResult> CreateBranch([FromBody] JsonElement payload)
+    {
+        return await ProxyResponseAsync(() => _apiClient.PostAsync("/api/branches", payload));
+    }
+
+    [HttpPut("/Rooms/UpdateBranch/{id:long}")]
+    public async Task<IActionResult> UpdateBranch(long id, [FromBody] JsonElement payload)
+    {
+        return await ProxyResponseAsync(() => _apiClient.PutAsync($"/api/branches/{id}", payload));
+    }
+
+    [HttpPost("/Rooms/CreateRoom")]
+    public async Task<IActionResult> CreateRoom([FromBody] JsonElement payload)
+    {
+        return await ProxyResponseAsync(() => _apiClient.PostAsync("/api/rooms", payload));
+    }
+
+    [HttpPut("/Rooms/UpdateRoom/{id:long}")]
+    public async Task<IActionResult> UpdateRoom(long id, [FromBody] JsonElement payload)
+    {
+        return await ProxyResponseAsync(() => _apiClient.PutAsync($"/api/rooms/{id}", payload));
+    }
+
+    [HttpPatch("/Rooms/ChangeStatus/{id:long}")]
+    public async Task<IActionResult> ChangeStatus(long id, [FromBody] JsonElement payload)
+    {
+        return await ProxyResponseAsync(() => _apiClient.PatchAsync($"/api/rooms/{id}/status", payload));
+    }
+
+    [HttpDelete("/Rooms/DeleteRoom/{id:long}")]
+    public async Task<IActionResult> DeleteRoom(long id)
+    {
+        return await ProxyResponseAsync(() => _apiClient.DeleteAsync($"/api/rooms/{id}"));
+    }
+
+    [HttpPost("/Rooms/RegisterWaitlist/{roomId:long}")]
+    public async Task<IActionResult> RegisterWaitlist(long roomId, [FromBody] JsonElement payload)
+    {
+        return await ProxyResponseAsync(() => _apiClient.PostAsync($"/api/rooms/{roomId}/waitlist", payload));
+    }
+
+    [HttpPatch("/Rooms/UpdateWaitlistStatus/{waitlistId:long}")]
+    public async Task<IActionResult> UpdateWaitlistStatus(long waitlistId, [FromBody] JsonElement payload)
+    {
+        return await ProxyResponseAsync(() => _apiClient.PatchAsync($"/api/rooms/waitlist/{waitlistId}/status", payload));
+    }
+
+    private async Task<IActionResult> ProxyResponseAsync(Func<Task<HttpResponseMessage>> call)
+    {
+        try
+        {
+            var resp = await call();
+            var content = await resp.Content.ReadAsStringAsync();
+
+            if (string.IsNullOrWhiteSpace(content))
+            {
+                return StatusCode((int)resp.StatusCode, new ApiResponseDto<object>
+                {
+                    Success = resp.IsSuccessStatusCode,
+                    StatusCode = (int)resp.StatusCode,
+                    Message = resp.IsSuccessStatusCode ? "Thao tác thành công." : "Thao tác thất bại."
+                });
+            }
+
+            var parsed = JsonSerializer.Deserialize<JsonElement>(content, JsonOptions);
+            return StatusCode((int)resp.StatusCode, parsed);
+        }
+        catch (HttpRequestException)
+        {
+            return StatusCode(503, new ApiResponseDto<object>
+            {
+                Success = false,
+                StatusCode = 503,
+                Message = "Không thể kết nối tới Room Service (Port 5002). Vui lòng kiểm tra dịch vụ đang chạy."
+            });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new ApiResponseDto<object>
+            {
+                Success = false,
+                StatusCode = 500,
+                Message = $"Lỗi xử lý yêu cầu: {ex.Message}"
+            });
+        }
     }
 }
-

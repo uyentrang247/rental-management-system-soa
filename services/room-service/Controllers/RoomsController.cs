@@ -1,0 +1,124 @@
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Mvc;
+using RentalManagement.Common;
+using RentalManagement.Services.Room.Common;
+using RentalManagement.Services.Room.Models.DTOs;
+using RentalManagement.Services.Room.Services;
+
+namespace RentalManagement.Services.Room.Controllers;
+
+[ApiController]
+[Route("api/rooms")]
+public class RoomsController : ControllerBase
+{
+    private readonly IRoomService _roomService;
+
+    public RoomsController(IRoomService roomService)
+    {
+        _roomService = roomService;
+    }
+
+    /// <summary>
+    /// Lấy danh sách phòng trọ & thống kê sơ đồ phòng (lọc theo Chi nhánh, trạng thái, tầng, khoảng giá, từ khóa).
+    /// </summary>
+    [HttpGet]
+    public async Task<ActionResult<ApiResponse<RoomGridSummaryDto>>> GetRooms([FromQuery] RoomFilterDto filter)
+    {
+        var user = UserContext.FromHttpContext(HttpContext);
+        var result = await _roomService.GetRoomsAsync(filter, user);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
+    /// Xem chi tiết 1 phòng trọ.
+    /// </summary>
+    [HttpGet("{id:long}")]
+    public async Task<ActionResult<ApiResponse<RoomResponseDto>>> GetRoomById(long id)
+    {
+        var user = UserContext.FromHttpContext(HttpContext);
+        var result = await _roomService.GetRoomByIdAsync(id, user);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
+    /// Tạo mới phòng trọ (kiểm tra duy nhất RoomCode trong cùng chi nhánh, trùng trả 409).
+    /// </summary>
+    [HttpPost]
+    public async Task<ActionResult<ApiResponse<RoomResponseDto>>> CreateRoom([FromBody] CreateRoomDto dto)
+    {
+        var user = UserContext.FromHttpContext(HttpContext);
+        var result = await _roomService.CreateRoomAsync(dto, user);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
+    /// Cập nhật thông tin phòng trọ.
+    /// </summary>
+    [HttpPut("{id:long}")]
+    public async Task<ActionResult<ApiResponse<RoomResponseDto>>> UpdateRoom(long id, [FromBody] UpdateRoomDto dto)
+    {
+        var user = UserContext.FromHttpContext(HttpContext);
+        var result = await _roomService.UpdateRoomAsync(id, dto, user);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
+    /// Đổi trạng thái phòng giữa AVAILABLE, OCCUPIED, MAINTENANCE, INACTIVE (tuân thủ BR-01).
+    /// </summary>
+    [HttpPatch("{id:long}/status")]
+    public async Task<ActionResult<ApiResponse<RoomResponseDto>>> UpdateRoomStatus(long id, [FromBody] UpdateRoomStatusDto dto)
+    {
+        var user = UserContext.FromHttpContext(HttpContext);
+        var result = await _roomService.UpdateRoomStatusAsync(id, dto, user);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
+    /// Xóa phòng trọ (chỉ cho phép khi phòng đang Trống và không có hợp đồng hiệu lực).
+    /// </summary>
+    [HttpDelete("{id:long}")]
+    public async Task<ActionResult<ApiResponse<bool>>> DeleteRoom(long id)
+    {
+        var user = UserContext.FromHttpContext(HttpContext);
+        var result = await _roomService.DeleteRoomAsync(id, user);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
+    /// Đăng ký vào danh sách chờ thuê phòng (Waitlist - FR-05).
+    /// </summary>
+    [HttpPost("{id:long}/waitlist")]
+    public async Task<ActionResult<ApiResponse<WaitlistResponseDto>>> RegisterWaitlist(long id, [FromBody] CreateWaitlistDto dto)
+    {
+        var result = await _roomService.RegisterWaitlistAsync(id, dto);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
+    /// Xem danh sách khách đang chờ thuê phòng (Chủ trọ / Admin).
+    /// </summary>
+    [HttpGet("waitlist")]
+    public async Task<ActionResult<ApiResponse<List<WaitlistResponseDto>>>> GetWaitlists(
+        [FromQuery] long? branchId = null,
+        [FromQuery] long? roomId = null,
+        [FromQuery] string? status = null)
+    {
+        var user = UserContext.FromHttpContext(HttpContext);
+        var result = await _roomService.GetWaitlistsAsync(user, branchId, roomId, status);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
+    /// Cập nhật trạng thái xử lý khách trong danh sách chờ (WAITING -> CONTACTED -> CONVERTED / CANCELLED).
+    /// </summary>
+    [HttpPatch("waitlist/{waitlistId:long}/status")]
+    public async Task<ActionResult<ApiResponse<WaitlistResponseDto>>> UpdateWaitlistStatus(
+        long waitlistId,
+        [FromBody] UpdateWaitlistStatusDto dto)
+    {
+        var user = UserContext.FromHttpContext(HttpContext);
+        var result = await _roomService.UpdateWaitlistStatusAsync(waitlistId, dto, user);
+        return StatusCode(result.StatusCode, result);
+    }
+}
