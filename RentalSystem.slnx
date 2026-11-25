@@ -9,4 +9,9 @@
   <Folder Name="/frontend/">
     <Project Path="frontend/RentalManagement.Frontend.csproj" />
   </Folder>
+  <Folder Name="/services/contract-service/" />
+  <Folder Name="/tests/" />
+  <Folder Name="/tests/contract-service.tests/">
+    <Project Path="tests/contract-service.tests/RentalManagement.Services.Contract.Tests.csproj" />
+  </Folder>
 </Solution>
