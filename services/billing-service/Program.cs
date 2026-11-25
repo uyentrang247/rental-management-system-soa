@@ -1,19 +1,53 @@
 using System;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using RentalManagement.Services.Billing.Data;
+using RentalManagement.Services.Billing.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Kết nối cơ sở dữ liệu SQLite độc lập cho service (billing.db)
+// 1. Kết nối CSDL SQLite độc lập (billing.db)
 builder.Services.AddDbContext<BillingDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// 2. Cấu hình Controllers & Swagger UI
+// 2. Cấu hình JWT Authentication dùng chung khóa với Auth Service (:5001)
+var jwtKey = builder.Configuration["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is missing");
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = builder.Configuration["Jwt:Issuer"],
+            ValidAudience = builder.Configuration["Jwt:Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
+        };
+    });
+
+builder.Services.AddAuthorization();
+
+// 3. Đăng ký HttpClient gọi liên dịch vụ SOA sang Room (:5002) và Contract (:5003)
+builder.Services.AddHttpClient("RoomService", c => c.BaseAddress = new Uri("http://localhost:5002"));
+builder.Services.AddHttpClient("ContractService", c => c.BaseAddress = new Uri("http://localhost:5003"));
+
+// 4. Đăng ký các Services nghiệp vụ Billing
+builder.Services.AddScoped<IExternalServiceClient, ExternalServiceClient>();
+builder.Services.AddScoped<IVietQrService, VietQrService>();
+builder.Services.AddScoped<IMeterService, MeterService>();
+builder.Services.AddScoped<IInvoiceService, InvoiceService>();
+builder.Services.AddScoped<IPaymentService, PaymentService>();
+
+// 5. Controllers & Swagger UI
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -22,11 +56,30 @@ builder.Services.AddSwaggerGen(c =>
     {
         Title = "Rental Management - Utility Metering & Invoicing Service API",
         Version = "v1",
-        Description = "Dịch vụ ghi nhận chỉ số điện/nước, tự động tính toán hóa đơn chu kỳ và phát hành mã thanh toán VietQR Napas247. Độc lập trên Port 5004 với CSDL SQLite billing.db."
+        Description = "Dịch vụ ghi nhận chỉ số điện/nước, tính hóa đơn chu kỳ và phát hành mã VietQR Napas247. Port 5004, CSDL billing.db."
+    });
+    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "Bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Nhập JWT Token vào ô bên dưới"
+    });
+    c.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+            },
+            Array.Empty<string>()
+        }
     });
 });
 
-// 3. Cấu hình CORS cho giao tiếp HTTP nội bộ và Frontend
+// 6. CORS
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", policy =>
@@ -37,7 +90,6 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-// Tự động khởi tạo CSDL SQLite độc lập nếu chưa tồn tại
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
@@ -49,16 +101,16 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI(c =>
     {
-        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Rental Management - Utility Metering & Invoicing Service API v1");
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Billing Service API v1");
         c.RoutePrefix = "swagger";
     });
 }
 
 app.UseCors("AllowAll");
+app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 
-// Health Check Endpoint
 app.MapGet("/api/health", () => new
 {
     service = "billing-service",
