@@ -1,0 +1,53 @@
+@model MaintenanceTicketView
+@{
+    ViewData["Title"] = $"Phiếu báo hỏng #{Model.Id}";
+    var isTenant = ViewData["IsTenant"] is true;
+}
+
+<a asp-action="Index">Danh sách phiếu</a>
+<h2 class="mt-2">Phiếu báo hỏng #@Model.Id</h2>
+
+@if (TempData["MaintenanceSuccess"] is string success)
+{
+    <div class="alert alert-success" role="status">@success</div>
+}
+@if (TempData["MaintenanceError"] is string error)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+<dl class="row">
+    <dt class="col-sm-3">Phòng</dt><dd class="col-sm-9">#@Model.RoomId</dd>
+    <dt class="col-sm-3">Vị trí</dt><dd class="col-sm-9 text-break">@Model.Location</dd>
+    <dt class="col-sm-3">Mô tả</dt><dd class="col-sm-9 text-break" style="white-space: pre-wrap">@Model.Description</dd>
+    <dt class="col-sm-3">Trạng thái</dt><dd class="col-sm-9">@Model.StatusText</dd>
+    @if (!isTenant && Model.RepairCost is decimal repairCost)
+    {
+        <dt class="col-sm-3">Tổng chi phí</dt><dd class="col-sm-9">@repairCost.ToString("0.############################") đ</dd>
+    }
+    @if (Model.TenantCharge is decimal charge)
+    {
+        <dt class="col-sm-3">Phần khách chịu</dt><dd class="col-sm-9">@charge.ToString("0.############################") đ</dd>
+    }
+</dl>
+
+@if (Model.Status == "OPEN")
+{
+    <form asp-action="@(isTenant ? "Cancel" : "Accept")" asp-route-id="@Model.Id" method="post">
+        <button class="btn @(isTenant ? "btn-outline-danger" : "btn-primary")">@(isTenant ? "Hủy phiếu" : "Tiếp nhận")</button>
+    </form>
+}
+else if (!isTenant && Model.Status == "IN_PROGRESS")
+{
+    <form asp-action="Resolve" asp-route-id="@Model.Id" method="post" class="row g-3">
+        <div class="col-sm-4">
+            <label class="form-label" for="repairCost">Tổng chi phí (đ)</label>
+            <input class="form-control" id="repairCost" name="repairCost" type="number" min="0" step="any" required />
+        </div>
+        <div class="col-sm-4">
+            <label class="form-label" for="tenantCharge">Phần khách chịu (đ)</label>
+            <input class="form-control" id="tenantCharge" name="tenantCharge" type="number" min="0" step="any" value="0" required />
+        </div>
+        <div class="col-sm-4 align-self-end"><button class="btn btn-primary">Hoàn tất sửa chữa</button></div>
+    </form>
+}
