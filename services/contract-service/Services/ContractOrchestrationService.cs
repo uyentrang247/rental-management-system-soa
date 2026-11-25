@@ -1,0 +1,275 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using RentalManagement.Common;
+using RentalManagement.Services.Contract.Data;
+using RentalManagement.Services.Contract.Models.DTOs;
+using RentalManagement.Services.Contract.Models.Entities;
+
+namespace RentalManagement.Services.Contract.Services;
+
+public interface IContractOrchestrationService
+{
+    Task<ApiResponse<List<TenancyContract>>> GetContractsAsync(long? landlordId, long? tenantUserId, string? status);
+    Task<ApiResponse<TenancyContract>> GetByIdAsync(long id);
+    Task<ApiResponse<TenancyContract>> CreateDraftAsync(CreateContractDto dto);
+    Task<ApiResponse<object>> ActivateContractAsync(long id);
+    Task<ApiResponse<TenancyContract>> RenewContractAsync(long id, RenewContractDto dto);
+    Task<ApiResponse<object>> TerminateContractAsync(long id, TerminateContractDto dto);
+}
+
+public class ContractOrchestrationService : IContractOrchestrationService
+{
+    private readonly ContractDbContext _db;
+    private readonly IExternalServiceClient _externalClient;
+
+    public ContractOrchestrationService(ContractDbContext db, IExternalServiceClient externalClient)
+    {
+        _db = db;
+        _externalClient = externalClient;
+    }
+
+    public async Task<ApiResponse<List<TenancyContract>>> GetContractsAsync(long? landlordId, long? tenantUserId, string? status)
+    {
+        var query = _db.TenancyContracts
+            .Include(c => c.Tenant)
+            .Include(c => c.Members.Where(m => m.IsActive))
+            .AsQueryable();
+
+        if (landlordId.HasValue)
+            query = query.Where(c => c.LandlordId == landlordId.Value);
+
+        if (tenantUserId.HasValue)
+            query = query.Where(c => c.Tenant != null && c.Tenant.UserId == tenantUserId.Value);
+
+        if (!string.IsNullOrWhiteSpace(status))
+            query = query.Where(c => c.Status == status.ToUpper());
+
+        var list = await query.OrderByDescending(c => c.CreatedAt).ToListAsync();
+        return ApiResponse<List<TenancyContract>>.Ok(list);
+    }
+
+    public async Task<ApiResponse<TenancyContract>> GetByIdAsync(long id)
+    {
+        var contract = await _db.TenancyContracts
+            .Include(c => c.Tenant)
+            .Include(c => c.Members.Where(m => m.IsActive))
+            .Include(c => c.HandoverRecords)
+            .FirstOrDefaultAsync(c => c.Id == id);
+
+        return contract == null
+            ? ApiResponse<TenancyContract>.Fail("Không tìm thấy hợp đồng", 404)
+            : ApiResponse<TenancyContract>.Ok(contract);
+    }
+
+    public async Task<ApiResponse<TenancyContract>> CreateDraftAsync(CreateContractDto dto)
+    {
+        // Luồng ngoại lệ 2a (UC-01): Thời hạn tối thiểu 30 ngày
+        if ((dto.EndDate - dto.StartDate).TotalDays < 30)
+            return ApiResponse<TenancyContract>.Fail("Ngày kết thúc phải sau ngày bắt đầu ít nhất 30 ngày.", 400);
+
+        var tenant = await _db.TenantProfiles.FindAsync(dto.TenantId);
+        if (tenant == null)
+            return ApiResponse<TenancyContract>.Fail("Không tìm thấy hồ sơ khách thuê đại diện.", 404);
+
+        // Kiểm tra trùng hợp đồng ACTIVE trên cùng 1 phòng (BR-01)
+        var hasActive = await _db.TenancyContracts
+            .AnyAsync(c => c.RoomId == dto.RoomId && c.Status == "ACTIVE");
+        if (hasActive)
+            return ApiResponse<TenancyContract>.Fail("Phòng đang có hợp đồng khác còn hiệu lực.", 409);
+
+        // Kiểm tra trạng thái phòng từ Room Service
+        var roomInfo = await _externalClient.CheckRoomAvailabilityAsync(dto.RoomId);
+        if (!roomInfo.IsAvailable)
+            return ApiResponse<TenancyContract>.Fail("Phòng hiện không ở trạng thái AVAILABLE (trống).", 400);
+
+        // Sinh mã hợp đồng tự động HD-YYYYMM-NNN
+        var prefix = $"HD-{DateTime.UtcNow:yyyyMM}-";
+        var countInMonth = await _db.TenancyContracts.CountAsync(c => c.ContractCode.StartsWith(prefix));
+        var contractCode = $"{prefix}{(countInMonth + 1):D3}";
+
+        var contract = new TenancyContract
+        {
+            ContractCode = contractCode,
+            LandlordId = dto.LandlordId,
+            BranchId = dto.BranchId,
+            RoomId = dto.RoomId,
+            RoomCode = string.IsNullOrWhiteSpace(dto.RoomCode) ? roomInfo.RoomCode : dto.RoomCode,
+            RoomMaxOccupants = dto.RoomMaxOccupants > 0 ? dto.RoomMaxOccupants : roomInfo.MaxOccupants,
+            TenantId = dto.TenantId,
+            StartDate = dto.StartDate,
+            EndDate = dto.EndDate,
+            MonthlyRent = dto.MonthlyRent,
+            DepositAmount = dto.DepositAmount,
+            BillingCycleDay = dto.BillingCycleDay,
+            Status = "DRAFT"
+        };
+
+        // Kèm biên bản bàn giao nhận phòng ban đầu
+        contract.HandoverRecords.Add(new HandoverRecord
+        {
+            HandoverType = "CHECK_IN",
+            HandoverDate = dto.StartDate,
+            ElectricMeterReading = dto.InitialElectricReading,
+            WaterMeterReading = dto.InitialWaterReading,
+            AssetChecklistJson = string.IsNullOrWhiteSpace(dto.AssetChecklistJson) ? "[]" : dto.AssetChecklistJson,
+            Notes = "Biên bản bàn giao khi lập hợp đồng"
+        });
+
+        _db.TenancyContracts.Add(contract);
+        await _db.SaveChangesAsync();
+        return ApiResponse<TenancyContract>.Ok(contract, $"Đã lập hợp đồng nháp {contractCode}");
+    }
+
+    // UC-01 & AC-01: Kích hoạt hợp đồng -> Đổi phòng OCCUPIED -> Tự động cấp tài khoản TENANT
+    public async Task<ApiResponse<object>> ActivateContractAsync(long id)
+    {
+        var contract = await _db.TenancyContracts
+            .Include(c => c.Tenant)
+            .FirstOrDefaultAsync(c => c.Id == id);
+
+        if (contract == null)
+            return ApiResponse<object>.Fail("Không tìm thấy hợp đồng", 404);
+
+        if (contract.Status != "DRAFT")
+            return ApiResponse<object>.Fail($"Chỉ có thể kích hoạt hợp đồng ở trạng thái DRAFT (Hiện tại: {contract.Status}).", 400);
+
+        // AC-02: Chặn trùng hợp đồng ACTIVE
+        var conflict = await _db.TenancyContracts
+            .AnyAsync(c => c.Id != id && c.RoomId == contract.RoomId && c.Status == "ACTIVE");
+        if (conflict)
+            return ApiResponse<object>.Fail("Phòng đang có hợp đồng khác còn hiệu lực.", 409);
+
+        using var tx = await _db.Database.BeginTransactionAsync();
+        try
+        {
+            // 1. Gọi Auth Service cấp tài khoản tự động cho người đại diện
+            var account = await _externalClient.ProvisionTenantAccountAsync(new ProvisionTenantRequest
+            {
+                TenantId = contract.TenantId,
+                FullName = contract.Tenant!.FullName,
+                PhoneNumber = contract.Tenant.PhoneNumber,
+                Email = contract.Tenant.Email
+            });
+
+            if (account == null)
+                return ApiResponse<object>.Fail("Không thể khởi tạo tài khoản người thuê từ Auth Service.", 502);
+
+            // 2. Gọi Room Service chuyển trạng thái phòng sang OCCUPIED
+            var roomUpdated = await _externalClient.UpdateRoomStatusAsync(contract.RoomId, "OCCUPIED");
+            if (!roomUpdated)
+            {
+                // Compensating action: khóa lại user vừa tạo nếu cập nhật phòng thất bại
+                await _externalClient.DeactivateTenantAccountAsync(account.UserId);
+                return ApiResponse<object>.Fail("Không thể cập nhật trạng thái phòng sang OCCUPIED.", 502);
+            }
+
+            // 3. Lưu trạng thái ACTIVE vào contract.db
+            contract.Status = "ACTIVE";
+            contract.UpdatedAt = DateTime.UtcNow;
+            contract.Tenant.UserId = account.UserId;
+
+            await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+
+            return ApiResponse<object>.Ok(new
+            {
+                Contract = contract,
+                ProvisionedAccount = account
+            }, "Kích hoạt hợp đồng thành công và đã tự động cấp tài khoản đăng nhập cho khách thuê.");
+        }
+        catch (Exception ex)
+        {
+            await tx.RollbackAsync();
+            return ApiResponse<object>.Fail($"Lỗi hệ thống khi kích hoạt hợp đồng: {ex.Message}", 500);
+        }
+    }
+
+    // FR-07: Gia hạn hợp đồng & bảo lưu lịch sử
+    public async Task<ApiResponse<TenancyContract>> RenewContractAsync(long id, RenewContractDto dto)
+    {
+        var contract = await _db.TenancyContracts.FindAsync(id);
+        if (contract == null) return ApiResponse<TenancyContract>.Fail("Không tìm thấy hợp đồng", 404);
+        if (contract.Status != "ACTIVE")
+            return ApiResponse<TenancyContract>.Fail("Chỉ gia hạn được hợp đồng đang ACTIVE.", 400);
+        if (dto.NewEndDate <= contract.EndDate)
+            return ApiResponse<TenancyContract>.Fail("Ngày kết thúc mới phải lớn hơn ngày kết thúc hiện tại.", 400);
+
+        contract.EndDate = dto.NewEndDate;
+        if (dto.NewMonthlyRent.HasValue && dto.NewMonthlyRent.Value > 0)
+            contract.MonthlyRent = dto.NewMonthlyRent.Value;
+        contract.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+        return ApiResponse<TenancyContract>.Ok(contract, "Gia hạn hợp đồng thành công");
+    }
+
+    // UC-04 & AC-05 & BR-06, BR-07: Quyết toán công nợ, thanh lý hợp đồng, trả phòng & khóa user
+    public async Task<ApiResponse<object>> TerminateContractAsync(long id, TerminateContractDto dto)
+    {
+        var contract = await _db.TenancyContracts
+            .Include(c => c.Tenant)
+            .FirstOrDefaultAsync(c => c.Id == id);
+
+        if (contract == null) return ApiResponse<object>.Fail("Không tìm thấy hợp đồng", 404);
+        if (contract.Status != "ACTIVE")
+            return ApiResponse<object>.Fail("Chỉ có thể thanh lý hợp đồng đang ở trạng thái ACTIVE.", 400);
+
+        // AC-05: Chặn thanh lý nếu còn hóa đơn chưa quyết toán
+        var hasUnpaid = await _externalClient.HasUnpaidInvoicesAsync(contract.RoomId);
+        if (hasUnpaid)
+            return ApiResponse<object>.Fail("Vui lòng chốt điện nước và quyết toán toàn bộ hóa đơn trước khi thanh lý.", 400);
+
+        using var tx = await _db.Database.BeginTransactionAsync();
+        try
+        {
+            var totalDeduction = dto.DamageCompensation + dto.UnpaidInvoiceAmount;
+            var refund = contract.DepositAmount - totalDeduction;
+
+            contract.Status = "ENDED";
+            contract.ActualEndDate = dto.ActualEndDate;
+            contract.DeductionAmount = totalDeduction;
+            contract.DepositRefundAmount = refund;
+            contract.TerminationNote = dto.TerminationNote;
+            contract.UpdatedAt = DateTime.UtcNow;
+
+            // Lưu biên bản bàn giao trả phòng (CHECK_OUT)
+            contract.HandoverRecords.Add(new HandoverRecord
+            {
+                HandoverType = "CHECK_OUT",
+                HandoverDate = dto.ActualEndDate,
+                ElectricMeterReading = dto.FinalElectricReading,
+                WaterMeterReading = dto.FinalWaterReading,
+                DamageCompensation = dto.DamageCompensation,
+                Notes = dto.TerminationNote ?? "Biên bản bàn giao thanh lý hợp đồng"
+            });
+
+            // BR-02: Trả phòng về trạng thái AVAILABLE
+            await _externalClient.UpdateRoomStatusAsync(contract.RoomId, "AVAILABLE");
+
+            // BR-07: Tự động khóa tài khoản Người thuê khi hợp đồng kết thúc
+            if (contract.Tenant?.UserId != null)
+            {
+                await _externalClient.DeactivateTenantAccountAsync(contract.Tenant.UserId.Value);
+            }
+
+            await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+
+            return ApiResponse<object>.Ok(new
+            {
+                ContractCode = contract.ContractCode,
+                DepositAmount = contract.DepositAmount,
+                TotalDeduction = totalDeduction,
+                FinalSettlement = refund // Dương: trả lại khách; Âm: khách đóng thêm
+            }, "Thanh lý hợp đồng thành công, phòng đã chuyển về AVAILABLE và khóa tài khoản khách thuê.");
+        }
+        catch (Exception ex)
+        {
+            await tx.RollbackAsync();
+            return ApiResponse<object>.Fail($"Lỗi khi thanh lý hợp đồng: {ex.Message}", 500);
+        }
+    }
+}
