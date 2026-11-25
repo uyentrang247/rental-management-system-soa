@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using RentalManagement.Services.Room.Common;
+using RentalManagement.Services.Room.Models.Entities;
+
+namespace RentalManagement.Services.Room.Data;
+
+public static class RoomDbSeeder
+{
+    public static void Seed(RoomDbContext db)
+    {
+        if (db.Branches.Any())
+        {
+            return;
+        }
+
+        var branch1 = new Branch
+        {
+            Name = "Nhà trọ Ánh Dương - Cơ sở An Dương Vương",
+            Address = "170 An Dương Vương, Nguyễn Văn Cừ",
+            District = "Quy Nhơn",
+            City = "Bình Định",
+            Latitude = 13.7589,
+            Longitude = 109.2186,
+            Landmark = "Cách Đại học Quy Nhơn 200m",
+            Description = "Dãy trọ sinh viên an ninh, có camera 24/7, nhà xe rộng.",
+            LandlordId = 1,
+            IsActive = true
+        };
+
+        var branch2 = new Branch
+        {
+            Name = "Nhà trọ Xanh - Cơ sở Ngô Mây",
+            Address = "45 Ngô Mây, Phường Ngô Mây",
+            District = "Quy Nhơn",
+            City = "Bình Định",
+            Latitude = 13.7634,
+            Longitude = 109.2162,
+            Landmark = "Gần Đại học Quy Nhơn & Siêu thị Co.opmart",
+            Description = "Phòng mới xây, có gác lửng, wifi tốc độ cao.",
+            LandlordId = 1,
+            IsActive = true
+        };
+
+        db.Branches.AddRange(branch1, branch2);
+        db.SaveChanges();
+
+        var rooms = new List<RoomEntity>
+        {
+            new()
+            {
+                BranchId = branch1.Id, RoomCode = "P101", Name = "Phòng 101 - Tiêu chuẩn", Floor = 1,
+                Area = 20, BasePrice = 2200000, DepositAmount = 2200000, MaxOccupants = 2,
+                RoomType = "Tiêu chuẩn", Amenities = "Wifi, WC riêng, Giường, Quạt",
+                Status = RoomStatuses.Available, Description = "Phòng tầng trệt thoáng mát, gần cổng."
+            },
+            new()
+            {
+                BranchId = branch1.Id, RoomCode = "P102", Name = "Phòng 102 - Có gác", Floor = 1,
+                Area = 24, BasePrice = 2600000, DepositAmount = 2600000, MaxOccupants = 3,
+                RoomType = "Có gác", Amenities = "Máy lạnh, Wifi, WC riêng, Gác lửng",
+                Status = RoomStatuses.Occupied, ActiveContractId = 1001, Description = "Đang có 2 sinh viên ở."
+            },
+            new()
+            {
+                BranchId = branch1.Id, RoomCode = "P103", Name = "Phòng 103 - Tiêu chuẩn", Floor = 1,
+                Area = 18, BasePrice = 2000000, DepositAmount = 2000000, MaxOccupants = 2,
+                RoomType = "Tiêu chuẩn", Amenities = "Wifi, WC riêng, Kệ bếp",
+                Status = RoomStatuses.Maintenance, Description = "Đang bảo trì hệ thống vòi nước và sơn lại tường."
+            },
+            new()
+            {
+                BranchId = branch1.Id, RoomCode = "P201", Name = "Phòng 201 - Ban công", Floor = 2,
+                Area = 25, BasePrice = 2800000, DepositAmount = 2800000, MaxOccupants = 3,
+                RoomType = "Có gác", Amenities = "Máy lạnh, Ban công, Wifi, WC riêng, Gác lửng",
+                Status = RoomStatuses.Available, Description = "Phòng có ban công đón nắng sáng."
+            },
+            new()
+            {
+                BranchId = branch1.Id, RoomCode = "P202", Name = "Phòng 202 - Studio", Floor = 2,
+                Area = 28, BasePrice = 3200000, DepositAmount = 3200000, MaxOccupants = 3,
+                RoomType = "Studio", Amenities = "Máy lạnh, Tủ lạnh, Máy nước nóng, Wifi, WC riêng",
+                Status = RoomStatuses.Occupied, ActiveContractId = 1002, Description = "Phòng đầy đủ nội thất."
+            },
+            new()
+            {
+                BranchId = branch2.Id, RoomCode = "B101", Name = "Phòng B101 - Có gác", Floor = 1,
+                Area = 22, BasePrice = 2500000, DepositAmount = 2500000, MaxOccupants = 2,
+                RoomType = "Có gác", Amenities = "Máy lạnh, Gác lửng, Wifi, WC riêng",
+                Status = RoomStatuses.Available, Description = "Gần cầu thang, yên tĩnh."
+            },
+            new()
+            {
+                BranchId = branch2.Id, RoomCode = "B102", Name = "Phòng B102 - Cao cấp", Floor = 1,
+                Area = 30, BasePrice = 3500000, DepositAmount = 3500000, MaxOccupants = 4,
+                RoomType = "Cao cấp", Amenities = "Máy lạnh, Tủ lạnh, Máy giặt chung, Ban công, Wifi",
+                Status = RoomStatuses.Occupied, ActiveContractId = 1003, Description = "Phòng rộng phù hợp nhóm 3-4 sinh viên ở ghép."
+            },
+            new()
+            {
+                BranchId = branch2.Id, RoomCode = "B201", Name = "Phòng B201 - Tiêu chuẩn", Floor = 2,
+                Area = 20, BasePrice = 2300000, DepositAmount = 2300000, MaxOccupants = 2,
+                RoomType = "Tiêu chuẩn", Amenities = "Wifi, WC riêng, Kệ bếp",
+                Status = RoomStatuses.Maintenance, Description = "Đang nâng cấp đường dây điện."
+            }
+        };
+
+        db.Rooms.AddRange(rooms);
+        db.SaveChanges();
+
+        var occupiedRoom = rooms.First(r => r.RoomCode == "P102");
+        var occupiedRoom2 = rooms.First(r => r.RoomCode == "B102");
+
+        db.RoomWaitlists.AddRange(
+            new RoomWaitlist
+            {
+                RoomId = occupiedRoom.Id,
+                FullName = "Nguyễn Minh Khoa",
+                PhoneNumber = "0912345678",
+                Email = "khoa.nm@qnu.edu.vn",
+                DesiredMoveInDate = DateTime.UtcNow.AddDays(15),
+                Note = "Muốn thuê vào đầu tháng sau, ở 2 người.",
+                Status = WaitlistStatuses.Waiting,
+                PriorityOrder = 1
+            },
+            new RoomWaitlist
+            {
+                RoomId = occupiedRoom2.Id,
+                FullName = "Trần Thị Thảo Vy",
+                PhoneNumber = "0987654321",
+                Email = "vy.ttt@qnu.edu.vn",
+                DesiredMoveInDate = DateTime.UtcNow.AddDays(20),
+                Note = "Nhóm 3 sinh viên năm 2 muốn đăng ký chờ phòng rộng.",
+                Status = WaitlistStatuses.Waiting,
+                PriorityOrder = 1
+            }
+        );
+
+        db.SaveChanges();
+    }
+}
