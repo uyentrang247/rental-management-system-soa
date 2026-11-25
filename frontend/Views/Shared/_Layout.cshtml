@@ -213,8 +213,8 @@
 
                 <li class="sidebar-heading">Vận hành</li>
                 <li class="nav-item">
-                    <a class="nav-link @(currentController == "Commerce" && currentTab == "tickets" ? "active" : "")"
-                       href="/Commerce?tab=tickets">
+                    <a class="nav-link @(currentController == "Maintenance" ? "active" : "")"
+                       asp-controller="Maintenance" asp-action="Index">
                         Báo hỏng & Sửa chữa
                     </a>
                 </li>
@@ -255,8 +255,8 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link @(currentController == "Commerce" && currentTab == "tickets" ? "active" : "")"
-                       href="/Commerce?tab=tickets">
+                    <a class="nav-link @(currentController == "Maintenance" ? "active" : "")"
+                       asp-controller="Maintenance" asp-action="Index">
                         Báo hỏng & Sửa chữa
                     </a>
                 </li>

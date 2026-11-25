@@ -55,6 +55,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<OrderService>();
+builder.Services.AddScoped<MaintenanceService>();
 builder.Services.AddHttpClient<ContractLookupClient>(client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:ContractService"] ?? "http://localhost:5003");

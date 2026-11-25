@@ -8,8 +8,12 @@ public class CommerceDbContext(DbContextOptions<CommerceDbContext> options) : Db
     public DbSet<UtilityProduct> UtilityProducts => Set<UtilityProduct>();
     public DbSet<ServiceOrder> ServiceOrders => Set<ServiceOrder>();
 
+    public DbSet<MaintenanceTicket> MaintenanceTickets => Set<MaintenanceTicket>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<MaintenanceTicket>().HasIndex(ticket => ticket.TenantUserId);
+        modelBuilder.Entity<MaintenanceTicket>().HasIndex(ticket => ticket.LandlordId);
         modelBuilder.Entity<UtilityProduct>().HasIndex(product => product.LandlordId);
         modelBuilder.Entity<ServiceOrder>().HasOne<UtilityProduct>().WithMany()
             .HasForeignKey(order => order.UtilityProductId).OnDelete(DeleteBehavior.Restrict);
