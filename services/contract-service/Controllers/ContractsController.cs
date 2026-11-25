@@ -65,6 +65,13 @@ public class ContractsController : ControllerBase
     }
 
     // Quản lý thành viên ở ghép (Góp ý của cô)
+    [HttpGet("{id:long}/members")]
+    public async Task<ActionResult<ApiResponse<List<ContractMember>>>> GetMembers(long id)
+    {
+        var result = await _memberService.GetMembersAsync(id);
+        return StatusCode(result.StatusCode, result);
+    }
+
     [HttpPost("{id:long}/members")]
     public async Task<ActionResult<ApiResponse<ContractMember>>> AddMember(long id, [FromBody] AddContractMemberDto dto)
     {
