@@ -1,13 +1,119 @@
+﻿using System.Collections.Generic;
+using System.Net.Http.Json;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
+using RentalManagement.Frontend.Models;
+using RentalManagement.Frontend.Services;
 
 namespace RentalManagement.Frontend.Controllers;
 
 public class ContractsController : Controller
 {
-    public IActionResult Index()
+    private readonly BackendApiClient _apiClient;
+
+    public ContractsController(BackendApiClient apiClient)
     {
-        ViewData["Title"] = "Quản lý Hợp Đồng";
-        return View();
+        _apiClient = apiClient;
+    }
+
+    public async Task<IActionResult> Index(string? status)
+    {
+        var endpoint = string.IsNullOrWhiteSpace(status)
+            ? "/api/contracts"
+            : $"/api/contracts?status={status}";
+
+        var result = await _apiClient.GetFromJsonAsync<ApiResponse<List<ContractViewModel>>>(endpoint);
+        ViewBag.Status = status;
+        return View(result?.Data ?? new List<ContractViewModel>());
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Create()
+    {
+        var tenantsRes = await _apiClient.GetFromJsonAsync<ApiResponse<List<TenantViewModel>>>("/api/tenants");
+        ViewBag.Tenants = tenantsRes?.Data ?? new List<TenantViewModel>();
+        return View(new CreateContractRequest());
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Create(CreateContractRequest model)
+    {
+        if (!ModelState.IsValid)
+        {
+            var tenantsRes = await _apiClient.GetFromJsonAsync<ApiResponse<List<TenantViewModel>>>("/api/tenants");
+            ViewBag.Tenants = tenantsRes?.Data ?? new List<TenantViewModel>();
+            return View(model);
+        }
+
+        var response = await _apiClient.PostAsync("/api/contracts", model);
+        var apiRes = await response.Content.ReadFromJsonAsync<ApiResponse<ContractViewModel>>();
+
+        if (response.IsSuccessStatusCode && apiRes?.Success == true)
+        {
+            TempData["Success"] = apiRes.Message;
+            return RedirectToAction(nameof(Details), new { id = apiRes.Data?.Id });
+        }
+
+        ViewBag.Error = apiRes?.Message ?? "Tạo hợp đồng thất bại.";
+        var listRes = await _apiClient.GetFromJsonAsync<ApiResponse<List<TenantViewModel>>>("/api/tenants");
+        ViewBag.Tenants = listRes?.Data ?? new List<TenantViewModel>();
+        return View(model);
+    }
+
+    public async Task<IActionResult> Details(int id)
+    {
+        var contractRes = await _apiClient.GetFromJsonAsync<ApiResponse<ContractViewModel>>($"/api/contracts/{id}");
+        if (contractRes?.Data == null)
+        {
+            TempData["Error"] = "Không tìm thấy hợp đồng.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var membersRes = await _apiClient.GetFromJsonAsync<ApiResponse<List<ContractMemberViewModel>>>($"/api/contracts/{id}/members");
+        contractRes.Data.Members = membersRes?.Data ?? new List<ContractMemberViewModel>();
+        return View(contractRes.Data);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> AddMember(int contractId, int roomMaxOccupants, AddMemberRequest request)
+    {
+        var response = await _apiClient.PostAsync($"/api/contracts/{contractId}/members?roomMaxOccupants={roomMaxOccupants}", request);
+        var apiRes = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
+
+        TempData[response.IsSuccessStatusCode && apiRes?.Success == true ? "Success" : "Error"] =
+            apiRes?.Message ?? "Không thể thêm người ở ghép.";
+        return RedirectToAction(nameof(Details), new { id = contractId });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> RemoveMember(int contractId, int memberId)
+    {
+        var response = await _apiClient.DeleteAsync($"/api/contracts/{contractId}/members/{memberId}");
+        var apiRes = await response.Content.ReadFromJsonAsync<ApiResponse<bool>>();
+
+        TempData[response.IsSuccessStatusCode ? "Success" : "Error"] = apiRes?.Message ?? "Đã xóa thành viên.";
+        return RedirectToAction(nameof(Details), new { id = contractId });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Activate(int id)
+    {
+        var response = await _apiClient.PatchAsync($"/api/contracts/{id}/activate", new { });
+        var apiRes = await response.Content.ReadFromJsonAsync<ApiResponse<ContractViewModel>>();
+
+        TempData[response.IsSuccessStatusCode && apiRes?.Success == true ? "Success" : "Error"] =
+            apiRes?.Message ?? "Kích hoạt hợp đồng thất bại.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Terminate(int id)
+    {
+        var response = await _apiClient.PatchAsync($"/api/contracts/{id}/terminate", new { reason = "Thanh lý theo yêu cầu" });
+        var apiRes = await response.Content.ReadFromJsonAsync<ApiResponse<ContractViewModel>>();
+
+        TempData[response.IsSuccessStatusCode && apiRes?.Success == true ? "Success" : "Error"] =
+            apiRes?.Message ?? "Thanh lý hợp đồng thất bại.";
+        return RedirectToAction(nameof(Details), new { id });
     }
 }
-
