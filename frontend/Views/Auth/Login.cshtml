@@ -1,22 +1,43 @@
+@model RentalManagement.Frontend.Models.LoginViewModel
 @{
     ViewData["Title"] = "Đăng Nhập";
 }
 
-<div class="row justify-content-center">
+<div class="row justify-content-center mt-4">
     <div class="col-md-5">
-        <div class="card shadow-sm p-4 mt-4">
-            <h4 class="text-center mb-3">Đăng Nhập Hệ Thống</h4>
-            <form>
-                <div class="mb-3">
-                    <label class="form-label">Tên đăng nhập</label>
-                    <input type="text" class="form-control" placeholder="Nhập username" />
+        <div class="card border shadow-sm">
+            <div class="card-body p-4">
+                <h4 class="card-title text-center mb-4">Đăng Nhập Hệ Thống</h4>
+
+                @if (ViewBag.ErrorMessage != null)
+                {
+                    <div class="alert alert-danger py-2 small">@ViewBag.ErrorMessage</div>
+                }
+
+                <form asp-action="Login" method="post">
+                    @Html.AntiForgeryToken()
+
+                    <div class="mb-3">
+                        <label asp-for="Username" class="form-label">Tên đăng nhập, Email hoặc Số điện thoại</label>
+                        <input asp-for="Username" class="form-control" placeholder="Nhập tên đăng nhập, email hoặc SĐT" />
+                        <span asp-validation-for="Username" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Password" class="form-label">Mật khẩu</label>
+                        <input asp-for="Password" type="password" class="form-control" placeholder="Nhập mật khẩu" />
+                        <span asp-validation-for="Password" class="text-danger small"></span>
+                    </div>
+
+                    <button type="submit" class="btn btn-dark w-100 mt-2">Đăng Nhập</button>
+                </form>
+
+                <hr class="my-3" />
+                <div class="text-center small text-muted">
+                    Tài khoản Khách thuê được hệ thống tự động cấp khi Chủ trọ kích hoạt hợp đồng thuê phòng.
+                    Mọi thắc mắc vui lòng liên hệ ban quản lý nhà trọ.
                 </div>
-                <div class="mb-3">
-                    <label class="form-label">Mật khẩu</label>
-                    <input type="password" class="form-control" placeholder="Nhập password" />
-                </div>
-                <button type="button" class="btn btn-primary w-100">Đăng Nhập</button>
-            </form>
+            </div>
         </div>
     </div>
 </div>

@@ -484,5 +484,7 @@ $RECYCLE.BIN/
 # SQLite database files
 *.db
 *.db-journal
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
