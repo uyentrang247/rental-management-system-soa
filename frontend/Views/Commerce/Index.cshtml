@@ -1,8 +1,109 @@
+@model CommercePage
 @{
-    ViewData["Title"] = "Dịch Vụ Tiện Ích & Đối Soát Lãi/Lỗ";
+    ViewData["Title"] = "Tiện ích nội khu";
+    var tab = Context.Request.Query["tab"].ToString();
 }
 
-<div class="p-4 bg-light rounded border">
-    <h3>Dịch Vụ Tiện Ích & Đối Soát Lãi/Lỗ</h3>
-    <p class="text-muted mb-0">Gian hàng dịch vụ nội khu, chi phí nhà cung cấp và thống kê lợi nhuận.</p>
-</div>
+@if (!string.IsNullOrEmpty(tab))
+{
+    <div class="p-4 bg-light rounded border">
+        <h3>Dịch Vụ Tiện Ích & Đối Soát Lãi/Lỗ</h3>
+        <p class="text-muted mb-0">Gian hàng dịch vụ nội khu, chi phí nhà cung cấp và thống kê lợi nhuận.</p>
+    </div>
+    return;
+}
+
+<h2 class="mb-3">Tiện ích nội khu</h2>
+
+@if (TempData["CommerceSuccess"] is string success)
+{
+    <div class="alert alert-success" role="status">@success</div>
+}
+@if ((TempData["CommerceError"] as string ?? Model.Error) is string error)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+@if (Model.IsLandlord)
+{
+    <details class="card card-body mb-3">
+        <summary>Thêm mặt hàng</summary>
+        <form method="post" asp-action="SaveProduct" class="row g-2 mt-1">
+            <label class="col-md-4">Tên mặt hàng
+                <input class="form-control" name="name" maxlength="120" required />
+            </label>
+            <label class="col-md-2">Giá bán
+                <input class="form-control" name="unitPrice" type="number" min="0" step="any" required />
+            </label>
+            <label class="col-md-2">Giá vốn
+                <input class="form-control" name="costPrice" type="number" min="0" step="any" required />
+            </label>
+            <label class="col-md-2">Tồn kho
+                <input class="form-control" name="stockQuantity" type="number" min="0" required />
+            </label>
+            <div class="col-md-2 align-self-end"><button class="btn btn-primary">Thêm</button></div>
+        </form>
+    </details>
+    @foreach (var product in Model.Products)
+    {
+        <form method="post" asp-action="SaveProduct" class="row g-2 border rounded p-2 mb-2">
+            <input type="hidden" name="id" value="@product.Id" />
+            <label class="col-md-4">Tên mặt hàng
+                <input class="form-control" name="name" maxlength="120" value="@product.Name" required />
+            </label>
+            <label class="col-md-2">Giá bán
+                <input class="form-control" name="unitPrice" type="number" min="0" step="any"
+                       value="@product.UnitPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)" required />
+            </label>
+            <label class="col-md-2">Giá vốn
+                <input class="form-control" name="costPrice" type="number" min="0" step="any"
+                       value="@product.CostPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)" required />
+            </label>
+            <label class="col-md-2">Tồn kho
+                <input class="form-control" name="stockQuantity" type="number" min="0" value="@product.StockQuantity" required />
+            </label>
+            <div class="col-md-2 align-self-end"><button class="btn btn-outline-primary">Lưu</button></div>
+        </form>
+    }
+}
+else if (Model.Contracts.Count > 0)
+{
+    <form method="get" asp-action="Index" class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <label for="contractId">Phòng giao hàng</label>
+        <select class="form-select w-auto" id="contractId" name="contractId" required>
+            <option value="">Chọn phòng</option>
+            @foreach (var contract in Model.Contracts)
+            {
+                <option value="@contract.Id" selected="@(Model.ContractId == contract.Id)">Phòng #@contract.RoomId</option>
+            }
+        </select>
+        <button class="btn btn-outline-primary">Xem danh mục</button>
+    </form>
+    @if (Model.ContractId.HasValue && Model.Products.Count == 0 && Model.Error is null)
+    {
+        <p class="text-muted">Danh mục chưa có mặt hàng.</p>
+    }
+    @foreach (var product in Model.Products)
+    {
+        <form method="post" asp-action="PlaceOrder" class="card card-body mb-2">
+            <input type="hidden" name="contractId" value="@Model.ContractId" />
+            <input type="hidden" name="productId" value="@product.Id" />
+            <h3 class="h5">@product.Name</h3>
+            <p>@product.UnitPrice.ToString("N0") đ · Còn @product.StockQuantity</p>
+            @if (product.StockQuantity > 0)
+            {
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <label>Số lượng
+                        <input class="form-control w-auto" name="quantity" type="number" value="1" min="1"
+                               max="@product.StockQuantity" required />
+                    </label>
+                    <button class="btn btn-primary align-self-end">Đặt hàng</button>
+                </div>
+            }
+        </form>
+    }
+}
+else if (Model.Error is null)
+{
+    <p class="text-muted">Cần có hợp đồng thuê đang hiệu lực để đặt tiện ích.</p>
+}
