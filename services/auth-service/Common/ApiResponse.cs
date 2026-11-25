@@ -1,4 +1,4 @@
-namespace RentalManagement.Backend.Common;
+namespace RentalManagement.Common;
 
 public class ApiResponse<T>
 {
@@ -13,4 +13,3 @@ public class ApiResponse<T>
     public static ApiResponse<T> Fail(string message, int statusCode = 400) =>
         new() { Success = false, Data = default, Message = message, StatusCode = statusCode };
 }
-
