@@ -11,6 +11,7 @@ namespace RentalManagement.Services.Contract.Services;
 
 public interface IContractMemberSubService
 {
+    Task<ApiResponse<List<ContractMember>>> GetMembersAsync(long contractId);
     Task<ApiResponse<ContractMember>> AddMemberAsync(long contractId, AddContractMemberDto dto);
     Task<ApiResponse<bool>> RemoveMemberAsync(long contractId, long memberId);
 }
@@ -65,6 +66,14 @@ public class ContractMemberSubService : IContractMemberSubService
         return ApiResponse<ContractMember>.Ok(member, $"Đã thêm người ở ghép ({totalOccupants + 1}/{contract.RoomMaxOccupants} người)");
     }
 
+    public async Task<ApiResponse<List<ContractMember>>> GetMembersAsync(long contractId)
+    {
+        var members = await _db.ContractMembers
+            .Where(m => m.ContractId == contractId && m.IsActive && !m.IsDeleted)
+            .ToListAsync();
+        return ApiResponse<List<ContractMember>>.Ok(members);
+    }
+
     public async Task<ApiResponse<bool>> RemoveMemberAsync(long contractId, long memberId)
     {
         var member = await _db.ContractMembers
@@ -81,3 +90,5 @@ public class ContractMemberSubService : IContractMemberSubService
         return ApiResponse<bool>.Ok(true, "Đã xóa thành viên khỏi danh sách ở ghép");
     }
 }
+
+
