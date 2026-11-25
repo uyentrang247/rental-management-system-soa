@@ -10,6 +10,7 @@
     <Project Path="frontend/RentalManagement.Frontend.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/room-service.tests/RentalManagement.Services.Room.Tests.csproj" />
     <Project Path="tests/contract-service.tests/RentalManagement.Services.Contract.Tests.csproj" />
     <Project Path="tests/billing-service.tests/RentalManagement.Services.Billing.Tests.csproj" />
     <Project Path="tests/commerce-service.tests/RentalManagement.Services.Commerce.Tests.csproj" />
