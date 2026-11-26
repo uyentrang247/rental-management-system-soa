@@ -1,0 +1,86 @@
+@model SupplierExpensePeriodView
+@{
+    ViewData["Title"] = "Chi phí nhà cung cấp";
+    var period = $"{Model.Year:D4}-{Model.Month:D2}";
+    var error = TempData["ExpenseError"] as string ?? ViewData["ExpenseError"] as string;
+}
+
+<h2 class="mb-3">Chi phí nhà cung cấp</h2>
+@if (TempData["ExpenseSuccess"] is string success)
+{
+    <div class="alert alert-success" role="status">@success</div>
+}
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+<form method="get" asp-action="Index" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <label for="expensePeriod">Kỳ chi phí</label>
+    <input class="form-control w-auto" id="expensePeriod" name="period" type="month" value="@period" required />
+    <button class="btn btn-outline-primary">Xem kỳ</button>
+</form>
+
+<section class="card card-body mb-4">
+    <h3 class="h5">Ghi khoản chi</h3>
+    <form method="post" asp-action="Create" class="row g-3">
+        <input type="hidden" name="period" value="@period" />
+        <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="category">Loại chi phí</label>
+            <select class="form-select" name="category" id="category" required>
+                <option value="ELECTRICITY">Điện EVN</option>
+                <option value="WATER">Nước</option>
+                <option value="OTHER">Khác</option>
+            </select>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="supplierName">Nhà cung cấp</label>
+            <input class="form-control" id="supplierName" name="supplierName" maxlength="200" required />
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="paidOn">Ngày thực trả</label>
+            <input class="form-control" id="paidOn" name="paidOn" type="date" value="@ViewData["Today"]" required />
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="amount">Số tiền (đ)</label>
+            <input class="form-control" id="amount" name="amount" type="number" min="1" step="1" required />
+        </div>
+        <div class="col-12">
+            <label class="form-label" for="note">Ghi chú</label>
+            <input class="form-control" id="note" name="note" maxlength="500" />
+        </div>
+        <div><button class="btn btn-primary">Lưu khoản chi</button></div>
+    </form>
+</section>
+
+@if (ViewData["ExpenseError"] is null)
+{
+    <h3 class="h5">Khoản chi kỳ @Model.Month.ToString("D2")/@Model.Year</h3>
+    <p>Tổng chi phí <strong id="expenseTotal">@Model.TotalAmount.ToString("N0") đ</strong></p>
+    @if (Model.Items.Count == 0)
+    {
+        <p class="text-muted">Kỳ này chưa có khoản chi.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr><th>Ngày thực trả</th><th>Loại</th><th>Nhà cung cấp</th><th>Ghi chú</th><th class="text-end">Số tiền</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Items)
+                    {
+                        <tr>
+                            <td>@item.PaidOn.ToString("dd/MM/yyyy")</td>
+                            <td>@item.CategoryLabel</td>
+                            <td class="text-break">@item.SupplierName</td>
+                            <td class="text-break">@item.Note</td>
+                            <td class="text-end text-nowrap">@item.Amount.ToString("N0") đ</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
