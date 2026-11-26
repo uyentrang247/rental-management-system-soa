@@ -112,7 +112,7 @@ public class CommerceDatabaseTests : IDisposable
 
         Assert.Empty(await db.UtilityProducts.ToListAsync());
         Assert.Empty(await db.ServiceOrders.ToListAsync());
-        Assert.Equal(2, (await db.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
     }
 
     private async Task<long> SeedAsync(int stock)

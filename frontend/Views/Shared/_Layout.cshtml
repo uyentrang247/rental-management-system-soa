@@ -193,8 +193,8 @@
 
                 <li class="sidebar-heading">Thương mại & Lãi/Lỗ</li>
                 <li class="nav-item">
-                    <a class="nav-link @(currentController == "Commerce" && currentTab == "expenses" ? "active" : "")"
-                       href="/Commerce?tab=expenses">
+                    <a class="nav-link @(currentController == "SupplierExpenses" ? "active" : "")"
+                       asp-controller="SupplierExpenses" asp-action="Index">
                         Chi phí EVN / Nước / Rác
                     </a>
                 </li>

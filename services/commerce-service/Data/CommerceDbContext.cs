@@ -10,8 +10,11 @@ public class CommerceDbContext(DbContextOptions<CommerceDbContext> options) : Db
 
     public DbSet<MaintenanceTicket> MaintenanceTickets => Set<MaintenanceTicket>();
 
+    public DbSet<SupplierExpense> SupplierExpenses => Set<SupplierExpense>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<SupplierExpense>().HasIndex(expense => new { expense.LandlordId, expense.Year, expense.Month });
         modelBuilder.Entity<MaintenanceTicket>().HasIndex(ticket => ticket.TenantUserId);
         modelBuilder.Entity<MaintenanceTicket>().HasIndex(ticket => ticket.LandlordId);
         modelBuilder.Entity<UtilityProduct>().HasIndex(product => product.LandlordId);
