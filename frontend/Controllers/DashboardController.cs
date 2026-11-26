@@ -60,10 +60,9 @@ public class DashboardController : Controller
         try
         {
             var branchesTask = _apiClient.GetFromJsonAsync<ApiResponseDto<List<BranchViewModel>>>("/api/branches");
-            var roomsTask = _apiClient.GetFromJsonAsync<ApiResponseDto<List<RoomItemViewModel>>>("/api/rooms");
-            var waitlistTask = _apiClient.GetFromJsonAsync<ApiResponseDto<List<WaitlistItemViewModel>>>("/api/rooms/waitlist");
+            var roomsTask = _apiClient.GetFromJsonAsync<ApiResponseDto<RoomGridSummaryViewModel>>("/api/rooms");
 
-            await Task.WhenAll(branchesTask, roomsTask, waitlistTask);
+            await Task.WhenAll(branchesTask, roomsTask);
 
             var branches = branchesTask.Result?.Data;
             if (branches != null)
@@ -71,19 +70,14 @@ public class DashboardController : Controller
                 summary.TotalBranches = branches.Count;
             }
 
-            var rooms = roomsTask.Result?.Data;
-            if (rooms != null)
+            var grid = roomsTask.Result?.Data;
+            if (grid != null)
             {
-                summary.TotalRooms = rooms.Count;
-                summary.AvailableRooms = rooms.Count(r => r.Status?.ToUpperInvariant() == "AVAILABLE");
-                summary.OccupiedRooms = rooms.Count(r => r.Status?.ToUpperInvariant() == "OCCUPIED");
-                summary.MaintenanceRooms = rooms.Count(r => r.Status?.ToUpperInvariant() == "MAINTENANCE");
-            }
-
-            var waitlists = waitlistTask.Result?.Data;
-            if (waitlists != null)
-            {
-                summary.WaitlistCount = waitlists.Count(w => w.Status?.ToUpperInvariant() == "WAITING");
+                summary.TotalRooms = grid.TotalRooms;
+                summary.AvailableRooms = grid.AvailableCount;
+                summary.OccupiedRooms = grid.OccupiedCount;
+                summary.MaintenanceRooms = grid.MaintenanceCount;
+                summary.WaitlistCount = grid.TotalWaitingCount;
             }
         }
         catch
