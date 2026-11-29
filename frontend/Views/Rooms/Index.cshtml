@@ -52,7 +52,7 @@
 <style>
     /* Card thống kê đầu trang */
     .stat-card {
-        border: 1px solid #e2e8f0;
+        border: 1px solid var(--portal-line);
         border-radius: 12px;
         background-color: #ffffff;
         box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
@@ -66,7 +66,7 @@
     /* Thẻ phòng trọ chuẩn SaaS */
     .room-card {
         background-color: #ffffff;
-        border: 1px solid #e2e8f0;
+        border: 1px solid var(--portal-line);
         border-radius: 12px;
         box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
         transition: transform 0.15s ease, box-shadow 0.15s ease;
@@ -99,12 +99,12 @@
         padding: 12px 16px;
     }
     .room-card-header .room-code {
-        color: #0f172a;
+        color: var(--portal-ink);
         font-weight: 700;
         font-size: 1.15rem;
     }
     .room-card-header .room-sub {
-        color: #64748b;
+        color: var(--portal-muted);
         font-size: 0.82rem;
     }
 
@@ -150,40 +150,40 @@
     .pill-maintenance .status-pill-dot { background-color: #f59e0b; }
 
     .pill-inactive {
-        background-color: #f8fafc;
-        color: #475569;
-        border-color: #e2e8f0;
+        background-color: var(--portal-bg);
+        color: var(--portal-muted);
+        border-color: var(--portal-line);
     }
     .pill-inactive .status-pill-dot { background-color: #94a3b8; }
 
     /* Nút bấm phong cách ChatGPT / Minimalist */
     .btn-chatgpt-primary {
-        background-color: #0f172a;
+        background-color: var(--portal-ink);
         color: #ffffff;
-        border: 1px solid #0f172a;
+        border: 1px solid var(--portal-ink);
         border-radius: 8px;
         font-weight: 500;
         padding: 6px 14px;
         transition: all 0.15s ease;
     }
     .btn-chatgpt-primary:hover {
-        background-color: #1e293b;
+        background-color: var(--portal-primary-dark);
         color: #ffffff;
-        border-color: #1e293b;
+        border-color: var(--portal-primary-dark);
     }
 
     .btn-chatgpt-secondary {
         background-color: #ffffff;
-        color: #334155;
-        border: 1px solid #e2e8f0;
+        color: var(--portal-muted);
+        border: 1px solid var(--portal-line);
         border-radius: 8px;
         font-weight: 500;
         padding: 6px 14px;
         transition: all 0.15s ease;
     }
     .btn-chatgpt-secondary:hover {
-        background-color: #f8fafc;
-        color: #0f172a;
+        background-color: var(--portal-bg);
+        color: var(--portal-ink);
         border-color: #cbd5e1;
     }
 
@@ -192,26 +192,26 @@
         font-size: 0.72rem;
         padding: 4px 8px;
         border-radius: 6px;
-        background-color: #f8fafc;
-        color: #475569;
-        border: 1px solid #e2e8f0;
+        background-color: var(--portal-bg);
+        color: var(--portal-muted);
+        border: 1px solid var(--portal-line);
         transition: all 0.15s ease;
         white-space: nowrap;
     }
     .quick-status-btn:hover,
     .quick-status-btn.active {
-        background-color: #0f172a;
+        background-color: var(--portal-ink);
         color: #ffffff;
-        border-color: #0f172a;
+        border-color: var(--portal-ink);
     }
 
-    .text-slate-900 { color: #0f172a; }
-    .text-slate-600 { color: #475569; }
-    .text-slate-500 { color: #64748b; }
+    .text-slate-900 { color: var(--portal-ink); }
+    .text-slate-600 { color: var(--portal-muted); }
+    .text-slate-500 { color: var(--portal-muted); }
 
     .saas-card {
         background-color: #ffffff;
-        border: 1px solid #e2e8f0;
+        border: 1px solid var(--portal-line);
         border-radius: 12px;
         box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
     }
@@ -285,7 +285,7 @@
     <div class="col-6 col-md-6 col-lg">
         <div class="card stat-card p-3">
             <div class="small fw-semibold text-slate-600 d-flex align-items-center">
-                <span class="legend-dot" style="background-color:#0f172a;"></span>Khách đang chờ
+                <span class="legend-dot" style="background-color:var(--portal-ink);"></span>Khách đang chờ
             </div>
             <div class="fs-3 fw-bold text-slate-900">@Model.Grid.TotalWaitingCount</div>
         </div>

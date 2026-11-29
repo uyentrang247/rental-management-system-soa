@@ -53,6 +53,11 @@ public class BackendApiClient
             return _configuration["ServiceUrls:CommerceService"] ?? "http://localhost:5005";
         }
 
+        if (lower.StartsWith("/api/rag/"))
+        {
+            return _configuration["ServiceUrls:RagService"] ?? "http://localhost:5006";
+        }
+
         return _configuration["ServiceUrls:AuthService"] ?? "http://localhost:5001";
     }
 
@@ -88,10 +93,10 @@ public class BackendApiClient
         return await _httpClient.GetFromJsonAsync<T>(BuildFullUrl(endpoint));
     }
 
-    public async Task<HttpResponseMessage> PostAsync<T>(string endpoint, T data)
+    public async Task<HttpResponseMessage> PostAsync<T>(string endpoint, T data, CancellationToken cancellationToken = default)
     {
         AttachJwtToken();
-        return await _httpClient.PostAsJsonAsync(BuildFullUrl(endpoint), data);
+        return await _httpClient.PostAsJsonAsync(BuildFullUrl(endpoint), data, cancellationToken);
     }
 
     public async Task<HttpResponseMessage> PutAsync<T>(string endpoint, T data)

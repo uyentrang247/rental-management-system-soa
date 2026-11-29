@@ -1,0 +1,30 @@
+@model TenantQuestionPage
+    <p class="text-muted">Hỏi về cách sử dụng cổng khách thuê. Ví dụ: Vòi nước bị rò thì báo ở đâu?</p>
+    <form method="post" asp-controller="TenantQuestions" asp-action="Index" aria-describedby="tenantQuestionHint">
+        <label class="form-label" for="question">Câu hỏi của bạn</label>
+        <textarea class="form-control" id="question" name="question" maxlength="500" rows="3" required>@Model.Question</textarea>
+        <p id="tenantQuestionHint" class="form-text">Tối đa 500 ký tự. Vui lòng không nhập dữ liệu cá nhân.</p>
+        <button type="submit" class="btn btn-primary">Gửi câu hỏi</button>
+    </form>
+
+    @if (Model.Error is string error)
+    {
+        <div class="alert alert-danger mt-3" role="alert" data-tenant-question-error>@error</div>
+    }
+    @if (Model.Result is { } result)
+    {
+        <section class="card card-body mt-4" aria-labelledby="tenantAnswerHeading">
+            <h3 class="h5" id="tenantAnswerHeading">Trả lời</h3>
+            <p class="text-break mb-0" style="white-space: pre-wrap" data-tenant-answer>@result.Answer</p>
+            @if (result.Sources.Length > 0)
+            {
+                <h4 class="h6 mt-3">Nguồn</h4>
+                <ul class="mb-0" data-tenant-sources>
+                    @foreach (var source in result.Sources)
+                    {
+                        <li>FAQ demo · @source.Id — @source.Title</li>
+                    }
+                </ul>
+            }
+        </section>
+    }

@@ -3,11 +3,13 @@
     ViewData["Title"] = "Đăng Nhập";
 }
 
-<div class="row justify-content-center mt-4">
-    <div class="col-md-5">
-        <div class="card border shadow-sm">
-            <div class="card-body p-4">
-                <h4 class="card-title text-center mb-4">Đăng Nhập Hệ Thống</h4>
+<div class="portal-login">
+    <div>
+        <div class="card">
+            <div class="card-body">
+                <span class="portal-brand-icon mb-3"><i class="bi bi-buildings" aria-hidden="true"></i></span>
+                <h1 class="h3 mb-2">Đăng nhập</h1>
+                <p class="text-muted mb-4">Quản lý nhà trọ</p>
 
                 @if (ViewBag.ErrorMessage != null)
                 {
@@ -19,17 +21,17 @@
 
                     <div class="mb-3">
                         <label asp-for="Username" class="form-label">Tên đăng nhập, Email hoặc Số điện thoại</label>
-                        <input asp-for="Username" class="form-control" placeholder="Nhập tên đăng nhập, email hoặc SĐT" />
+                        <input asp-for="Username" autocomplete="username" class="form-control" placeholder="Nhập tên đăng nhập, email hoặc SĐT" />
                         <span asp-validation-for="Username" class="text-danger small"></span>
                     </div>
 
                     <div class="mb-3">
                         <label asp-for="Password" class="form-label">Mật khẩu</label>
-                        <input asp-for="Password" type="password" class="form-control" placeholder="Nhập mật khẩu" />
+                        <input asp-for="Password" type="password" autocomplete="current-password" class="form-control" placeholder="Nhập mật khẩu" />
                         <span asp-validation-for="Password" class="text-danger small"></span>
                     </div>
 
-                    <button type="submit" class="btn btn-dark w-100 mt-2">Đăng Nhập</button>
+                    <button type="submit" class="btn btn-primary w-100 mt-2">Đăng nhập</button>
                 </form>
 
                 <hr class="my-3" />

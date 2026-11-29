@@ -26,6 +26,7 @@ Hệ thống tuân thủ các nguyên tắc cốt lõi của Kiến trúc Hướ
 | **Contract Service** | `services/contract-service/` | `http://localhost:5003` | `contract.db` | Quản lý hợp đồng thuê, người ký đại diện, khách ở ghép và biên bản bàn giao |
 | **Billing & Utility Service** | `services/billing-service/` | `http://localhost:5004` | `billing.db` | Ghi nhận chỉ số điện/nước, tự động tính hóa đơn và thanh toán VietQR |
 | **Commerce & Settlement Service** | `services/commerce-service/` | `http://localhost:5005` | `commerce.db` | Đặt tiện ích nội khu, quản lý đơn hàng dịch vụ và đối soát chi phí đối tác |
+| **RAG Service** | `services/rag-service/` | `http://localhost:5006` | — | Hỏi đáp tiếng Việt từ FAQ demo |
 
 ---
 
@@ -41,14 +42,15 @@ rental-management-system-soa/
 │   ├── Controllers/                   # Điều hướng giao diện người dùng
 │   ├── Views/                         # Giao diện Razor (.cshtml)
 │   ├── Services/                      # BackendApiClient (Smart Routing)
-│   └── appsettings.json               # Cấu hình ServiceUrls (:5001 - :5005)
+│   └── appsettings.json               # Cấu hình ServiceUrls (:5001 - :5006)
 │
 └── services/                          # Danh mục các Microservices độc lập
     ├── auth-service/                  # Dịch vụ Xác thực & Người dùng (:5001, auth.db)
     ├── room-service/                  # Dịch vụ Quản lý Phòng & Cơ sở (:5002, room.db)
     ├── contract-service/              # Dịch vụ Hợp đồng & Khách thuê (:5003, contract.db)
     ├── billing-service/               # Dịch vụ Điện nước & Hóa đơn (:5004, billing.db)
-    └── commerce-service/              # Dịch vụ Thương mại & Tiện ích (:5005, commerce.db)
+    ├── commerce-service/              # Dịch vụ Thương mại & Tiện ích (:5005, commerce.db)
+    └── rag-service/                   # Chatbot hỏi đáp cho khách thuê (:5006)
 ```
 
 ---
@@ -75,7 +77,7 @@ Chạy tệp batch tự động trên môi trường Windows:
 ```cmd
 run_all_services.bat
 ```
-Lệnh sẽ tự động mở 6 cửa sổ dòng lệnh riêng biệt tương ứng với 5 dịch vụ Web API và 1 Cổng thông tin Frontend.
+Lệnh sẽ tự động mở 7 cửa sổ dòng lệnh riêng biệt tương ứng với 6 dịch vụ Web API và 1 Cổng thông tin Frontend.
 
 ### 5.2. Khởi chạy thủ công từng thành phần
 1. **Biên dịch toàn bộ giải pháp:**
@@ -89,6 +91,7 @@ Lệnh sẽ tự động mở 6 cửa sổ dòng lệnh riêng biệt tương �
    cd services/contract-service && dotnet run
    cd services/billing-service && dotnet run
    cd services/commerce-service && dotnet run
+   cd services/rag-service && dotnet run
    ```
 3. **Khởi chạy Frontend Web:**
    ```bash
@@ -105,3 +108,23 @@ Lệnh sẽ tự động mở 6 cửa sổ dòng lệnh riêng biệt tương �
 * **Contract Service Swagger:** [http://localhost:5003/swagger](http://localhost:5003/swagger)
 * **Billing Service Swagger:** [http://localhost:5004/swagger](http://localhost:5004/swagger)
 * **Commerce Service Swagger:** [http://localhost:5005/swagger](http://localhost:5005/swagger)
+
+## 7. Chạy chatbot hỏi đáp trên máy Windows khác
+
+### Chuẩn bị máy
+
+- Cài .NET SDK 10 x64 để build toàn bộ solution và ASP.NET Core Runtime 8 x64 để chạy các dịch vụ net8.0. Kiểm tra bằng `dotnet --list-sdks` và `dotnet --list-runtimes`. [SDK .NET 10](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) · [ASP.NET Core Runtime 8](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)
+- Cài Ollama và mở ứng dụng để chạy nền. Trong PowerShell, chạy `ollama pull qwen3:4b` một lần, rồi kiểm tra mô hình bằng `ollama list`. [Ollama trên Windows](https://docs.ollama.com/windows)
+- Mang bản mã nguồn có chatbot sang máy đích. Kiểm tra có thư mục `services/rag-service` và file `run_all_services.bat` có bước khởi động RAG ở cổng 5006. FAQ demo đi kèm mã nguồn. Các dịch vụ tự tạo cơ sở dữ liệu cục bộ khi chạy lần đầu.
+
+### Chạy thử
+
+Từ thư mục chứa `RentalSystem.slnx`, chạy trong PowerShell hoặc Terminal của Rider:
+
+```powershell
+.\run_all_services.bat
+```
+
+Giữ các cửa sổ dịch vụ mở. Kiểm tra [RAG Health](http://localhost:5006/api/health) và mở [trang đăng nhập](http://localhost:5000/Auth/Login). Đăng nhập bằng tài khoản khách thuê `khachthue` và mật khẩu mẫu trong `services/auth-service/Program.cs`. Bấm nút **Hỏi đáp** nổi ở góc dưới bên phải và hỏi “Vòi nước bị rò thì báo ở đâu?”. Kết quả mong đợi là hướng dẫn báo hỏng kèm nguồn FAQ-01.
+
+Máy mới chạy frontend, RAG và Ollama ngay trên máy đó. RAG gọi Ollama tại `127.0.0.1:11434` và mặc định dùng CPU. Có thể thay đổi cấu hình bằng biến môi trường `Ollama__BaseUrl`, `Ollama__Model` và `Ollama__GpuLayers`. Ở môi trường ngoài Development, cấu hình `Jwt__Key`, `Jwt__Issuer` và `Jwt__Audience` của RAG khớp với Auth.

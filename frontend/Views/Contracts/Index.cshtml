@@ -18,7 +18,7 @@
 }
 
     <div class="mb-3 d-flex gap-2">
-        <a asp-action="Index" class="btn btn-sm @(ViewBag.Status == null ? "btn-dark" : "btn-outline-dark")">Tất cả</a>
+        <a asp-action="Index" class="btn btn-sm @(ViewBag.Status == null ? "btn-primary" : "btn-outline-primary")">Tất cả</a>
         <a asp-action="Index" asp-route-status="DRAFT" class="btn btn-sm @(ViewBag.Status == "DRAFT" ? "btn-secondary" : "btn-outline-secondary")">Nháp (DRAFT)</a>
         <a asp-action="Index" asp-route-status="ACTIVE" class="btn btn-sm @(ViewBag.Status == "ACTIVE" ? "btn-success" : "btn-outline-success")">Đang Hiệu Lực (ACTIVE)</a>
         <a asp-action="Index" asp-route-status="TERMINATED" class="btn btn-sm @(ViewBag.Status == "TERMINATED" ? "btn-danger" : "btn-outline-danger")">Đã Thanh Lý</a>
