@@ -19,6 +19,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Common/ServiceApiFixture.cs" Link="ServiceApiFixture.cs" />
+    <Compile Include="../Common/ContractStubFixture.cs" Link="ContractStubFixture.cs" />
     <ProjectReference Include="..\..\services\billing-service\RentalManagement.Services.Billing.csproj" />
   </ItemGroup>
 

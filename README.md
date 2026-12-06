@@ -55,7 +55,42 @@ rental-management-system-soa/
 
 ---
 
-## 4. Chuẩn Định Dạng Dữ Liệu API (API Envelope)
+## 4. Quy ước API và phân quyền
+
+### Phân quyền Room API
+
+Các endpoint `/api/rooms` và `/api/branches` yêu cầu JWT Bearer do Auth cấp.
+Room xác minh chữ ký, issuer, audience, hạn token và user ID dương, không nhận
+danh tính qua `X-User-Id` hoặc `X-User-Role`. Token thiếu/sai/hết hạn trả 401.
+ADMIN và LANDLORD được quản lý phòng, chi nhánh và danh sách chờ. LANDLORD chỉ
+quản lý dữ liệu thuộc mình. TENANT được xem phòng/chi nhánh và
+đăng ký chờ, không được xem danh sách chờ hoặc sửa dữ liệu quản lý. Role ngoài
+ba role này bị từ chối với 403. `/api/health` vẫn công khai.
+
+Trong Development, Room đọc cấu hình JWT mẫu từ Auth. Ở môi trường khác,
+cần đặt `Jwt__Key`, `Jwt__Issuer`, `Jwt__Audience` giống Auth. Billing và Contract
+chuyển tiếp Bearer token của request hiện tại khi gọi Room, có thể cấu hình
+đích gọi bằng `ServiceUrls__RoomService`.
+
+Kiểm tra hồi quy phân quyền bằng `dotnet test tests/room-service.tests`.
+Các test HTTP chạy một Room instance trên cổng tạm và SQLite riêng trong thư
+mục tạm, không dùng dữ liệu phòng đang chạy ở cổng 5002.
+
+### Phân quyền Contract API
+
+`/api/contracts` yêu cầu JWT cùng cấu hình và cách xác minh như Room. LANDLORD
+chỉ xem và thao tác hợp đồng của mình. TENANT chỉ xem hợp đồng và thành viên
+của hợp đồng gắn với tài khoản mình, không được tạo/kích hoạt/gia hạn/thanh lý
+hoặc thay đổi thành viên. ADMIN được quản lý tất cả hợp đồng.
+`/api/tenants` chỉ dành cho ADMIN và LANDLORD, dữ liệu của LANDLORD được giới
+hạn theo ID trong JWT. Không thể đổi phạm vi dữ liệu bằng query hoặc header.
+Hồ sơ khách thuê và hợp đồng mới của LANDLORD nhận owner ID từ JWT.
+
+Room trả lỗi hoặc không kết nối được thì Contract không coi phòng là còn trống.
+Commerce và Billing chuyển tiếp token người gọi sang Contract qua địa chỉ
+`ServiceUrls__ContractService`. Ngoài Development, đặt ba biến `Jwt__Key`,
+`Jwt__Issuer`, `Jwt__Audience` của Contract khớp Auth.
+Chạy kiểm tra bằng `dotnet test tests/contract-service.tests`.
 
 Tất cả các dịch vụ trả về dữ liệu theo cấu trúc chuẩn:
 

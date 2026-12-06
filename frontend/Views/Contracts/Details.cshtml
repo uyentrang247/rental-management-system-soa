@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = $"Hợp Đồng {Model.ContractCode}";
     int currentPeople = 1 + Model.Members.Count;
+    var canManage = Context.Session.GetString("Role") is "ADMIN" or "LANDLORD";
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -10,15 +11,20 @@
         <small class="text-muted">Phòng: @(string.IsNullOrEmpty(Model.RoomCode) ? $"#{Model.RoomId}" : Model.RoomCode) (Sức chứa tối đa: @Model.RoomMaxOccupants người)</small>
     </div>
     <div class="d-flex gap-2">
-        @if (Model.Status == "DRAFT")
+        @if (canManage && Model.Status == "DRAFT")
         {
         <form asp-action="Activate" asp-route-id="@Model.Id" method="post">
             <button type="submit" class="btn btn-success">Ký & Kích Hoạt Hợp Đồng</button>
         </form>
         }
-        @if (Model.Status == "ACTIVE")
+        @if (Model.Status == "ACTIVE" && Context.Session.GetString("Role") is ("ADMIN" or "LANDLORD"))
         {
         <form asp-action="Terminate" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Xác nhận thanh lý hợp đồng này?');">
+            <label>Ngày trả phòng <input name="ActualEndDate" type="date" class="form-control" value="@DateTime.Today.ToString("yyyy-MM-dd")" required /></label>
+            <label>Chỉ số điện cuối <input name="FinalElectricReading" type="number" class="form-control" min="0" required /></label>
+            <label>Chỉ số nước cuối <input name="FinalWaterReading" type="number" class="form-control" min="0" required /></label>
+            <label>Bồi thường (đ) <input name="DamageCompensation" type="number" class="form-control" min="0" value="0" required /></label>
+            <label>Ghi chú <textarea name="TerminationNote" class="form-control" maxlength="500"></textarea></label>
             <button type="submit" class="btn btn-danger">Thanh Lý Hợp Đồng</button>
         </form>
         }
@@ -87,17 +93,22 @@
                             <td>@m.IdentityCard</td>
                             <td>@(m.Relationship ?? "Ở ghép")</td>
                             <td class="text-center">
+                                @if (canManage)
+                                {
                                 <form asp-action="RemoveMember" method="post" class="d-inline">
                                     <input type="hidden" name="contractId" value="@Model.Id" />
                                     <input type="hidden" name="memberId" value="@m.Id" />
                                     <button type="submit" class="btn btn-sm btn-outline-danger py-0">X</button>
                                 </form>
+                                }
                             </td>
                         </tr>
                         }
                     </tbody>
                 </table>
 
+                @if (canManage)
+                {
                 <hr />
                 <h6 class="fw-bold mb-2">Thêm Người Ở Ghép Mới</h6>
                 <form asp-action="AddMember" method="post" class="row g-2">
@@ -119,6 +130,7 @@
                         <button type="submit" class="btn btn-sm btn-primary">+ Thêm Thành Viên</button>
                     </div>
                 </form>
+                }
             </div>
         </div>
     </div>

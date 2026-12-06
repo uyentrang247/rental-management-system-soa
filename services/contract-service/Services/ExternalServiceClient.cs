@@ -32,7 +32,7 @@ public class ExternalServiceClient : IExternalServiceClient
         {
             var client = _httpClientFactory.CreateClient("RoomService");
             var res = await client.GetAsync($"/api/rooms/{roomId}");
-            if (!res.IsSuccessStatusCode) return (true, 4, $"P.{roomId}"); // Fallback nếu room-service chưa bật
+            if (!res.IsSuccessStatusCode) return (false, 0, string.Empty);
 
             var json = await res.Content.ReadFromJsonAsync<JsonElement>();
             if (json.TryGetProperty("data", out var data))
@@ -43,8 +43,8 @@ public class ExternalServiceClient : IExternalServiceClient
                 return (status == "AVAILABLE", max, code);
             }
         }
-        catch { /* Cho phép chạy độc lập khi test từng service */ }
-        return (true, 4, $"P.{roomId}");
+        catch { /* Không cho lập hợp đồng khi chưa xác minh được phòng và quyền truy cập. */ }
+        return (false, 0, string.Empty);
     }
 
     public async Task<bool> UpdateRoomStatusAsync(long roomId, string status)
@@ -61,7 +61,7 @@ public class ExternalServiceClient : IExternalServiceClient
         }
         catch
         {
-            return true; // Giữ luồng hoạt động khi chưa bật room-service
+            return false;
         }
     }
 
@@ -70,22 +70,30 @@ public class ExternalServiceClient : IExternalServiceClient
         try
         {
             var client = _httpClientFactory.CreateClient("AuthService");
-            var res = await client.PostAsJsonAsync("/api/auth/provision-tenant", req);
+            var res = await client.PostAsJsonAsync("/api/auth/provision-tenant", new
+            {
+                req.FullName, phone = req.PhoneNumber, req.Email
+            });
             if (res.IsSuccessStatusCode)
             {
-                var wrapper = await res.Content.ReadFromJsonAsync<ApiResponse<ProvisionTenantResponse>>();
-                if (wrapper?.Data != null) return wrapper.Data;
+                var wrapper = await res.Content.ReadFromJsonAsync<JsonElement>();
+                if (wrapper.GetProperty("success").GetBoolean())
+                {
+                    var data = wrapper.GetProperty("data");
+                    var user = data.GetProperty("user");
+                    var id = user.GetProperty("id").GetInt64();
+                    if (id > 0) return new ProvisionTenantResponse
+                    {
+                        UserId = id, Username = user.GetProperty("username").GetString() ?? string.Empty,
+                        TemporaryPassword = data.TryGetProperty("initialPassword", out var password)
+                            ? password.GetString() ?? string.Empty : string.Empty
+                    };
+                }
             }
         }
         catch { }
 
-        // Fallback sinh tài khoản dự phòng nếu auth-service chưa chạy
-        return new ProvisionTenantResponse
-        {
-            UserId = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            Username = req.PhoneNumber,
-            TemporaryPassword = $"Tro@{req.PhoneNumber[^4..]}"
-        };
+        return null;
     }
 
     public async Task<bool> DeactivateTenantAccountAsync(long userId)
@@ -93,10 +101,10 @@ public class ExternalServiceClient : IExternalServiceClient
         try
         {
             var client = _httpClientFactory.CreateClient("AuthService");
-            var res = await client.PatchAsync($"/api/auth/users/{userId}/deactivate", null);
+            var res = await client.PatchAsJsonAsync($"/api/auth/users/{userId}/status", new { isActive = false });
             return res.IsSuccessStatusCode;
         }
-        catch { return true; }
+        catch { return false; }
     }
 
     public async Task<bool> HasUnpaidInvoicesAsync(long roomId)
@@ -104,14 +112,19 @@ public class ExternalServiceClient : IExternalServiceClient
         try
         {
             var client = _httpClientFactory.CreateClient("BillingService");
-            var res = await client.GetAsync($"/api/invoices/room/{roomId}/unpaid-check");
+            var res = await client.GetAsync("/api/invoices");
             if (res.IsSuccessStatusCode)
             {
-                var wrapper = await res.Content.ReadFromJsonAsync<ApiResponse<bool>>();
-                return wrapper?.Data ?? false;
+                var wrapper = await res.Content.ReadFromJsonAsync<JsonElement>();
+                if (!wrapper.TryGetProperty("success", out var success) || !success.GetBoolean() ||
+                    !wrapper.TryGetProperty("data", out var invoices) || invoices.ValueKind != JsonValueKind.Array)
+                    return true;
+                return invoices.EnumerateArray().Any(invoice =>
+                    invoice.GetProperty("roomId").GetInt64() == roomId &&
+                    invoice.GetProperty("status").GetString() != "PAID");
             }
         }
         catch { }
-        return false;
+        return true;
     }
 }

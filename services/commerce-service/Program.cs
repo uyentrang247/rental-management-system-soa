@@ -1,5 +1,7 @@
 using System;
 using System.Security.Claims;
+using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Http;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
@@ -56,10 +58,15 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<MaintenanceService>();
-builder.Services.AddHttpClient<ContractLookupClient>(client =>
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddHttpClient<ContractLookupClient>((services, client) =>
 {
     client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:ContractService"] ?? "http://localhost:5003");
     client.Timeout = TimeSpan.FromSeconds(5);
+    var authorization = services.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Headers.Authorization.ToString();
+    if (AuthenticationHeaderValue.TryParse(authorization, out var header) &&
+        string.Equals(header.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase))
+        client.DefaultRequestHeaders.Authorization = header;
 });
 builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
 {

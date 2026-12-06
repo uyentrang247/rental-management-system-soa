@@ -11,14 +11,16 @@ namespace RentalManagement.Services.Billing.Controllers;
 
 [ApiController]
 [Route("api/payments")]
-[Authorize]
+[Authorize(Roles = "ADMIN,LANDLORD,TENANT")]
 public class PaymentsController : ControllerBase
 {
     private readonly IPaymentService _paymentService;
+    private readonly IInvoiceService _invoiceService;
 
-    public PaymentsController(IPaymentService paymentService)
+    public PaymentsController(IPaymentService paymentService, IInvoiceService invoiceService)
     {
         _paymentService = paymentService;
+        _invoiceService = invoiceService;
     }
 
     [HttpPost]
@@ -28,6 +30,9 @@ public class PaymentsController : ControllerBase
         [FromHeader(Name = "IdempotencyKey")] string idempotencyKey)
     {
         long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId);
+        var invoice = await _invoiceService.GetInvoiceByIdAsync(request.InvoiceId, userId,
+            User.FindFirstValue(ClaimTypes.Role) ?? string.Empty);
+        if (!invoice.Success) return StatusCode(invoice.StatusCode, invoice);
         var result = await _paymentService.ProcessPaymentAsync(request, idempotencyKey, userId > 0 ? userId : null);
         return StatusCode(result.StatusCode, result);
     }
@@ -35,6 +40,11 @@ public class PaymentsController : ControllerBase
     [HttpGet("invoice/{invoiceId:long}")]
     public async Task<IActionResult> GetByInvoice(long invoiceId)
     {
+        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) || userId <= 0)
+            return Unauthorized();
+        var invoice = await _invoiceService.GetInvoiceByIdAsync(invoiceId, userId,
+            User.FindFirstValue(ClaimTypes.Role) ?? string.Empty);
+        if (!invoice.Success) return StatusCode(invoice.StatusCode, invoice);
         var result = await _paymentService.GetPaymentsByInvoiceAsync(invoiceId);
         return StatusCode(result.StatusCode, result);
     }
