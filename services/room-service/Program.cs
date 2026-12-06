@@ -1,5 +1,9 @@
 using System;
 using System.Linq;
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +17,44 @@ using RentalManagement.Services.Room.Middleware;
 using RentalManagement.Services.Room.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Dùng cùng cấu hình JWT với Auth, chỉ đọc cấu hình mẫu trong Development.
+var developmentAuth = new ConfigurationBuilder();
+if (builder.Environment.IsDevelopment())
+    developmentAuth.AddJsonFile(Path.Combine(builder.Environment.ContentRootPath,
+        "..", "auth-service", "appsettings.json"), optional: true);
+var authDefaults = developmentAuth.Build();
+string JwtSetting(string name) => builder.Configuration[$"Jwt:{name}"] ?? authDefaults[$"Jwt:{name}"]
+    ?? throw new InvalidOperationException($"Jwt:{name} is missing.");
+var jwtKey = JwtSetting("Key");
+var jwtIssuer = JwtSetting("Issuer");
+var jwtAudience = JwtSetting("Audience");
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = true,
+        RequireExpirationTime = true,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = jwtIssuer,
+        ValidAudience = jwtAudience,
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+        ClockSkew = TimeSpan.Zero
+    };
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = context =>
+        {
+            if (!long.TryParse(context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var id) || id <= 0)
+                context.Fail("Invalid user identifier.");
+            return Task.CompletedTask;
+        }
+    };
+});
+builder.Services.AddAuthorization();
 
 // 1. Kết nối cơ sở dữ liệu SQLite độc lập cho service (room.db)
 builder.Services.AddDbContext<RoomDbContext>(options =>
@@ -52,6 +94,23 @@ builder.Services.AddSwaggerGen(c =>
         Version = "v1",
         Description = "Dịch vụ quản lý chuỗi chi nhánh, danh mục phòng trọ, sơ đồ trạng thái phòng và danh sách chờ thuê (Waitlist). Độc lập trên Port 5002 với CSDL SQLite room.db."
     });
+    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "Bearer",
+        BearerFormat = "JWT",
+        Description = "JWT do Auth Service cấp."
+    });
+    c.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+            },
+            Array.Empty<string>()
+        }
+    });
 });
 
 // 4. Cấu hình CORS cho giao tiếp HTTP nội bộ và Frontend
@@ -86,6 +145,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("AllowAll");
+app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 

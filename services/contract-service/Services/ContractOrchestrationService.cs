@@ -12,7 +12,7 @@ namespace RentalManagement.Services.Contract.Services;
 
 public interface IContractOrchestrationService
 {
-    Task<ApiResponse<List<TenancyContract>>> GetContractsAsync(long? landlordId, long? tenantUserId, string? status);
+    Task<ApiResponse<List<TenancyContract>>> GetContractsAsync(long? landlordId, long? tenantUserId, string? status, int? skip = null, int? take = null);
     Task<ApiResponse<TenancyContract>> GetByIdAsync(long id);
     Task<ApiResponse<TenancyContract>> CreateDraftAsync(CreateContractDto dto);
     Task<ApiResponse<object>> ActivateContractAsync(long id);
@@ -31,12 +31,12 @@ public class ContractOrchestrationService : IContractOrchestrationService
         _externalClient = externalClient;
     }
 
-    public async Task<ApiResponse<List<TenancyContract>>> GetContractsAsync(long? landlordId, long? tenantUserId, string? status)
+    public async Task<ApiResponse<List<TenancyContract>>> GetContractsAsync(long? landlordId, long? tenantUserId, string? status, int? skip = null, int? take = null)
     {
         var query = _db.TenancyContracts
             .Include(c => c.Tenant)
             .Include(c => c.Members.Where(m => m.IsActive))
-            .AsQueryable();
+            .AsNoTracking().AsQueryable();
 
         if (landlordId.HasValue)
             query = query.Where(c => c.LandlordId == landlordId.Value);
@@ -47,7 +47,10 @@ public class ContractOrchestrationService : IContractOrchestrationService
         if (!string.IsNullOrWhiteSpace(status))
             query = query.Where(c => c.Status == status.ToUpper());
 
-        var list = await query.OrderByDescending(c => c.CreatedAt).ToListAsync();
+        query = query.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id);
+        if (skip.HasValue) query = query.Skip(skip.Value);
+        if (take.HasValue) query = query.Take(take.Value);
+        var list = await query.ToListAsync();
         return ApiResponse<List<TenancyContract>>.Ok(list);
     }
 
@@ -247,12 +250,17 @@ public class ContractOrchestrationService : IContractOrchestrationService
             });
 
             // BR-02: Trả phòng về trạng thái AVAILABLE
-            await _externalClient.UpdateRoomStatusAsync(contract.RoomId, "AVAILABLE");
+            if (!await _externalClient.UpdateRoomStatusAsync(contract.RoomId, "AVAILABLE"))
+                throw new InvalidOperationException("Không thể trả phòng về trạng thái AVAILABLE. Chưa hoàn tất thanh lý.");
 
             // BR-07: Tự động khóa tài khoản Người thuê khi hợp đồng kết thúc
             if (contract.Tenant?.UserId != null)
             {
-                await _externalClient.DeactivateTenantAccountAsync(contract.Tenant.UserId.Value);
+                if (!await _externalClient.DeactivateTenantAccountAsync(contract.Tenant.UserId.Value))
+                {
+                    await _externalClient.UpdateRoomStatusAsync(contract.RoomId, "OCCUPIED");
+                    throw new InvalidOperationException("Không thể khóa tài khoản khách thuê. Chưa hoàn tất thanh lý.");
+                }
             }
 
             await _db.SaveChangesAsync();

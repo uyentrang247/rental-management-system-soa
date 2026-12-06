@@ -23,14 +23,18 @@ public interface IMeterService
 public class MeterService : IMeterService
 {
     private readonly BillingDbContext _db;
+    private readonly BillingRoomAccess? _access;
 
-    public MeterService(BillingDbContext db)
+    public MeterService(BillingDbContext db, BillingRoomAccess? access = null)
     {
         _db = db;
+        _access = access;
     }
 
     public async Task<ApiResponse<MeterReadingDto>> RecordMeterReadingAsync(CreateMeterReadingRequest request, long? recordedByUserId)
     {
+        if (!await CanAccessAsync(request.RoomId))
+            return ApiResponse<MeterReadingDto>.Fail("Không có quyền truy cập phòng hoặc chưa xác minh được quyền.", 403);
         var exists = await _db.MeterReadings.AnyAsync(m =>
             !m.IsDeleted &&
             m.RoomId == request.RoomId &&
@@ -71,6 +75,8 @@ public class MeterService : IMeterService
         var entity = await _db.MeterReadings.FirstOrDefaultAsync(m => m.Id == id && !m.IsDeleted);
         if (entity == null)
             return ApiResponse<MeterReadingDto>.Fail("Không tìm thấy bản ghi chỉ số điện nước.", 404);
+        if (!await CanAccessAsync(entity.RoomId))
+            return ApiResponse<MeterReadingDto>.Fail("Không có quyền truy cập phòng hoặc chưa xác minh được quyền.", 403);
 
         var hasInvoice = await _db.Invoices.AnyAsync(i =>
             !i.IsDeleted &&
@@ -102,6 +108,8 @@ public class MeterService : IMeterService
         var entity = await _db.MeterReadings.FirstOrDefaultAsync(m => m.Id == id && !m.IsDeleted);
         if (entity == null)
             return ApiResponse<bool>.Fail("Không tìm thấy bản ghi chỉ số điện nước.", 404);
+        if (!await CanAccessAsync(entity.RoomId))
+            return ApiResponse<bool>.Fail("Không có quyền truy cập phòng hoặc chưa xác minh được quyền.", 403);
 
         var hasInvoice = await _db.Invoices.AnyAsync(i =>
             !i.IsDeleted &&
@@ -120,6 +128,8 @@ public class MeterService : IMeterService
 
     public async Task<ApiResponse<List<MeterReadingDto>>> GetByRoomAsync(long roomId)
     {
+        if (!await CanAccessAsync(roomId))
+            return ApiResponse<List<MeterReadingDto>>.Fail("Không có quyền truy cập phòng hoặc chưa xác minh được quyền.", 403);
         var list = await _db.MeterReadings
             .Where(m => !m.IsDeleted && m.RoomId == roomId)
             .OrderByDescending(m => m.BillingYear)
@@ -131,6 +141,8 @@ public class MeterService : IMeterService
 
     public async Task<ApiResponse<MeterReadingDto?>> GetPreviousReadingAsync(long roomId, int month, int year)
     {
+        if (!await CanAccessAsync(roomId))
+            return ApiResponse<MeterReadingDto?>.Fail("Không có quyền truy cập phòng hoặc chưa xác minh được quyền.", 403);
         var prev = await _db.MeterReadings
             .Where(m => !m.IsDeleted && m.RoomId == roomId &&
                 (m.BillingYear < year || (m.BillingYear == year && m.BillingMonth < month)))
@@ -147,6 +159,8 @@ public class MeterService : IMeterService
     public async Task<ApiResponse<List<MeterReadingDto>>> GetAllAsync(int? month = null, int? year = null)
     {
         var query = _db.MeterReadings.Where(m => !m.IsDeleted);
+        var allowed = _access is null ? null : await _access.RoomIdsAsync();
+        if (allowed is not null) query = query.Where(m => allowed.Contains(m.RoomId));
 
         if (month.HasValue) query = query.Where(m => m.BillingMonth == month.Value);
         if (year.HasValue) query = query.Where(m => m.BillingYear == year.Value);
@@ -158,6 +172,12 @@ public class MeterService : IMeterService
             .ToListAsync();
 
         return ApiResponse<List<MeterReadingDto>>.Ok(list.Select(MapToDto).ToList());
+    }
+
+    private async Task<bool> CanAccessAsync(long roomId)
+    {
+        var allowed = _access is null ? null : await _access.RoomIdsAsync();
+        return allowed is null || allowed.Contains(roomId);
     }
 
     private static MeterReadingDto MapToDto(MeterReading m) => new()

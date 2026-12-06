@@ -14,11 +14,14 @@ public class TenantViewModel
     public string FullName { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Vui lòng nhập số CCCD/CMND")]
+    [RegularExpression(@"^\d{12}$", ErrorMessage = "CCCD phải gồm đúng 12 chữ số.")]
     public string IdentityCard { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Vui lòng nhập số điện thoại")]
+    [RegularExpression(@"^0\d{9}$", ErrorMessage = "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0.")]
     public string PhoneNumber { get; set; } = string.Empty;
 
+    [EmailAddress(ErrorMessage = "Email không đúng định dạng.")]
     public string? Email { get; set; }
     public DateTime? DateOfBirth { get; set; }
     public string? Hometown { get; set; }
@@ -80,6 +83,20 @@ public class CreateContractRequest
     public decimal DepositAmount { get; set; } = 2500000;
     public int PaymentCycleDays { get; set; } = 30;
     public string? Notes { get; set; }
+}
+
+public class TerminateContractRequest
+{
+    [Required]
+    public DateTime ActualEndDate { get; set; }
+    [Range(0, int.MaxValue)]
+    public int FinalElectricReading { get; set; }
+    [Range(0, int.MaxValue)]
+    public int FinalWaterReading { get; set; }
+    [Range(0, double.MaxValue)]
+    public decimal DamageCompensation { get; set; }
+    [StringLength(500)]
+    public string? TerminationNote { get; set; }
 }
 
 public class AddMemberRequest

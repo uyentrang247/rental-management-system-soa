@@ -1,6 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.AspNetCore.Http;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
@@ -14,14 +20,72 @@ using RentalManagement.Services.Contract.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var developmentAuth = new ConfigurationBuilder();
+if (builder.Environment.IsDevelopment())
+    developmentAuth.AddJsonFile(Path.Combine(builder.Environment.ContentRootPath,
+        "..", "auth-service", "appsettings.json"), optional: true);
+var authDefaults = developmentAuth.Build();
+string JwtSetting(string name) => builder.Configuration[$"Jwt:{name}"] ?? authDefaults[$"Jwt:{name}"]
+    ?? throw new InvalidOperationException($"Jwt:{name} is missing.");
+var jwtKey = JwtSetting("Key");
+var jwtIssuer = JwtSetting("Issuer");
+var jwtAudience = JwtSetting("Audience");
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = true,
+        RequireExpirationTime = true,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = jwtIssuer,
+        ValidAudience = jwtAudience,
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+        ClockSkew = TimeSpan.Zero
+    };
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = context =>
+        {
+            if (!long.TryParse(context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var id) || id <= 0)
+                context.Fail("Invalid user identifier.");
+            return Task.CompletedTask;
+        }
+    };
+});
+builder.Services.AddAuthorization();
+
 // 1. Kết nối cơ sở dữ liệu SQLite độc lập cho service (contract.db)
 builder.Services.AddDbContext<ContractDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // 1.1. Đăng ký HttpClient gọi sang các Microservice khác (SOA Loose Coupling)
-builder.Services.AddHttpClient("AuthService", c => c.BaseAddress = new Uri("http://localhost:5001"));
-builder.Services.AddHttpClient("RoomService", c => c.BaseAddress = new Uri("http://localhost:5002"));
-builder.Services.AddHttpClient("BillingService", c => c.BaseAddress = new Uri("http://localhost:5004"));
+builder.Services.AddHttpClient("AuthService", (services, client) =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:AuthService"] ?? "http://localhost:5001");
+    var authorization = services.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Headers.Authorization.ToString();
+    if (AuthenticationHeaderValue.TryParse(authorization, out var header) &&
+        string.Equals(header.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase))
+        client.DefaultRequestHeaders.Authorization = header;
+});
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddHttpClient("RoomService", (services, client) =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:RoomService"] ?? "http://localhost:5002");
+    var authorization = services.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Headers.Authorization.ToString();
+    if (AuthenticationHeaderValue.TryParse(authorization, out var header) &&
+        string.Equals(header.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase))
+        client.DefaultRequestHeaders.Authorization = header;
+});
+builder.Services.AddHttpClient("BillingService", (services, client) =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:BillingService"] ?? "http://localhost:5004");
+    var authorization = services.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Headers.Authorization.ToString();
+    if (AuthenticationHeaderValue.TryParse(authorization, out var header) &&
+        string.Equals(header.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase))
+        client.DefaultRequestHeaders.Authorization = header;
+});
 
 // 1.2. Đăng ký các Sub-services & Orchestration Service của Contract Service
 builder.Services.AddScoped<IExternalServiceClient, ExternalServiceClient>();
@@ -43,6 +107,23 @@ builder.Services.AddSwaggerGen(c =>
         Title = "Rental Management - Tenancy Contract Service API",
         Version = "v1",
         Description = "Dịch vụ quản lý vòng đời hợp đồng thuê trọ, khách ký đại diện, danh sách cư dân ở ghép và biên bản bàn giao tài sản. Độc lập trên Port 5003 với CSDL SQLite contract.db."
+    });
+    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "Bearer",
+        BearerFormat = "JWT",
+        Description = "JWT do Auth Service cấp."
+    });
+    c.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+            },
+            Array.Empty<string>()
+        }
     });
 });
 
@@ -219,6 +300,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("AllowAll");
+app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 
