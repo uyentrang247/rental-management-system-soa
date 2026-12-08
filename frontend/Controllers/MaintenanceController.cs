@@ -16,7 +16,7 @@ public class MaintenanceController(BackendApiClient api) : Controller
     {
         if (string.IsNullOrEmpty(HttpContext.Session.GetString("AccessToken")))
             return RedirectToAction("Login", "Auth");
-        if (Role is not ("TENANT" or "LANDLORD"))
+        if (Role is not ("TENANT" or "LANDLORD" or "ADMIN"))
             return RedirectToAction("AccessDenied", "Auth");
 
         var page = new MaintenancePage { IsTenant = Role == "TENANT" };
@@ -41,7 +41,7 @@ public class MaintenanceController(BackendApiClient api) : Controller
     {
         if (string.IsNullOrEmpty(HttpContext.Session.GetString("AccessToken")))
             return RedirectToAction("Login", "Auth");
-        if (Role is not ("TENANT" or "LANDLORD"))
+        if (Role is not ("TENANT" or "LANDLORD" or "ADMIN"))
             return RedirectToAction("AccessDenied", "Auth");
 
         var response = await SendAsync<MaintenanceTicketView>(() => api.GetAsync($"{Endpoint}/{id}"));

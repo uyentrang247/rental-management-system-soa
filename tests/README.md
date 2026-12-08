@@ -42,5 +42,16 @@ Không dùng thông tin cá nhân thật trong câu hỏi thử.
 
 ## Giới hạn
 
-Đây là kiểm thử tích hợp API, chưa tự động hóa thao tác UI bằng trình duyệt.
-Chưa có bài đo tải hay kiểm chứng giao dịch phân tán khi tiến trình bị dừng đột ngột.
+### Kiểm tra UI tùy chọn
+
+Nếu máy đã có Playwright và Edge, đặt `RENTAL_UI_PLAYWRIGHT_MODULE` bằng đường
+dẫn module Playwright có sẵn rồi chạy test `RentalLifecycleTests`. Test sẽ mở
+thêm Frontend trên cổng tạm và chạy `tests/ui-smoke.cjs` để kiểm tra đăng nhập
+ba role, quyền giao diện, route rút gọn và tràn ngang trên màn hình 390px.
+Ảnh kết quả nằm trong thư mục tạm với tên `rental-ui-smoke-<tài khoản>.png`.
+Không cài dependency tự động. Khi không đặt biến này, test chỉ kiểm tra API.
+
+Chưa có bài đo tải. Khi tiến trình bị dừng trong lúc kích hoạt/thanh lý,
+trạng thái ACTIVATING hoặc TERMINATING được giữ để Admin đối soát. Các lỗi
+phục hồi được đánh dấu RECOVERY_REQUIRED, có thao tác phục hồi trong chi tiết
+hợp đồng dành cho Admin. Đây không phải giao dịch ACID giữa các dịch vụ.

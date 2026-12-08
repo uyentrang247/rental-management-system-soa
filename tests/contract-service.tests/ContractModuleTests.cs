@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 using Moq;
 using RentalManagement.Services.Contract.Models.DTOs;
@@ -11,9 +11,10 @@ namespace RentalManagement.Services.Contract.Tests;
 public class ContractModuleTests
 {
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    public async Task Termination_RemoteFailureKeepsPersistedContractActive(bool roomUpdated, bool accountUpdated)
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, false, false)]
+    public async Task Termination_RemoteFailureKeepsPersistedContractActive(bool roomUpdated, bool accountUpdated, bool compensationSucceeds)
     {
         using var db = TestDbContextFactory.CreateSqliteInMemoryDb();
         var tenant = new TenantProfile { LandlordId = 1, FullName = "Test", IdentityCard = "123456789012", PhoneNumber = "0900000001", UserId = 77 };
@@ -29,14 +30,15 @@ public class ContractModuleTests
         await db.SaveChangesAsync();
         var external = new Mock<IExternalServiceClient>();
         external.Setup(x => x.HasUnpaidInvoicesAsync(104)).ReturnsAsync(false);
+        external.Setup(x => x.IsFinalPeriodSettledAsync(It.IsAny<long>(), 104, It.IsAny<TerminateContractDto>())).ReturnsAsync(true);
         external.Setup(x => x.UpdateRoomStatusAsync(104, "AVAILABLE")).ReturnsAsync(roomUpdated);
-        external.Setup(x => x.UpdateRoomStatusAsync(104, "OCCUPIED")).ReturnsAsync(true);
+        external.Setup(x => x.UpdateRoomStatusAsync(104, "OCCUPIED")).ReturnsAsync(compensationSucceeds);
         external.Setup(x => x.DeactivateTenantAccountAsync(77)).ReturnsAsync(accountUpdated);
         var result = await new ContractOrchestrationService(db, external.Object)
             .TerminateContractAsync(contract.Id, new TerminateContractDto());
         Assert.False(result.Success);
         db.ChangeTracker.Clear();
-        Assert.Equal("ACTIVE", (await db.TenancyContracts.FindAsync(contract.Id))!.Status);
+        Assert.Equal(compensationSucceeds ? "ACTIVE" : "RECOVERY_REQUIRED", (await db.TenancyContracts.FindAsync(contract.Id))!.Status);
         Assert.Empty(db.HandoverRecords);
         if (roomUpdated) external.Verify(x => x.UpdateRoomStatusAsync(104, "OCCUPIED"), Times.Once);
         else external.Verify(x => x.DeactivateTenantAccountAsync(77), Times.Never);
@@ -261,6 +263,7 @@ public class ContractModuleTests
 
         var mockExternal = new Mock<IExternalServiceClient>();
         mockExternal.Setup(x => x.HasUnpaidInvoicesAsync(104)).ReturnsAsync(false);
+        mockExternal.Setup(x => x.IsFinalPeriodSettledAsync(It.IsAny<long>(), 104, It.IsAny<TerminateContractDto>())).ReturnsAsync(true);
         mockExternal.Setup(x => x.UpdateRoomStatusAsync(104, "AVAILABLE")).ReturnsAsync(true);
         mockExternal.Setup(x => x.DeactivateTenantAccountAsync(77)).ReturnsAsync(true);
 

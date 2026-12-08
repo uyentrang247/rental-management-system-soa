@@ -6,6 +6,11 @@ using Microsoft.IdentityModel.Tokens;
 using RentalManagement.Services.Rag;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddHttpClient("AccountVerification", client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:AuthService"] ?? "http://localhost:5001");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 var localAuth = new ConfigurationBuilder();
 if (builder.Environment.IsDevelopment())
     localAuth.AddJsonFile(Path.Combine(builder.Environment.ContentRootPath, "..", "auth-service", "appsettings.json"), optional: true);
@@ -52,6 +57,7 @@ builder.Services.AddHttpClient<OllamaClient>(client =>
 
 var app = builder.Build();
 app.UseAuthentication();
+app.UseMiddleware<RentalManagement.Security.ActiveAccountMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 app.MapGet("/api/health", () => Results.Ok(new { service = "rag-service" }));

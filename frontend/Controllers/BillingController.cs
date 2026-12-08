@@ -42,9 +42,8 @@ public class BillingController : Controller
     {
         try
         {
-            using var client = _httpClientFactory.CreateClient();
+            using var client = CreateAuthorizedClient();
             client.BaseAddress = new Uri(_roomBaseUrl);
-            client.DefaultRequestHeaders.Add("X-User-Role", "ADMIN");
             var res = await client.GetAsync("/api/rooms");
             if (res.IsSuccessStatusCode)
             {
@@ -60,7 +59,7 @@ public class BillingController : Controller
     {
         try
         {
-            using var client = _httpClientFactory.CreateClient();
+            using var client = CreateAuthorizedClient();
             client.BaseAddress = new Uri(_contractBaseUrl);
             var res = await client.GetAsync("/api/contracts?status=ACTIVE");
             if (res.IsSuccessStatusCode)
@@ -135,7 +134,6 @@ public class BillingController : Controller
             TempData["ErrorMessage"] = "Không thể kết nối đến Billing Service (:5004).";
         }
 
-        model.Rooms = await FetchRoomsAsync();
         model.Rooms = await FetchRoomsAsync();
         model.ActiveContracts = await FetchActiveContractsAsync();
         return View("Meters", model);

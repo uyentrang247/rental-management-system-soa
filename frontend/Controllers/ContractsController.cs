@@ -127,6 +127,18 @@ public class ContractsController : Controller
     }
 
     [HttpPost]
+    public async Task<IActionResult> Recover(int id, string target)
+    {
+        if (HttpContext.Session.GetString("Role") != "ADMIN") return RedirectToAction("AccessDenied", "Auth");
+        if (target is not ("ACTIVE" or "DRAFT")) return BadRequest();
+        using var response = await _apiClient.PostAsync($"/api/contracts/{id}/recover?target={target}", new { });
+        TempData[response.IsSuccessStatusCode ? "Success" : "Error"] = response.IsSuccessStatusCode
+            ? "Đã phục hồi trạng thái Room/Auth và hợp đồng."
+            : "Chưa phục hồi được. Vui lòng kiểm tra dịch vụ và thử lại.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Terminate(int id, TerminateContractRequest request)
     {

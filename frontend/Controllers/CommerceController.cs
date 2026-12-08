@@ -12,6 +12,9 @@ public class CommerceController(BackendApiClient api) : Controller
     {
         if (string.IsNullOrEmpty(HttpContext.Session.GetString("AccessToken")))
             return RedirectToAction("Login", "Auth");
+        if (tab == "tickets") return RedirectToAction("Index", "Maintenance");
+        if (tab == "profit") return RedirectToAction("Index", "Profit");
+        if (!string.IsNullOrEmpty(tab)) return NotFound();
 
         var role = HttpContext.Session.GetString("Role");
         var page = new CommercePage { IsLandlord = role == "LANDLORD" };

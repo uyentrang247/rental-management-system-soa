@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Builder;
 using RentalManagement.Services.Room.Common;
 using Xunit;
 
@@ -124,4 +126,24 @@ public class RoomAuthorizationTests(RoomApiFixture api) : IClassFixture<RoomApiF
     }
 }
 
-public sealed class RoomApiFixture() : RentalManagement.Tests.ServiceApiFixture("room-service", "RentalManagement.Services.Room");
+public sealed class RoomApiFixture() : RentalManagement.Tests.ServiceApiFixture("room-service", "RentalManagement.Services.Room")
+{
+    private Microsoft.AspNetCore.Builder.WebApplication? auth;
+    protected override IReadOnlyDictionary<string, string> Settings => new Dictionary<string, string>
+    {
+        ["ServiceUrls:AuthService"] = auth!.Urls.Single()
+    };
+    protected override async Task SeedAsync()
+    {
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        auth = builder.Build();
+        auth.MapGet("/api/auth/verify", () => new { success = true, data = new { valid = true } });
+        await auth.StartAsync();
+    }
+    public override async Task DisposeAsync()
+    {
+        await base.DisposeAsync();
+        if (auth is not null) { await auth.DisposeAsync(); auth = null; }
+    }
+}

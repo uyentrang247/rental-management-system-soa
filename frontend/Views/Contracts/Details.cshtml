@@ -32,6 +32,22 @@
     </div>
 </div>
 
+@if (Model.Status is "ACTIVATING" or "TERMINATING" or "RECOVERY_REQUIRED")
+{
+    <section class="alert alert-warning" role="alert">
+        <h2 class="h5">Hợp đồng cần đối soát trạng thái</h2>
+        <p>Thao tác đồng bộ chưa hoàn tất. Quản trị viên cần chọn trạng thái phục hồi sau khi kiểm tra Room/Auth.</p>
+        @if (Context.Session.GetString("Role") == "ADMIN")
+        {
+            <form asp-action="Recover" method="post" onsubmit="return confirm('Phục hồi trạng thái hợp đồng, phòng và tài khoản?');" class="d-flex gap-2">
+                <input type="hidden" name="id" value="@Model.Id" />
+                <label>Trạng thái phục hồi<select name="target" class="form-select"><option value="ACTIVE">Đang thuê</option><option value="DRAFT">Bản nháp</option></select></label>
+                <button class="btn btn-warning align-self-end">Phục hồi</button>
+            </form>
+        }
+    </section>
+}
+
 @if (TempData["Success"] != null)
 {
 <div class="alert alert-success alert-dismissible fade show">@TempData["Success"]<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>

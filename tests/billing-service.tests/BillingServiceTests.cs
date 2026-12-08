@@ -76,6 +76,27 @@ public class BillingServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GenerateInvoice_WhenContractUnavailable_RejectsAndDoesNotPersist()
+    {
+        var meter = new MeterService(_db);
+        await meter.RecordMeterReadingAsync(new CreateMeterReadingRequest
+        {
+            RoomId = 99, RoomCode = "TEST-99", BillingMonth = 12, BillingYear = 2026,
+            ElectricityNew = 10, WaterNew = 2
+        }, 2);
+        var service = new InvoiceService(_db, _vietQrService,
+            new FakeExternalServiceClient { ContractServiceReachable = false, HasActiveContract = false });
+        var result = await service.GenerateMonthlyInvoiceAsync(new GenerateInvoiceRequest
+        {
+            RoomId = 99, BillingMonth = 12, BillingYear = 2026, MonthlyRent = 2000000,
+            TenantName = "Unverified", TenantUserId = 99
+        });
+        Assert.False(result.Success);
+        Assert.Equal(503, result.StatusCode);
+        Assert.Empty(_db.Invoices);
+    }
+
+    [Fact]
     public async Task RecordMeterReading_WhenNewReadingLessThanOld_ShouldFail_AC03()
     {
         var meterService = new MeterService(_db);

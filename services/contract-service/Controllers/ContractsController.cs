@@ -20,13 +20,15 @@ public class ContractsController : ControllerBase
     private readonly IContractOrchestrationService _contractService;
     private readonly IContractMemberSubService _memberService;
     private readonly ContractDbContext _db;
+    private readonly IExternalServiceClient _external;
     private long UserId => long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-    public ContractsController(IContractOrchestrationService contractService, IContractMemberSubService memberService, ContractDbContext db)
+    public ContractsController(IContractOrchestrationService contractService, IContractMemberSubService memberService, ContractDbContext db, IExternalServiceClient external)
     {
         _contractService = contractService;
         _memberService = memberService;
         _db = db;
+        _external = external;
     }
 
     [HttpGet]
@@ -120,6 +122,26 @@ public class ContractsController : ControllerBase
         if (!await CanAccessAsync(id)) return Forbid();
         var result = await _memberService.RemoveMemberAsync(id, memberId);
         return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpPost("{id:long}/recover")]
+    [Authorize(Roles = "ADMIN")]
+    public async Task<IActionResult> Recover(long id, [FromQuery] string target)
+    {
+        if (target is not ("ACTIVE" or "DRAFT")) return BadRequest();
+        var contract = await _db.TenancyContracts.Include(c => c.Tenant).FirstOrDefaultAsync(c => c.Id == id);
+        if (contract is null) return NotFound();
+        if (contract.Status is not ("ACTIVATING" or "TERMINATING" or "RECOVERY_REQUIRED")) return Conflict();
+        if (target == "ACTIVE" && contract.Tenant?.UserId is null) return Conflict(ApiResponse<object>.Fail("Chưa có tài khoản khách thuê để phục hồi về ACTIVE.", 409));
+        var room = await _external.UpdateRoomStatusAsync(contract.RoomId, target == "ACTIVE" ? "OCCUPIED" : "AVAILABLE");
+        var account = contract.Tenant?.UserId is not long userId || (target == "ACTIVE"
+            ? await _external.ReactivateTenantAccountAsync(userId) : await _external.DeactivateTenantAccountAsync(userId));
+        if (!room || !account) return StatusCode(503, ApiResponse<object>.Fail("Chưa phục hồi được Room/Auth. Giữ trạng thái cần đối soát.", 503));
+        contract.Status = target;
+        contract.TerminationNote = $"Quản trị viên {UserId} phục hồi về {target} lúc {DateTime.UtcNow:O}.";
+        contract.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return Ok(ApiResponse<object>.Ok(new { contract.Id, contract.Status }));
     }
 
     private Task<bool> CanAccessAsync(long id)
