@@ -18,6 +18,12 @@ using RentalManagement.Services.Auth.Models.Entities;
 using RentalManagement.Services.Auth.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddHttpClient<RentalManagement.Services.Auth.Services.TenantOwnershipClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:ContractService"] ?? "http://localhost:5003");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 
 // 1. Kết nối CSDL SQLite độc lập (auth.db)
 builder.Services.AddDbContext<AuthDbContext>(options =>

@@ -7,7 +7,7 @@ using Microsoft.Extensions.Hosting;
 var builder = WebApplication.CreateBuilder(args);
 
 // 1. Đăng ký MVC Controllers & Views
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews(options => options.Filters.Add<BackendFailureFilter>());
 
 // 2. Cấu hình Session lưu trữ phiên đăng nhập JWT
 builder.Services.AddDistributedMemoryCache();

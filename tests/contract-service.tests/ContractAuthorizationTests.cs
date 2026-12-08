@@ -10,6 +10,15 @@ namespace RentalManagement.Services.Contract.Tests;
 
 public class ContractAuthorizationTests(ContractApiFixture api) : IClassFixture<ContractApiFixture>
 {
+    [Theory]
+    [InlineData("LANDLORD", 403)]
+    [InlineData("TENANT", 403)]
+    [InlineData("ADMIN", 409)]
+    public async Task RecoveryRequiresAdminAndPendingContract(string role, int status)
+    {
+        using var response = await api.SendAsync(HttpMethod.Post, "/api/contracts/1/recover?target=DRAFT", api.Token(role), new { });
+        Assert.Equal(status, (int)response.StatusCode);
+    }
     [Fact]
     public async Task Pagination_IsStableAndPreservesOwnerScope()
     {

@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = $"Phiếu báo hỏng #{Model.Id}";
     var isTenant = ViewData["IsTenant"] is true;
+    var isAdmin = Context.Session.GetString("Role") == "ADMIN";
 }
 
 <a asp-action="Index">Danh sách phiếu</a>
@@ -31,13 +32,13 @@
     }
 </dl>
 
-@if (Model.Status == "OPEN")
+@if (!isAdmin && Model.Status == "OPEN")
 {
     <form asp-action="@(isTenant ? "Cancel" : "Accept")" asp-route-id="@Model.Id" method="post">
         <button class="btn @(isTenant ? "btn-outline-danger" : "btn-primary")">@(isTenant ? "Hủy phiếu" : "Tiếp nhận")</button>
     </form>
 }
-else if (!isTenant && Model.Status == "IN_PROGRESS")
+else if (!isAdmin && !isTenant && Model.Status == "IN_PROGRESS")
 {
     <form asp-action="Resolve" asp-route-id="@Model.Id" method="post" class="row g-3">
         <div class="col-sm-4">

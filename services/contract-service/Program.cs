@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http.Headers;
@@ -19,6 +19,11 @@ using RentalManagement.Services.Contract.Models.Entities;
 using RentalManagement.Services.Contract.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddHttpClient("AccountVerification", client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:AuthService"] ?? "http://localhost:5001");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 
 var developmentAuth = new ConfigurationBuilder();
 if (builder.Environment.IsDevelopment())
@@ -301,6 +306,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors("AllowAll");
 app.UseAuthentication();
+app.UseMiddleware<RentalManagement.Security.ActiveAccountMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 
@@ -315,6 +321,3 @@ app.MapGet("/api/health", () => new
 });
 
 app.Run();
-
-
-

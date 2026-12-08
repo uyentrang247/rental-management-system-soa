@@ -14,6 +14,11 @@ using RentalManagement.Services.Billing.Data;
 using RentalManagement.Services.Billing.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddHttpClient("AccountVerification", client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:AuthService"] ?? "http://localhost:5001");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 
 // 1. Kết nối CSDL SQLite độc lập (billing.db)
 builder.Services.AddDbContext<BillingDbContext>(options =>
@@ -126,6 +131,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors("AllowAll");
 app.UseAuthentication();
+app.UseMiddleware<RentalManagement.Security.ActiveAccountMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 

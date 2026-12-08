@@ -14,11 +14,58 @@ public interface IExternalServiceClient
     Task<bool> UpdateRoomStatusAsync(long roomId, string status);
     Task<ProvisionTenantResponse?> ProvisionTenantAccountAsync(ProvisionTenantRequest req);
     Task<bool> DeactivateTenantAccountAsync(long userId);
+    Task<bool> ReactivateTenantAccountAsync(long userId);
     Task<bool> HasUnpaidInvoicesAsync(long roomId);
+    Task<bool> IsFinalPeriodSettledAsync(long contractId, long roomId, TerminateContractDto request);
 }
 
 public class ExternalServiceClient : IExternalServiceClient
 {
+    public async Task<bool> ReactivateTenantAccountAsync(long userId)
+    {
+        try
+        {
+            using var response = await _httpClientFactory.CreateClient("AuthService")
+                .PatchAsJsonAsync($"/api/auth/users/{userId}/status", new { isActive = true });
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException) { return false; }
+    }
+    public async Task<bool> IsFinalPeriodSettledAsync(long contractId, long roomId, TerminateContractDto request)
+    {
+        try
+        {
+            var client = _httpClientFactory.CreateClient("BillingService");
+            var month = request.ActualEndDate.Month;
+            var year = request.ActualEndDate.Year;
+            using var invoiceResponse = await client.GetAsync($"/api/invoices?month={month}&year={year}");
+            if (!invoiceResponse.IsSuccessStatusCode) return false;
+            var invoices = await invoiceResponse.Content.ReadFromJsonAsync<JsonElement>();
+            if (!invoices.GetProperty("success").GetBoolean()) return false;
+            var paid = invoices.GetProperty("data").EnumerateArray().Any(invoice =>
+                invoice.GetProperty("contractId").GetInt64() == contractId &&
+                invoice.GetProperty("roomId").GetInt64() == roomId &&
+                invoice.GetProperty("billingMonth").GetInt32() == month &&
+                invoice.GetProperty("billingYear").GetInt32() == year &&
+                invoice.GetProperty("status").GetString() == "PAID" &&
+                invoice.GetProperty("paidAmount").GetDecimal() >= invoice.GetProperty("totalAmount").GetDecimal());
+            if (!paid) return false;
+            using var meterResponse = await client.GetAsync($"/api/meter-readings/room/{roomId}");
+            if (!meterResponse.IsSuccessStatusCode) return false;
+            var meters = await meterResponse.Content.ReadFromJsonAsync<JsonElement>();
+            return meters.GetProperty("success").GetBoolean() && meters.GetProperty("data").EnumerateArray().Any(meter =>
+                meter.GetProperty("roomId").GetInt64() == roomId &&
+                meter.GetProperty("billingMonth").GetInt32() == month &&
+                meter.GetProperty("billingYear").GetInt32() == year &&
+                meter.GetProperty("electricityNew").GetInt32() == request.FinalElectricReading &&
+                meter.GetProperty("waterNew").GetInt32() == request.FinalWaterReading);
+        }
+        catch (Exception error) when (error is HttpRequestException or JsonException or InvalidOperationException or KeyNotFoundException or TaskCanceledException)
+        {
+            return false;
+        }
+    }
+
     private readonly IHttpClientFactory _httpClientFactory;
 
     public ExternalServiceClient(IHttpClientFactory httpClientFactory)

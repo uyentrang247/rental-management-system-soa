@@ -39,6 +39,7 @@ public class DashboardController : Controller
         try
         {
             var authResp = await _apiClient.GetAsync("/api/dashboard/summary");
+            authResp.EnsureSuccessStatusCode();
             if (authResp.IsSuccessStatusCode)
             {
                 var apiResult = await authResp.Content.ReadFromJsonAsync<ApiResponse<DashboardSummaryViewModel>>();
@@ -53,6 +54,7 @@ public class DashboardController : Controller
         }
         catch
         {
+            ViewData["PartialData"] = true;
             // Chịu lỗi SOA (Graceful Degradation): AuthService lỗi không làm sập trang
         }
 
@@ -82,6 +84,7 @@ public class DashboardController : Controller
         }
         catch
         {
+            ViewData["PartialData"] = true;
             // RoomService lỗi thì các chỉ số phòng tạm thời là 0, các phân hệ khác vẫn chạy bình thường
         }
 
@@ -97,6 +100,7 @@ public class DashboardController : Controller
         }
         catch
         {
+            ViewData["PartialData"] = true;
             // ContractService lỗi thì giữ giá trị mặc định
         }
 
@@ -112,6 +116,7 @@ public class DashboardController : Controller
         }
         catch
         {
+            ViewData["PartialData"] = true;
             // BillingService lỗi thì giữ giá trị mặc định
         }
 
@@ -127,6 +132,7 @@ public class DashboardController : Controller
         }
         catch
         {
+            ViewData["PartialData"] = true;
             // CommerceService lỗi thì giữ giá trị mặc định
         }
 

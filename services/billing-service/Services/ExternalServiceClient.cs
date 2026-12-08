@@ -71,9 +71,12 @@ public class ExternalServiceClient : IExternalServiceClient
             var res = await contractClient.GetAsync("/api/contracts?status=ACTIVE");
             if (res.IsSuccessStatusCode)
             {
-                contractServiceReachable = true;
                 var wrapper = await res.Content.ReadFromJsonAsync<ApiResponse<List<ExternalContractDto>>>();
-                activeContract = wrapper?.Data?.FirstOrDefault(c => c.RoomId == request.RoomId);
+                if (wrapper is { Success: true, Data: not null })
+                {
+                    contractServiceReachable = true;
+                    activeContract = wrapper.Data.FirstOrDefault(c => c.RoomId == request.RoomId && c.Status == "ACTIVE");
+                }
             }
         }
         catch { }
@@ -82,7 +85,6 @@ public class ExternalServiceClient : IExternalServiceClient
         {
             var roomClient = _httpClientFactory.CreateClient("RoomService");
             using var reqMsg = new HttpRequestMessage(HttpMethod.Get, $"/api/rooms/{request.RoomId}");
-            reqMsg.Headers.Add("X-User-Role", "ADMIN");
             var res = await roomClient.SendAsync(reqMsg);
             if (res.IsSuccessStatusCode)
             {

@@ -26,10 +26,14 @@ public class RentalLifecycleTests
                 await host.InitializeAsync();
                 return host;
             }
-            var room = await Start("room-service", "Room");
             var auth = await Start("auth-service", "Auth");
+            var room = await Start("room-service", "Room", new()
+            {
+                ["ServiceUrls:AuthService"] = auth.Client.BaseAddress!.ToString()
+            });
             var billing = await Start("billing-service", "Billing", new()
             {
+                ["ServiceUrls:AuthService"] = auth.Client.BaseAddress!.ToString(),
                 ["ServiceUrls:RoomService"] = room.Client.BaseAddress!.ToString(),
                 ["ServiceUrls:ContractService"] = contractUrl
             });
@@ -40,7 +44,42 @@ public class RentalLifecycleTests
                 ["ServiceUrls:AuthService"] = auth.Client.BaseAddress!.ToString(),
                 ["ServiceUrls:BillingService"] = billing.Client.BaseAddress!.ToString()
             });
+            var commerce = await Start("commerce-service", "Commerce", new()
+            {
+                ["ServiceUrls:AuthService"] = auth.Client.BaseAddress!.ToString(),
+                ["ServiceUrls:ContractService"] = contractUrl
+            });
+            var rag = await Start("rag-service", "Rag", new()
+            {
+                ["ServiceUrls:AuthService"] = auth.Client.BaseAddress!.ToString()
+            });
             var token = contracts.Token();
+            if (Environment.GetEnvironmentVariable("RENTAL_UI_PLAYWRIGHT_MODULE") is not null)
+            {
+                var frontend = await Start("frontend", "Frontend", new()
+                {
+                    ["ServiceUrls:AuthService"] = auth.Client.BaseAddress!.ToString(),
+                    ["ServiceUrls:RoomService"] = room.Client.BaseAddress!.ToString(),
+                    ["ServiceUrls:ContractService"] = contractUrl,
+                    ["ServiceUrls:BillingService"] = billing.Client.BaseAddress!.ToString()
+                    , ["ServiceUrls:CommerceService"] = commerce.Client.BaseAddress!.ToString()
+                    , ["ServiceUrls:RagService"] = rag.Client.BaseAddress!.ToString()
+                });
+                var repository = new DirectoryInfo(AppContext.BaseDirectory);
+                while (repository is not null && !File.Exists(Path.Combine(repository.FullName, "RentalSystem.slnx"))) repository = repository.Parent;
+                var script = Path.Combine(repository!.FullName, "tests", "ui-smoke.cjs");
+                var start = new System.Diagnostics.ProcessStartInfo("node") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                start.ArgumentList.Add(script);
+                start.Environment["RENTAL_UI_BASE_URL"] = frontend.Client.BaseAddress!.ToString();
+                start.WorkingDirectory = repository.FullName;
+                using var browserTest = System.Diagnostics.Process.Start(start)!;
+                var browserOutput = browserTest.StandardOutput.ReadToEndAsync();
+                var browserError = browserTest.StandardError.ReadToEndAsync();
+                using var browserTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+                try { await browserTest.WaitForExitAsync(browserTimeout.Token); }
+                catch (OperationCanceledException) { browserTest.Kill(entireProcessTree: true); throw new TimeoutException("Browser smoke test exceeded two minutes."); }
+                Assert.True(browserTest.ExitCode == 0, await browserOutput + await browserError);
+            }
             async Task<JsonElement> Call(ServiceApiFixture host, string path, object? body = null)
             {
                 using var response = await host.SendAsync(body is null ? HttpMethod.Get : HttpMethod.Post, path, token, body);
@@ -60,6 +99,14 @@ public class RentalLifecycleTests
                 endDate = DateTime.UtcNow.Date.AddMonths(6), monthlyRent = 2000000, depositAmount = 2000000 });
             var id = draft.GetProperty("id").GetInt64();
             await Call(contracts, $"/api/contracts/{id}/activate", new { });
+            var activeContract = await Call(contracts, $"/api/contracts/{id}");
+            var tenantToken = room.Token("TENANT", activeContract.GetProperty("tenant").GetProperty("userId").GetInt64().ToString());
+            using var activeAccess = await room.SendAsync(HttpMethod.Get, "/api/rooms", tenantToken);
+            Assert.Equal(HttpStatusCode.OK, activeAccess.StatusCode);
+            using var activeCommerce = await commerce.SendAsync(HttpMethod.Get, "/api/commerce/contracts", tenantToken);
+            Assert.Equal(HttpStatusCode.OK, activeCommerce.StatusCode);
+            using var activeRag = await rag.SendAsync(HttpMethod.Post, "/api/rag/ask", tenantToken, new { question = "xyzabc" });
+            Assert.Equal(HttpStatusCode.OK, activeRag.StatusCode);
             Assert.Equal("ACTIVE", (await Call(contracts, $"/api/contracts/{id}")).GetProperty("status").GetString());
             await Call(billing, "/api/meter-readings", new { roomId, roomCode = "E2E-ROOM", billingMonth = 12,
                 billingYear = 2026, electricityOld = 0, electricityNew = 10, waterOld = 0, waterNew = 2 });
@@ -82,6 +129,16 @@ public class RentalLifecycleTests
             var accounts = await Call(auth, "/api/auth/users");
             var account = accounts.EnumerateArray().Single(user => user.GetProperty("phone").GetString() == "0909988776");
             Assert.False(account.GetProperty("isActive").GetBoolean());
+            using var revokedAccess = await room.SendAsync(HttpMethod.Get, "/api/rooms", tenantToken);
+            Assert.Equal(HttpStatusCode.Unauthorized, revokedAccess.StatusCode);
+            using var revokedContract = await contracts.SendAsync(HttpMethod.Get, $"/api/contracts/{id}", tenantToken);
+            Assert.Equal(HttpStatusCode.Unauthorized, revokedContract.StatusCode);
+            using var revokedBilling = await billing.SendAsync(HttpMethod.Get, "/api/invoices", tenantToken);
+            Assert.Equal(HttpStatusCode.Unauthorized, revokedBilling.StatusCode);
+            using var revokedCommerce = await commerce.SendAsync(HttpMethod.Get, "/api/commerce/contracts", tenantToken);
+            Assert.Equal(HttpStatusCode.Unauthorized, revokedCommerce.StatusCode);
+            using var revokedRag = await rag.SendAsync(HttpMethod.Post, "/api/rag/ask", tenantToken, new { question = "xyzabc" });
+            Assert.Equal(HttpStatusCode.Unauthorized, revokedRag.StatusCode);
         }
         finally
         {
@@ -96,7 +153,7 @@ public class RentalLifecycleTests
     }
 
     private sealed class ConfiguredService(string folder, string assembly, Dictionary<string, string> settings)
-        : ServiceApiFixture(folder, "RentalManagement.Services." + assembly)
+        : ServiceApiFixture(folder, folder == "frontend" ? "RentalManagement.Frontend" : "RentalManagement.Services." + assembly)
     {
         protected override IReadOnlyDictionary<string, string> Settings => settings;
     }

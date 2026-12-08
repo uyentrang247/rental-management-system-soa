@@ -145,7 +145,11 @@ public class ContractOrchestrationService : IContractOrchestrationService
         if (conflict)
             return ApiResponse<object>.Fail("Phòng đang có hợp đồng khác còn hiệu lực.", 409);
 
-        using var tx = await _db.Database.BeginTransactionAsync();
+        contract.Status = "ACTIVATING";
+        contract.TerminationNote = "Đang đồng bộ kích hoạt với Auth/Room.";
+        await _db.SaveChangesAsync();
+        ProvisionTenantResponse? provisioned = null;
+        var roomChanged = false;
         try
         {
             // 1. Gọi Auth Service cấp tài khoản tự động cho người đại diện
@@ -158,16 +162,19 @@ public class ContractOrchestrationService : IContractOrchestrationService
             });
 
             if (account == null)
-                return ApiResponse<object>.Fail("Không thể khởi tạo tài khoản người thuê từ Auth Service.", 502);
+                throw new InvalidOperationException("Không thể cấp tài khoản khách thuê.");
+            provisioned = account;
+            contract.Tenant!.UserId = account.UserId;
+            await _db.SaveChangesAsync();
 
             // 2. Gọi Room Service chuyển trạng thái phòng sang OCCUPIED
             var roomUpdated = await _externalClient.UpdateRoomStatusAsync(contract.RoomId, "OCCUPIED");
             if (!roomUpdated)
             {
                 // Compensating action: khóa lại user vừa tạo nếu cập nhật phòng thất bại
-                await _externalClient.DeactivateTenantAccountAsync(account.UserId);
-                return ApiResponse<object>.Fail("Không thể cập nhật trạng thái phòng sang OCCUPIED.", 502);
+                throw new InvalidOperationException("Không thể cập nhật trạng thái phòng.");
             }
+            roomChanged = true;
 
             // 3. Lưu trạng thái ACTIVE vào contract.db
             contract.Status = "ACTIVE";
@@ -175,7 +182,6 @@ public class ContractOrchestrationService : IContractOrchestrationService
             contract.Tenant.UserId = account.UserId;
 
             await _db.SaveChangesAsync();
-            await tx.CommitAsync();
 
             return ApiResponse<object>.Ok(new
             {
@@ -183,10 +189,23 @@ public class ContractOrchestrationService : IContractOrchestrationService
                 ProvisionedAccount = account
             }, "Kích hoạt hợp đồng thành công và đã tự động cấp tài khoản đăng nhập cho khách thuê.");
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            await tx.RollbackAsync();
-            return ApiResponse<object>.Fail($"Lỗi hệ thống khi kích hoạt hợp đồng: {ex.Message}", 500);
+            _db.ChangeTracker.Clear();
+            var persisted = await _db.TenancyContracts.FindAsync(id);
+            var restoredRoom = !roomChanged || await _externalClient.UpdateRoomStatusAsync(contract.RoomId, "AVAILABLE");
+            var restoredAccount = provisioned is null || await _externalClient.DeactivateTenantAccountAsync(provisioned.UserId);
+            if (persisted is not null)
+            {
+                persisted.Status = restoredRoom && restoredAccount ? "DRAFT" : "RECOVERY_REQUIRED";
+                persisted.TerminationNote = restoredRoom && restoredAccount
+                    ? "Kích hoạt thất bại, đã phục hồi trạng thái trước thao tác."
+                    : "Cần quản trị viên đối soát Room/Auth sau lỗi kích hoạt.";
+                await _db.SaveChangesAsync();
+            }
+            return ApiResponse<object>.Fail(restoredRoom && restoredAccount
+                ? "Kích hoạt chưa hoàn tất. Đã phục hồi trạng thái, vui lòng thử lại."
+                : "Kích hoạt chưa hoàn tất. Cần quản trị viên đối soát Room/Auth trước khi tiếp tục.", 503);
         }
     }
 
@@ -225,6 +244,18 @@ public class ContractOrchestrationService : IContractOrchestrationService
         if (hasUnpaid)
             return ApiResponse<object>.Fail("Vui lòng chốt điện nước và quyết toán toàn bộ hóa đơn trước khi thanh lý.", 400);
 
+        if (dto.ActualEndDate.Date < contract.StartDate.Date || dto.UnpaidInvoiceAmount != 0)
+            return ApiResponse<object>.Fail("Ngày trả phòng không được trước ngày bắt đầu. Công nợ phải được thanh toán qua hóa đơn trước khi thanh lý.", 400);
+
+        if (!await _externalClient.IsFinalPeriodSettledAsync(contract.Id, contract.RoomId, dto))
+            return ApiResponse<object>.Fail("Chưa xác minh được quyết toán kỳ trả phòng. Cần hóa đơn đã thanh toán của hợp đồng trong tháng trả phòng và chỉ số điện/nước cuối khớp kỳ đã chốt.", 400);
+
+        // Lưu dấu vết trước các thao tác liên dịch vụ để không mất trạng thái nếu tiến trình dừng.
+        contract.Status = "TERMINATING";
+        contract.TerminationNote = "Đang đồng bộ thanh lý. Nếu tiến trình dừng, cần đối soát Room/Auth trước khi tiếp tục.";
+        await _db.SaveChangesAsync();
+        var roomChanged = false;
+        var accountChanged = false;
         using var tx = await _db.Database.BeginTransactionAsync();
         try
         {
@@ -252,15 +283,16 @@ public class ContractOrchestrationService : IContractOrchestrationService
             // BR-02: Trả phòng về trạng thái AVAILABLE
             if (!await _externalClient.UpdateRoomStatusAsync(contract.RoomId, "AVAILABLE"))
                 throw new InvalidOperationException("Không thể trả phòng về trạng thái AVAILABLE. Chưa hoàn tất thanh lý.");
+            roomChanged = true;
 
             // BR-07: Tự động khóa tài khoản Người thuê khi hợp đồng kết thúc
             if (contract.Tenant?.UserId != null)
             {
                 if (!await _externalClient.DeactivateTenantAccountAsync(contract.Tenant.UserId.Value))
                 {
-                    await _externalClient.UpdateRoomStatusAsync(contract.RoomId, "OCCUPIED");
                     throw new InvalidOperationException("Không thể khóa tài khoản khách thuê. Chưa hoàn tất thanh lý.");
                 }
+                accountChanged = true;
             }
 
             await _db.SaveChangesAsync();
@@ -274,10 +306,25 @@ public class ContractOrchestrationService : IContractOrchestrationService
                 FinalSettlement = refund // Dương: trả lại khách; Âm: khách đóng thêm
             }, "Thanh lý hợp đồng thành công, phòng đã chuyển về AVAILABLE và khóa tài khoản khách thuê.");
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             await tx.RollbackAsync();
-            return ApiResponse<object>.Fail($"Lỗi khi thanh lý hợp đồng: {ex.Message}", 500);
+            await tx.DisposeAsync();
+            var accountRestored = !accountChanged || await _externalClient.ReactivateTenantAccountAsync(contract.Tenant!.UserId!.Value);
+            var roomRestored = !roomChanged || await _externalClient.UpdateRoomStatusAsync(contract.RoomId, "OCCUPIED");
+            _db.ChangeTracker.Clear();
+            var persisted = await _db.TenancyContracts.FindAsync(id);
+            if (persisted is not null)
+            {
+                persisted.Status = accountRestored && roomRestored ? "ACTIVE" : "RECOVERY_REQUIRED";
+                persisted.TerminationNote = accountRestored && roomRestored
+                    ? "Thanh lý thất bại, đã phục hồi trạng thái trước thao tác."
+                    : "Cần đối soát Room/Auth: phục hồi sau thanh lý chưa hoàn tất.";
+                await _db.SaveChangesAsync();
+            }
+            return ApiResponse<object>.Fail(accountRestored && roomRestored
+                ? "Thanh lý chưa hoàn tất. Đã phục hồi trạng thái trước thao tác, vui lòng thử lại."
+                : "Thanh lý chưa hoàn tất, cần quản trị viên đối soát Room/Auth trước khi tiếp tục.", 503);
         }
     }
 }

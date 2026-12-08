@@ -57,6 +57,25 @@ rental-management-system-soa/
 
 ## 4. Quy ước API và phân quyền
 
+### Trạng thái tài khoản và đồng bộ
+
+Room, Contract, Billing, Commerce và RAG xác minh tài khoản qua Auth trên mỗi
+request đã xác thực. Tài khoản đã khóa trả 401, Auth không truy cập được trả
+503. Cấu hình `ServiceUrls__AuthService` cho từng dịch vụ ngoài máy phát triển.
+Không dùng cache trạng thái tài khoản, vì vậy khóa tài khoản có hiệu lực ngay
+với request mới, đổi lại mỗi request cần thêm một lời gọi nội bộ.
+
+Thanh lý yêu cầu hóa đơn của đúng hợp đồng trong tháng trả phòng đã thanh toán
+đủ và chỉ số điện/nước cuối khớp kỳ đã chốt. Trạng thái ACTIVATING/TERMINATING
+ghi nhận thao tác đang đồng bộ; RECOVERY_REQUIRED cần Admin đối soát và phục
+hồi từ trang chi tiết hợp đồng. Không tự báo thành công khi đồng bộ thất bại.
+
+Admin có quyền xem phiếu bảo trì toàn hệ thống, thao tác tiếp nhận/hoàn tất vẫn
+thuộc chủ trọ phụ trách. Trang đối soát thương mại `/Profit/Index` dành cho chủ
+trọ, tổng hợp giá trị đơn đặt và chi nhà cung cấp theo tháng Việt Nam. Chưa có
+trạng thái thu tiền và snapshot giá vốn nên số chênh lệch chưa phải lợi nhuận
+thực thu, không bao gồm tiền phòng hay chi bảo trì.
+
 ### Phân quyền Room API
 
 Các endpoint `/api/rooms` và `/api/branches` yêu cầu JWT Bearer do Auth cấp.

@@ -17,6 +17,11 @@ using Microsoft.OpenApi.Models;
 using RentalManagement.Services.Commerce.Data;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddHttpClient("AccountVerification", client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:AuthService"] ?? "http://localhost:5001");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 
 // 1. Kết nối cơ sở dữ liệu SQLite độc lập cho service (commerce.db)
 builder.Services.AddDbContext<CommerceDbContext>(options =>
@@ -116,6 +121,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors("AllowAll");
 app.UseAuthentication();
+app.UseMiddleware<RentalManagement.Security.ActiveAccountMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 

@@ -62,7 +62,9 @@ public class InvoiceService : IInvoiceService
 
         var snapshot = await _externalClient.GetRoomContractSnapshotAsync(request, meter.RoomCode);
         // UC-02: Chỉ lập hóa đơn cho phòng đang có hợp đồng ACTIVE (đang có người ở)
-        if (snapshot.ContractServiceReachable && !snapshot.HasActiveContract)
+        if (!snapshot.ContractServiceReachable)
+            return ApiResponse<InvoiceDto>.Fail("Chưa thể xác minh hợp đồng với dịch vụ Contract. Vui lòng thử lại, hóa đơn chưa được tạo.", 503);
+        if (!snapshot.HasActiveContract)
             return ApiResponse<InvoiceDto>.Fail($"Phòng {meter.RoomCode} hiện không có hợp đồng đang hiệu lực (ACTIVE), không thể lập hóa đơn.", 400);
 
         var elecUsed = meter.ElectricityNew - meter.ElectricityOld;

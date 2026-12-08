@@ -8,20 +8,34 @@ using RentalManagement.Services.Commerce.Services;
 namespace RentalManagement.Services.Commerce.Controllers;
 
 [ApiController]
-[Authorize(Roles = "TENANT,LANDLORD")]
+[Authorize(Roles = "TENANT,LANDLORD,ADMIN")]
 [Route("api/commerce/maintenance-tickets")]
-public class MaintenanceTicketsController(MaintenanceService service) : ControllerBase
+public class MaintenanceTicketsController(MaintenanceService service, RentalManagement.Services.Commerce.Data.CommerceDbContext db) : ControllerBase
 {
     private long UserId => long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private bool IsLandlord => User.IsInRole("LANDLORD");
 
     [HttpGet]
-    public async Task<ApiResponse<List<MaintenanceTicketDto>>> List(CancellationToken cancellationToken) =>
-        ApiResponse<List<MaintenanceTicketDto>>.Ok(await service.ListAsync(UserId, IsLandlord, cancellationToken));
+    public async Task<ApiResponse<List<MaintenanceTicketDto>>> List(CancellationToken cancellationToken)
+    {
+        if (!User.IsInRole("ADMIN"))
+            return ApiResponse<List<MaintenanceTicketDto>>.Ok(await service.ListAsync(UserId, IsLandlord, cancellationToken));
+        var tickets = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+            db.MaintenanceTickets.Where(t => !t.IsDeleted).OrderByDescending(t => t.Id)
+                .Select(t => new MaintenanceTicketDto(t.Id, t.RoomId, t.Description, t.Location, t.Status,
+                    t.CreatedAt, t.UpdatedAt, t.RepairCost, t.TenantCharge)), cancellationToken);
+        return ApiResponse<List<MaintenanceTicketDto>>.Ok(tickets);
+    }
 
     [HttpGet("{id:long}")]
     public async Task<IActionResult> Details(long id, CancellationToken cancellationToken)
     {
+        if (User.IsInRole("ADMIN"))
+        {
+            var item = await db.MaintenanceTickets.FindAsync([id], cancellationToken);
+            return item is null || item.IsDeleted ? NotFound() : Ok(ApiResponse<MaintenanceTicketDto>.Ok(
+                new(item.Id, item.RoomId, item.Description, item.Location, item.Status, item.CreatedAt, item.UpdatedAt, item.RepairCost, item.TenantCharge)));
+        }
         var ticket = await service.GetAsync(id, UserId, IsLandlord, cancellationToken);
         return ticket is null
             ? NotFound(ApiResponse<MaintenanceTicketDto>.Fail("Không tìm thấy phiếu báo hỏng.", 404))

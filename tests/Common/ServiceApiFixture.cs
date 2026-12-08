@@ -7,6 +7,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Xunit;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace RentalManagement.Tests;
 
@@ -15,19 +18,30 @@ public class ServiceApiFixture(string serviceDirectory, string assemblyName) : I
     private const string Key = "room-authorization-test-key-at-least-32-bytes";
     protected readonly string directory = Path.Combine(Path.GetTempPath(), "rental-api-auth-" + Guid.NewGuid().ToString("N"));
     private Process? process;
+    private WebApplication? verificationStub;
     public HttpClient Client { get; private set; } = null!;
 
     public async Task InitializeAsync()
     {
         Directory.CreateDirectory(directory);
         await SeedAsync();
+        if (serviceDirectory != "auth-service" && !Settings.ContainsKey("ServiceUrls:AuthService"))
+        {
+            var stubBuilder = WebApplication.CreateSlimBuilder();
+            stubBuilder.Logging.ClearProviders();
+            stubBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+            verificationStub = stubBuilder.Build();
+            verificationStub.MapGet("/api/auth/verify", () => new { success = true, data = new { valid = true } });
+            await verificationStub.StartAsync();
+        }
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "RentalSystem.slnx")))
             root = root.Parent;
         if (root is null) throw new InvalidOperationException("Repository root not found.");
         var configuration = GetType().Assembly.GetCustomAttributes(false)
             .OfType<System.Reflection.AssemblyConfigurationAttribute>().Single().Configuration;
-        var dll = Path.Combine(root.FullName, "services", serviceDirectory, "bin", configuration, "net8.0", assemblyName + ".dll");
+        var projectDirectory = serviceDirectory == "frontend" ? Path.Combine(root.FullName, "frontend") : Path.Combine(root.FullName, "services", serviceDirectory);
+        var dll = Path.Combine(projectDirectory, "bin", configuration, "net8.0", assemblyName + ".dll");
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -44,10 +58,20 @@ public class ServiceApiFixture(string serviceDirectory, string assemblyName) : I
                      "--ConnectionStrings:DefaultConnection", $"Data Source={Path.Combine(directory, "service.db")}",
                      "--Jwt:Key", Key, "--Jwt:Issuer", "room-tests", "--Jwt:Audience", "room-tests" })
             start.ArgumentList.Add(argument);
+        if (serviceDirectory == "frontend")
+        {
+            start.ArgumentList.Add("--contentRoot");
+            start.ArgumentList.Add(projectDirectory);
+        }
         foreach (var setting in Settings)
         {
             start.ArgumentList.Add("--" + setting.Key);
             start.ArgumentList.Add(setting.Value);
+        }
+        if (verificationStub is not null)
+        {
+            start.ArgumentList.Add("--ServiceUrls:AuthService");
+            start.ArgumentList.Add(verificationStub.Urls.Single());
         }
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Testing";
         process = Process.Start(start)!;
@@ -61,7 +85,7 @@ public class ServiceApiFixture(string serviceDirectory, string assemblyName) : I
                 if (process.HasExited) throw new InvalidOperationException("Service test host exited during startup.");
                 try
                 {
-                    using var response = await Client.GetAsync("/api/health");
+                    using var response = await Client.GetAsync(serviceDirectory == "frontend" ? "/Auth/Login" : "/api/health");
                     if (response.IsSuccessStatusCode) return;
                 }
                 catch (HttpRequestException) { }
@@ -113,6 +137,7 @@ public class ServiceApiFixture(string serviceDirectory, string assemblyName) : I
             process.Dispose();
             process = null;
         }
+        if (verificationStub is not null) { await verificationStub.DisposeAsync(); verificationStub = null; }
         // Windows có thể giữ handle WAL/SHM ngắn hạn sau khi tiến trình SQLite thoát.
         for (var attempt = 0; Directory.Exists(directory); attempt++)
         {
