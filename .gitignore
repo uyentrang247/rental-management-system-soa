@@ -491,3 +491,6 @@ $RECYCLE.BIN/
 
 # Local Word documents
 *.[dD][oO][cC][xX]
+
+# Local SOA documentation
+/docs/soa-monitoring.md
