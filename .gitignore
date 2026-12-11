@@ -488,3 +488,6 @@ $RECYCLE.BIN/
 *.db-wal
 *.sqlite
 *.sqlite3
+
+# Local Word documents
+*.[dD][oO][cC][xX]
