@@ -73,6 +73,7 @@
                 </li>
 
                 <li class="sidebar-heading">Giám sát toàn chuỗi</li>
+                <li class="nav-item"><a class="nav-link @(currentController == "SoaMonitor" ? "active" : "")" asp-controller="SoaMonitor" asp-action="Index">Giao dịch SOA & Phục hồi</a></li>
                 <li class="nav-item">
                     <a class="nav-link @(currentController == "Rooms" && currentTab == "branches" ? "active" : "")"
                        href="/Rooms?tab=branches">

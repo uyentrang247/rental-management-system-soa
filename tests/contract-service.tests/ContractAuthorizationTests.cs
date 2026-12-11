@@ -183,7 +183,7 @@ public class ContractAuthorizationTests(ContractApiFixture api) : IClassFixture<
     }
 }
 
-public sealed class ContractApiFixture() : ServiceApiFixture("contract-service", "RentalManagement.Services.Contract")
+public class ContractApiFixture() : ServiceApiFixture("contract-service", "RentalManagement.Services.Contract")
 {
     protected override async Task SeedAsync()
     {
