@@ -5,6 +5,8 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Data.Sqlite;
+using RentalManagement.Services.Contract.Monitoring;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Http;
 using System.Text.Json.Serialization;
@@ -66,6 +68,7 @@ builder.Services.AddDbContext<ContractDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // 1.1. Đăng ký HttpClient gọi sang các Microservice khác (SOA Loose Coupling)
+builder.Services.AddTransient<SoaCorrelationHandler>();
 builder.Services.AddHttpClient("AuthService", (services, client) =>
 {
     client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:AuthService"] ?? "http://localhost:5001");
@@ -73,7 +76,7 @@ builder.Services.AddHttpClient("AuthService", (services, client) =>
     if (AuthenticationHeaderValue.TryParse(authorization, out var header) &&
         string.Equals(header.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase))
         client.DefaultRequestHeaders.Authorization = header;
-});
+}).AddHttpMessageHandler<SoaCorrelationHandler>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient("RoomService", (services, client) =>
 {
@@ -82,7 +85,7 @@ builder.Services.AddHttpClient("RoomService", (services, client) =>
     if (AuthenticationHeaderValue.TryParse(authorization, out var header) &&
         string.Equals(header.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase))
         client.DefaultRequestHeaders.Authorization = header;
-});
+}).AddHttpMessageHandler<SoaCorrelationHandler>();
 builder.Services.AddHttpClient("BillingService", (services, client) =>
 {
     client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:BillingService"] ?? "http://localhost:5004");
@@ -90,16 +93,28 @@ builder.Services.AddHttpClient("BillingService", (services, client) =>
     if (AuthenticationHeaderValue.TryParse(authorization, out var header) &&
         string.Equals(header.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase))
         client.DefaultRequestHeaders.Authorization = header;
-});
+}).AddHttpMessageHandler<SoaCorrelationHandler>();
 
 // 1.2. Đăng ký các Sub-services & Orchestration Service của Contract Service
-builder.Services.AddScoped<IExternalServiceClient, ExternalServiceClient>();
+var journalConnection = builder.Configuration.GetConnectionString("SoaJournal");
+if (string.IsNullOrWhiteSpace(journalConnection))
+{
+    var journalSettings = new SqliteConnectionStringBuilder(builder.Configuration.GetConnectionString("DefaultConnection"));
+    journalSettings.DataSource += ".soa.db";
+    journalConnection = journalSettings.ToString();
+}
+builder.Services.AddDbContext<SoaJournalDb>(options => options.UseSqlite(journalConnection));
+builder.Services.AddScoped<SoaJournal>();
+builder.Services.AddScoped<SoaOperationFilter>();
+builder.Services.AddSingleton<ContractOperationGate>();
+builder.Services.AddScoped<ExternalServiceClient>();
+builder.Services.AddScoped<IExternalServiceClient, TracedExternalClient>();
 builder.Services.AddScoped<ITenantSubService, TenantSubService>();
 builder.Services.AddScoped<IContractMemberSubService, ContractMemberSubService>();
 builder.Services.AddScoped<IContractOrchestrationService, ContractOrchestrationService>();
 
 // 2. Cấu hình Controllers & Swagger UI
-builder.Services.AddControllers()
+builder.Services.AddControllers(options => options.Filters.AddService<SoaOperationFilter>())
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
@@ -142,6 +157,8 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+using (var journalScope = app.Services.CreateScope())
+    journalScope.ServiceProvider.GetRequiredService<SoaJournalDb>().Database.EnsureCreated();
 
 // Tự động khởi tạo CSDL SQLite độc lập nếu chưa tồn tại & nạp dữ liệu mẫu phong phú
 using (var scope = app.Services.CreateScope())

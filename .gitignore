@@ -488,3 +488,9 @@ $RECYCLE.BIN/
 *.db-wal
 *.sqlite
 *.sqlite3
+
+# Local Word documents
+*.[dD][oO][cC][xX]
+
+# Local SOA documentation
+/docs/soa-monitoring.md

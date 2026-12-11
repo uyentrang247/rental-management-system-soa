@@ -40,7 +40,7 @@ public class BackendApiClient
         {
             return _configuration["ServiceUrls:RoomService"] ?? "http://localhost:5002";
         }
-        if (lower.StartsWith("/api/contracts") || lower.StartsWith("/api/tenants"))
+        if (lower.StartsWith("/api/contracts") || lower.StartsWith("/api/tenants") || lower.StartsWith("/api/soa/"))
         {
             return _configuration["ServiceUrls:ContractService"] ?? "http://localhost:5003";
         }
