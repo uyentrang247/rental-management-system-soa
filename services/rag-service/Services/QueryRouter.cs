@@ -48,7 +48,22 @@ public static class QueryRouter
     private static readonly string[] OffTopicChatter =
     [
         "toi nay an gi", "an com chua", "ke chuyen cuoi", "thoi tiet hom nay",
-        "ket qua xo so", "bong da", "gia vang", "chung khoan", "lich cat dien ngay mai"
+        "ket qua xo so", "bong da", "gia vang", "chung khoan", "lich cat dien ngay mai",
+        "dich tieng anh", "bai hat", "xem phim"
+    ];
+
+    // Các từ khóa chủ đề độc lập: nếu câu hỏi chứa một trong các chủ đề này (VD: "thế còn tiền cọc?", "vậy mấy giờ đóng cửa?")
+    // thì ưu tiên tìm theo chủ đề mới trước (Raw-First) thay vì bị lịch sử cũ kéo lệch.
+    private static readonly string[] StandaloneTopicKeywords =
+    [
+        "dong cua", "dong cong", "mo cong", "gio giac", "yen lang",
+        "tien dien", "gia dien", "tien nuoc", "gia nuoc", "wifi", "wi fi",
+        "gui xe", "xe may", "xe dien", "xe dap", "thu gom rac",
+        "tien coc", "dat coc", "hoan coc", "tra phong", "gia han", "thanh ly",
+        "ngu qua dem", "khach den choi", "o ghep", "thu cung", "cho meo",
+        "bao hong", "sua chua", "the tu", "ve sinh",
+        "nuoc uong", "nuoc binh", "giat say", "may giat",
+        "dia chi", "chi nhanh", "hotline", "lien he", "hoa don", "vietqr", "hop dong"
     ];
 
     private static readonly Dictionary<string, (string Expanded, string[] Clarifications)> ShortTopicMap = new()
@@ -105,7 +120,7 @@ public static class QueryRouter
     public static RouteDecision Route(string rawQuestion, IReadOnlyList<(string Question, string Answer)>? history = null)
     {
         var trimmed = rawQuestion.Trim();
-        var norm = TextChunker.NormalizeVietnamese(trimmed);
+        var norm = NormalizeColloquial(TextChunker.NormalizeVietnamese(trimmed));
 
         if (string.IsNullOrWhiteSpace(norm))
         {
@@ -161,15 +176,16 @@ public static class QueryRouter
             return new RouteDecision("POLICY_QUERY_SHORT", $"{trimmed} ({mapped.Expanded})", null, mapped.Clarifications);
         }
 
-        // 6. Multi-turn follow-up: phân biệt câu xác nhận/nối tiếp trực tiếp ("thật à", "đúng không", "thế còn...")
-        // với câu ngắn có thể đã chuyển sang chủ đề mới ("vậy mấy giờ trọ mình đóng cửa")
+        // 6. Multi-turn follow-up: phân biệt câu xác nhận/nối tiếp thuần túy ("thật à", "đúng không", "bao nhiêu tiền?")
+        // với câu có chứa chủ đề độc lập mới ("thế còn tiền cọc?", "vậy mấy giờ trọ mình đóng cửa")
         var words = norm.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (history is { Count: > 0 })
         {
             var lastTurn = history[^1];
             var rewritten = $"{trimmed} (tiếp nối: {lastTurn.Question})";
+            bool hasNewStandaloneTopic = StandaloneTopicKeywords.Any(k => ContainsPhrase(norm, k));
 
-            if (words.Length <= 8 && StrongFollowUpCues.Any(c => norm.StartsWith(c.Trim()) || norm.Contains(c)))
+            if (!hasNewStandaloneTopic && words.Length <= 8 && StrongFollowUpCues.Any(c => norm.StartsWith(c.Trim()) || norm.Contains(c)))
                 return new RouteDecision("POLICY_QUERY_CONFIRM_FOLLOWUP", rewritten, null, []);
 
             if (words.Length <= 8 || (words.Length <= 12 && FollowUpCues.Any(c => norm.StartsWith(c.Trim()) || norm.Contains(c))))
@@ -187,6 +203,30 @@ public static class QueryRouter
         }
 
         return new RouteDecision("POLICY_QUERY", trimmed, null, []);
+    }
+
+    public static string NormalizeColloquial(string normalized)
+    {
+        if (string.IsNullOrWhiteSpace(normalized))
+            return normalized;
+
+        var tokens = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var mapped = new List<string>(tokens.Length);
+        foreach (var t in tokens)
+        {
+            mapped.Add(t switch
+            {
+                "ko" or "k" or "kh" => "khong",
+                "dc" or "dk" => "duoc",
+                "bn" or "nhiu" => "bao nhieu",
+                "sdt" => "so dien thoai",
+                "hd" => "hop dong",
+                "cmnd" => "cccd",
+                "ntn" => "nhu the nao",
+                _ => t
+            });
+        }
+        return string.Join(" ", mapped).Replace("wi fi", "wifi", StringComparison.Ordinal);
     }
 
     private static bool ContainsPhrase(string haystack, string needle) =>

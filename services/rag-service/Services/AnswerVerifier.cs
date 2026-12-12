@@ -90,6 +90,12 @@ public static class AnswerVerifier
         return $"{unaccented} {noLeadingZero} {compact} {compactNoZero}";
     }
 
-    private static string NormalizeToken(string value) =>
-        Regex.Replace(value.ToLowerInvariant().Replace(".", "").Replace(",", "").Trim(), @"\s+", " ");
+    private static string NormalizeToken(string value)
+    {
+        var s = value.ToLowerInvariant().Trim();
+        // Expand Vietnamese currency shorthands: "50k" -> "50000", "3.5k" -> "3500"
+        s = Regex.Replace(s, @"(\d+)[.,](\d)k\b", "$1${2}00");
+        s = Regex.Replace(s, @"(\d+)k\b", "${1}000");
+        return Regex.Replace(s.Replace(".", "").Replace(",", ""), @"\s+", " ");
+    }
 }

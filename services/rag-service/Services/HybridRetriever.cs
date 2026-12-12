@@ -19,18 +19,45 @@ public class HybridRetriever(RagVectorStore store, IEmbeddingClient embeddingCli
     // Chuẩn hóa từ đồng nghĩa đời thường của khách thuê sang thuật ngữ trong nội quy (hỗ trợ cả Sparse BM25 lẫn Dense)
     private static readonly (string Colloquial, string Canonical)[] DomainSynonyms =
     [
-        ("dong cua", "dong cong gio giac"),
-        ("mo cua", "mo cong gio giac"),
-        ("ve tre", "dong cong 23h30"),
-        ("ve muon", "dong cong 23h30"),
-        ("o chung", "o ghep"),
-        ("ban o lai", "ngu qua dem"),
-        ("tien nha", "tien phong hoa don"),
-        ("dong tien", "thanh toan hoa don"),
-        ("sua do", "bao hong sua chua"),
-        ("hu do", "bao hong sua chua"),
-        ("cho meo", "thu cung"),
-        ("de xe", "gui xe")
+        ("dong cua", "dong cong 23h30 gio giac"),
+        ("mo cua", "mo cong 05h00 gio giac"),
+        ("ve tre", "dong cong 23h30 the tu van tay"),
+        ("ve muon", "dong cong 23h30 the tu van tay"),
+        ("ve khuya", "dong cong 23h30"),
+        ("o chung", "o ghep so nguoi toi da cccd"),
+        ("them nguoi", "o ghep so nguoi toi da cccd"),
+        ("ban o lai", "khach den choi ngu qua dem 21h30 phu thu"),
+        ("ban ngu lai", "khach den choi ngu qua dem 21h30 phu thu"),
+        ("ngu nho", "khach den choi ngu qua dem 21h30 phu thu"),
+        ("ngu lai", "khach den choi ngu qua dem 21h30 phu thu"),
+        ("tien nha", "tien phong hoa don thanh toan"),
+        ("dong tien", "thanh toan hoa don vietqr mung 5"),
+        ("tra tien", "thanh toan hoa don vietqr mung 5"),
+        ("1 so dien", "tien dien sinh hoat 3500 kwh"),
+        ("1 ky dien", "tien dien sinh hoat 3500 kwh"),
+        ("1 khoi nuoc", "tien nuoc sinh hoat 18000 m3"),
+        ("nuoc uong", "dat nuoc uong binh 20l"),
+        ("binh nuoc", "dat nuoc uong binh 20l"),
+        ("sua do", "bao hong sua chua thiet bi"),
+        ("hu do", "bao hong sua chua thiet bi"),
+        ("hong may lanh", "bao hong sua chua thiet bi"),
+        ("cho meo", "thu cung cho meo ca canh"),
+        ("nuoi cho", "thu cung cho meo ca canh"),
+        ("nuoi meo", "thu cung cho meo ca canh"),
+        ("nuoi ca", "thu cung ca canh"),
+        ("de xe", "gui xe may xe dap sac xe"),
+        ("giu xe", "gui xe may xe dap sac xe"),
+        ("mat the", "the tu 50000"),
+        ("mat chia khoa", "the tu 50000"),
+        ("lay lai coc", "hoan tra tien coc tra phong 30 ngay"),
+        ("hoan coc", "hoan tra tien coc tra phong 30 ngay"),
+        ("mat coc", "tra phong truoc han khong duoc hoan lai tien coc"),
+        ("bo coc", "dat coc giu cho khong hoan coc"),
+        ("giat do", "giat say may giat chung"),
+        ("goi ai", "hotline quan ly khan cap"),
+        ("so chu tro", "hotline quan ly lien he"),
+        ("so dien thoai", "hotline quan ly lien he"),
+        ("o cho nao", "dia chi chi nhanh")
     ];
 
     private double MinDenseThreshold => configuration.GetValue("Rag:MinDenseThreshold", 0.38);
@@ -49,7 +76,7 @@ public class HybridRetriever(RagVectorStore store, IEmbeddingClient embeddingCli
         if (accessible.Count == 0)
             return ([], mode.ToString());
 
-        var normalizedQuery = ExpandDomainSynonyms(TextChunker.NormalizeVietnamese(query));
+        var normalizedQuery = ExpandDomainSynonyms(QueryRouter.NormalizeColloquial(TextChunker.NormalizeVietnamese(query)));
         var queryTerms = ExtractTerms(normalizedQuery);
         var allowedIds = accessible.Select(c => c.Id).ToHashSet();
 
@@ -84,7 +111,12 @@ public class HybridRetriever(RagVectorStore store, IEmbeddingClient embeddingCli
 
             if (embeddedChunks.Count > 0)
             {
-                var queryVector = await embeddingClient.EmbedAsync(query, cancellationToken);
+                // Nếu câu hỏi chứa viết tắt/từ lóng ("sdt", "ko", "dc", "bn"), bổ sung bản đã chuẩn hóa để Embedding hiểu chính xác hơn
+                var rawNorm = TextChunker.NormalizeVietnamese(query);
+                var queryForEmbed = string.Equals(rawNorm, normalizedQuery, StringComparison.Ordinal)
+                    ? query
+                    : $"{query} ({normalizedQuery})";
+                var queryVector = await embeddingClient.EmbedAsync(queryForEmbed, cancellationToken);
                 if (queryVector is { Length: > 0 })
                 {
                     usedDense = true;
