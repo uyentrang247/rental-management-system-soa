@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -13,17 +14,29 @@ public interface IEmbeddingClient
 
 /// <summary>
 /// Gọi Ollama /api/embed với mô hình đa ngôn ngữ hỗ trợ tiếng Việt (mặc định: bge-m3, 1024 chiều).
-/// Ghi nhận phiên bản model để tránh Embedding Drift. Tự động trả null nếu Ollama chưa sẵn sàng để fallback sang BM25.
+/// Ghi nhận phiên bản model để tránh Embedding Drift. Có cache in-memory cho câu hỏi lặp lại và fallback BM25 nếu Ollama chưa sẵn sàng.
 /// </summary>
 public class OllamaEmbeddingClient(HttpClient client, IConfiguration configuration, ILogger<OllamaEmbeddingClient> logger)
     : IEmbeddingClient
 {
+    private static readonly ConcurrentDictionary<string, float[]> QueryCache = new(StringComparer.OrdinalIgnoreCase);
+
     public string ModelName => configuration["Ollama:EmbeddingModel"] ?? "bge-m3";
 
     public async Task<float[]?> EmbedAsync(string text, CancellationToken cancellationToken = default)
     {
+        var key = $"{ModelName}:{text.Trim()}";
+        if (QueryCache.TryGetValue(key, out var cached))
+            return cached;
+
         var results = await EmbedBatchAsync([text], cancellationToken);
-        return results.Count > 0 ? results[0] : null;
+        var vec = results.Count > 0 ? results[0] : null;
+        if (vec is not null)
+        {
+            if (QueryCache.Count > 500) QueryCache.Clear();
+            QueryCache[key] = vec;
+        }
+        return vec;
     }
 
     public async Task<List<float[]?>> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default)
@@ -36,7 +49,8 @@ public class OllamaEmbeddingClient(HttpClient client, IConfiguration configurati
             var payload = new
             {
                 model = ModelName,
-                input = texts
+                input = texts,
+                keep_alive = "30m"
             };
 
             using var response = await client.PostAsJsonAsync("/api/embed", payload, cancellationToken);
