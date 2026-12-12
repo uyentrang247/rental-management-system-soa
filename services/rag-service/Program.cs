@@ -83,13 +83,19 @@ builder.Services.AddSwaggerGen(c =>
 var dbPath = builder.Configuration["Rag:DbPath"] ?? Path.Combine(builder.Environment.ContentRootPath, "rag.db");
 builder.Services.AddSingleton(new RagVectorStore(dbPath));
 
-// Ollama LLM & Embedding Clients (qwen3:4b + bge-m3)
+// LLM Providers: Gemini API (Cloud 1-2s, Free Tier) + Ollama (Local Offline) via CompositeLlmClient
 var ollamaBaseUrl = builder.Configuration["Ollama:BaseUrl"] ?? "http://127.0.0.1:11434";
 builder.Services.AddHttpClient<OllamaClient>(client =>
 {
     client.BaseAddress = new Uri(ollamaBaseUrl);
     client.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Ollama:TimeoutSeconds", 90));
 });
+builder.Services.AddHttpClient<GeminiLlmClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Gemini:BaseUrl"] ?? "https://generativelanguage.googleapis.com");
+    client.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Gemini:TimeoutSeconds", 25));
+});
+builder.Services.AddScoped<ILlmGenerator, CompositeLlmClient>();
 builder.Services.AddHttpClient<IEmbeddingClient, OllamaEmbeddingClient>(client =>
 {
     client.BaseAddress = new Uri(ollamaBaseUrl);
@@ -129,11 +135,12 @@ app.UseAuthentication();
 app.UseMiddleware<RentalManagement.Security.ActiveAccountMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
-app.MapGet("/api/health", (RagVectorStore store, IEmbeddingClient embed) => new
+app.MapGet("/api/health", (RagVectorStore store, IEmbeddingClient embed, ILlmGenerator llm) => new
 {
     service = "rag-service",
     port = 5006,
     database = "rag.db",
+    llmProvider = llm.ProviderName,
     embeddingModel = embed.ModelName,
     activeDocuments = store.CountActiveDocuments(),
     status = "Healthy",

@@ -18,7 +18,8 @@ public class QuestionsController : ControllerBase
     private const string MissingAnswer = "Mình chưa có đủ thông tin trong tài liệu nội quy hiện tại để trả lời câu hỏi này. Bạn vui lòng liên hệ trực tiếp quản lý khu trọ để được xác nhận.";
 
     private readonly FaqRetriever? _legacyRetriever;
-    private readonly OllamaClient _ollama;
+    private readonly OllamaClient? _legacyOllama;
+    private readonly ILlmGenerator _llm;
     private readonly RagVectorStore? _store;
     private readonly HybridRetriever? _hybridRetriever;
     private readonly ITenantScopeResolver? _scopeResolver;
@@ -27,12 +28,12 @@ public class QuestionsController : ControllerBase
     public QuestionsController(
         RagVectorStore store,
         HybridRetriever hybridRetriever,
-        OllamaClient ollama,
+        ILlmGenerator llm,
         ITenantScopeResolver scopeResolver)
     {
         _store = store;
         _hybridRetriever = hybridRetriever;
-        _ollama = ollama;
+        _llm = llm;
         _scopeResolver = scopeResolver;
     }
 
@@ -40,7 +41,8 @@ public class QuestionsController : ControllerBase
     public QuestionsController(FaqRetriever retriever, OllamaClient ollama)
     {
         _legacyRetriever = retriever;
-        _ollama = ollama;
+        _legacyOllama = ollama;
+        _llm = ollama;
     }
 
     [HttpPost("ask")]
@@ -57,7 +59,7 @@ public class QuestionsController : ControllerBase
 
             try
             {
-                var answer = await _ollama.GenerateAsync(question, faq, cancellationToken);
+                var answer = await _legacyOllama!.GenerateAsync(question, faq, cancellationToken);
                 return string.IsNullOrWhiteSpace(answer)
                     ? ApiResponse<QuestionAnswer>.Ok(new(MissingAnswer, []))
                     : ApiResponse<QuestionAnswer>.Ok(new(answer, [new(faq.Id, faq.Title)]));
@@ -189,7 +191,7 @@ public class QuestionsController : ControllerBase
         // Step 3: Grounded LLM Generation (chỉ truyền history khi thực sự là câu hỏi nối tiếp cùng chủ đề)
         try
         {
-            var generated = await _ollama.GenerateGroundedAsync(
+            var generated = await _llm.GenerateGroundedAsync(
                 question, retrieved, isFollowUpUsed ? history : null, cancellationToken);
             if (!generated.Supported || string.IsNullOrWhiteSpace(generated.Answer))
             {

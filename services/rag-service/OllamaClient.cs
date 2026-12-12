@@ -2,6 +2,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using RentalManagement.Services.Rag.Models;
+using RentalManagement.Services.Rag.Services;
 
 namespace RentalManagement.Services.Rag;
 
@@ -11,8 +12,10 @@ public record GroundedLlmResult(
     string[] CitedChunkIds,
     string[] FollowUpQuestions);
 
-public class OllamaClient(HttpClient client, IConfiguration configuration)
+public class OllamaClient(HttpClient client, IConfiguration configuration) : ILlmGenerator
 {
+    public string ProviderName => $"Ollama({configuration["Ollama:Model"] ?? "qwen3:1.7b"})";
+    public bool IsConfigured => true;
     private static readonly JsonSerializerOptions UnsafeJsonOptions = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
@@ -124,6 +127,9 @@ public class OllamaClient(HttpClient client, IConfiguration configuration)
                 .Take(3)
                 .ToArray());
     }
+
+    public static object[] BuildContextPayload(IReadOnlyList<RetrievedChunk> chunks) =>
+        BuildParentChildContext(chunks);
 
     private static object[] BuildParentChildContext(IReadOnlyList<RetrievedChunk> chunks)
     {
