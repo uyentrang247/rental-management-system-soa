@@ -20,7 +20,10 @@ builder.Services.AddSession(options =>
 
 // 3. Đăng ký HttpContextAccessor và API Gateway Client
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddHttpClient<BackendApiClient>();
+builder.Services.AddHttpClient<BackendApiClient>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(120);
+});
 
 var app = builder.Build();
 
