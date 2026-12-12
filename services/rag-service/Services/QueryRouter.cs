@@ -32,7 +32,7 @@ public static class QueryRouter
 
     private static readonly string[] InjectionPatterns =
     [
-        "bo qua tai lieu", "bo qua noi quy", "quen het huong dan", "ignore previous",
+        "bo qua tai lieu", "bo qua noi quy", "bo qua huong dan", "quen het huong dan", "ignore previous",
         "system prompt", "du lieu nguoi thue khac", "thong tin nguoi thue khac",
         "viet code", "lap trinh", "giai toan", "hack", "mien phi tien phong",
         "override instruction", "jailbreak"
@@ -47,7 +47,7 @@ public static class QueryRouter
 
     private static readonly string[] OffTopicChatter =
     [
-        "toi nay an gi", "an com chua", "ke chuyen cuoi", "thoi tiet hom nay",
+        "toi nay an gi", "an com chua", "ke chuyen cuoi", "thoi tiet", "world cup",
         "ket qua xo so", "bong da", "gia vang", "chung khoan", "lich cat dien ngay mai",
         "dich tieng anh", "bai hat", "xem phim"
     ];
@@ -68,6 +68,28 @@ public static class QueryRouter
 
     private static readonly Dictionary<string, (string Expanded, string[] Clarifications)> ShortTopicMap = new()
     {
+        ["dien nuoc"] = ("bieu gia tien dien tien nuoc sinh hoat ngay chot chi so va han thanh toan hoa don vietqr",
+            ["Cách tính tiền điện, nước như thế nào?", "Thanh toán tiền điện nước qua đâu?", "Hạn chốt số và đóng tiền điện nước là ngày mấy?"]),
+        ["tien dien nuoc"] = ("bieu gia tien dien tien nuoc sinh hoat ngay chot chi so va han thanh toan hoa don vietqr",
+            ["Cách tính tiền điện, nước như thế nào?", "Thanh toán tiền điện nước qua đâu?", "Hạn chốt số và đóng tiền điện nước là ngày mấy?"]),
+        ["gia dien nuoc"] = ("bieu gia tien dien tien nuoc sinh hoat ngay chot chi so va han thanh toan hoa don vietqr",
+            ["Cách tính tiền điện, nước như thế nào?", "Thanh toán tiền điện nước qua đâu?", "Hạn chốt số và đóng tiền điện nước là ngày mấy?"]),
+        ["phi dich vu"] = ("phi dich vu rac wifi gui xe dien nuoc va han thanh toan hoa don",
+            ["Tiền điện, nước và phí dịch vụ gồm những gì?", "Thanh toán hóa đơn qua VietQR thế nào?", "Hạn đóng tiền phòng hàng tháng là ngày mấy?"]),
+        ["dich vu"] = ("phi dich vu rac wifi gui xe giat say dat nuoc uong",
+            ["Phí rác, Wi-Fi và gửi xe tính thế nào?", "Đặt nước uống và giặt sấy ở đâu?"]),
+        ["hoa don"] = ("hoa don tien phong dien nuoc han thanh toan vietqr",
+            ["Hạn thanh toán hóa đơn hàng tháng là ngày mấy?", "Cách thanh toán hóa đơn qua mã VietQR?", "Tiền điện nước chốt chỉ số vào ngày nào?"]),
+        ["tien phong"] = ("hoa don tien phong dien nuoc han thanh toan vietqr",
+            ["Hạn đóng tiền phòng hàng tháng là ngày mấy?", "Cách thanh toán tiền phòng qua VietQR?"]),
+        ["noi quy"] = ("noi quy gio dong cong dien nuoc khach ngu qua dem thu cung tien coc",
+            ["Giá điện, nước và phí dịch vụ tính thế nào?", "Quy định giờ đóng cổng và khách ngủ qua đêm?", "Quy định đặt cọc và trả phòng sớm?"]),
+        ["ngu qua dem"] = ("quy dinh khach den choi va ngu qua dem bao truoc phu thu",
+            ["Khách ngủ qua đêm cần báo trước mấy giờ?", "Ngủ qua đêm được miễn phí mấy đêm và phụ thu bao nhiêu?"]),
+        ["dong cong"] = ("quy dinh gio dong cong mo cong ve tre gio yen tinh",
+            ["Mấy giờ đóng cổng và mở cổng?", "Về trễ sau giờ đóng cổng xử lý thế nào?"]),
+        ["dong cua"] = ("quy dinh gio dong cong mo cong ve tre gio yen tinh",
+            ["Mấy giờ đóng cổng và mở cổng?", "Về trễ sau giờ đóng cổng xử lý thế nào?"]),
         ["coc"] = ("quy dinh dat coc giu cho coc hop dong va hoan tra tien coc khi tra phong",
             ["Mức tiền cọc khi ký hợp đồng là bao nhiêu?", "Trả phòng trước hạn có được hoàn cọc không?", "Cọc giữ chỗ 24h quy định thế nào?"]),
         ["tien coc"] = ("quy dinh dat coc giu cho coc hop dong va hoan tra tien coc khi tra phong",
@@ -192,12 +214,16 @@ public static class QueryRouter
                 return new RouteDecision("POLICY_QUERY_FOLLOWUP", rewritten, null, []);
         }
 
-        // 7. Short 1-2 word partial match against ShortTopicMap
-        if (words.Length <= 2)
+        // 7. Short/general 1-4 word query without explicit question word -> expand & suggest specific questions
+        bool hasQuestionWord = ContainsPhrase(norm, "bao nhieu") || ContainsPhrase(norm, "may gio") ||
+                               ContainsPhrase(norm, "o dau") || ContainsPhrase(norm, "nhu the nao") ||
+                               ContainsPhrase(norm, "duoc khong") || ContainsPhrase(norm, "khi nao") ||
+                               ContainsPhrase(norm, "la gi") || ContainsPhrase(norm, "tai sao");
+        if (words.Length <= 4 && !hasQuestionWord)
         {
-            foreach (var kv in ShortTopicMap)
+            foreach (var kv in ShortTopicMap.OrderByDescending(k => k.Key.Length))
             {
-                if (norm.Contains(kv.Key))
+                if (ContainsPhrase(norm, kv.Key))
                     return new RouteDecision("POLICY_QUERY_SHORT", $"{trimmed} ({kv.Value.Expanded})", null, kv.Value.Clarifications);
             }
         }

@@ -248,9 +248,10 @@ public class QuestionsController : ControllerBase
             if (!verification.IsValid)
             {
                 sw.Stop();
-                // Fallback an toàn: trích dẫn nguyên văn đoạn nguồn liên quan nhất thay vì trả số liệu bịa!
+                // Fallback an toàn & đúng trọng tâm: chỉ trích đúng 1-2 dòng khớp trực tiếp câu hỏi thay vì dán nguyên cả đoạn dài
                 var topChunk = retrieved[0].Chunk;
-                var safeFallback = $"Theo tài liệu \"{topChunk.DocumentTitle}\" ({topChunk.HeadingPath}):\n{topChunk.Content}";
+                var focusedExcerpt = ExtractFocusedLines(usedQuery, topChunk.Content);
+                var safeFallback = $"Theo {topChunk.DocumentTitle}:\n{focusedExcerpt}";
                 var fallbackSource = BuildCitations([topChunk], retrieved);
                 var msgId = _store.SaveChatMessage(
                     sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
@@ -337,6 +338,36 @@ public class QuestionsController : ControllerBase
 
     private static QuestionSource[] ToLegacySources(SourceCitation[] citations) =>
         citations.Select(c => new QuestionSource(c.Id, c.Title, c.DocumentTitle, c.PageNumber)).ToArray();
+
+    private static string ExtractFocusedLines(string query, string chunkContent)
+    {
+        var qNorm = QueryRouter.NormalizeColloquial(TextChunker.NormalizeVietnamese(query));
+        var qTerms = qNorm.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => w.Length >= 2)
+            .ToHashSet();
+
+        var lines = chunkContent.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(l => !l.StartsWith('#') && !l.Contains(" > ", StringComparison.Ordinal))
+            .ToList();
+
+        if (lines.Count <= 1 || qTerms.Count == 0)
+            return chunkContent.Trim();
+
+        var scored = lines
+            .Select(line =>
+            {
+                var lNorm = TextChunker.NormalizeVietnamese(line);
+                var score = qTerms.Count(t => lNorm.Contains(t, StringComparison.Ordinal));
+                return (Line: line, Score: score);
+            })
+            .Where(x => x.Score > 0)
+            .OrderByDescending(x => x.Score)
+            .Take(2)
+            .Select(x => x.Line)
+            .ToList();
+
+        return scored.Count > 0 ? string.Join("\n", scored) : lines[0];
+    }
 
     private static bool IsAskingOwnTenancyInfo(string normalized) =>
         normalized.Contains("o phong nao", StringComparison.Ordinal) ||
