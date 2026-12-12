@@ -18,7 +18,7 @@ public class GeminiLlmClient(HttpClient client, IConfiguration configuration) : 
     };
 
     private string ApiKey => (configuration["Gemini:ApiKey"] ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY") ?? "").Trim();
-    private string Model => (configuration["Gemini:Model"] ?? "gemini-2.5-flash").Trim();
+    private string Model => (configuration["Gemini:Model"] ?? "gemini-3.5-flash-lite").Trim();
 
     public string ProviderName => $"Gemini({Model})";
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
@@ -32,7 +32,7 @@ public class GeminiLlmClient(HttpClient client, IConfiguration configuration) : 
         if (!IsConfigured)
             throw new InvalidOperationException("Gemini API key chưa được cấu hình.");
 
-        var contextItems = OllamaClient.BuildContextPayload(chunks);
+        var contextItems = OllamaClient.BuildContextPayload(chunks, maxChunks: 4, maxChars: 1100);
         var hasHistory = history is { Count: > 0 } && question.Length <= 100;
         var lastTurn = hasHistory ? history![^1] : default;
         var prevAnswerShort = hasHistory && lastTurn.Answer.Length > 180 ? lastTurn.Answer[..180] : lastTurn.Answer;
@@ -77,8 +77,13 @@ public class GeminiLlmClient(HttpClient client, IConfiguration configuration) : 
             }
         };
 
-        var url = $"/v1beta/models/{Uri.EscapeDataString(Model)}:generateContent?key={Uri.EscapeDataString(ApiKey)}";
-        using var response = await client.PostAsJsonAsync(url, requestBody, cancellationToken);
+        var url = $"/v1beta/models/{Uri.EscapeDataString(Model)}:generateContent";
+        using var httpReq = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = JsonContent.Create(requestBody)
+        };
+        httpReq.Headers.Add("x-goog-api-key", ApiKey);
+        using var response = await client.SendAsync(httpReq, cancellationToken);
         response.EnsureSuccessStatusCode();
 
         using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);

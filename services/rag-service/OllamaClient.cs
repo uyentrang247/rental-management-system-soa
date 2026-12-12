@@ -128,21 +128,21 @@ public class OllamaClient(HttpClient client, IConfiguration configuration) : ILl
                 .ToArray());
     }
 
-    public static object[] BuildContextPayload(IReadOnlyList<RetrievedChunk> chunks) =>
-        BuildParentChildContext(chunks);
+    public static object[] BuildContextPayload(IReadOnlyList<RetrievedChunk> chunks, int maxChunks = 2, int maxChars = 700) =>
+        BuildParentChildContext(chunks, maxChunks, maxChars);
 
-    private static object[] BuildParentChildContext(IReadOnlyList<RetrievedChunk> chunks)
+    private static object[] BuildParentChildContext(IReadOnlyList<RetrievedChunk> chunks, int maxChunks = 2, int maxChars = 700)
     {
-        // Parent-Child: ưu tiên dùng ParentContent cho top-2 nếu không trùng lặp và đủ gọn để tối ưu tốc độ trên CPU
+        // Parent-Child: ưu tiên dùng ParentContent cho top-1 nếu không trùng lặp và đủ gọn
         var seenParents = new HashSet<string>(StringComparer.Ordinal);
         var items = new List<object>();
 
-        for (int i = 0; i < Math.Min(2, chunks.Count); i++)
+        for (int i = 0; i < Math.Min(maxChunks, chunks.Count); i++)
         {
             var c = chunks[i].Chunk;
-            var useParent = i == 0 && !string.IsNullOrWhiteSpace(c.ParentContent) && c.ParentContent.Length <= 700 && seenParents.Add(c.ParentContent);
+            var useParent = i == 0 && !string.IsNullOrWhiteSpace(c.ParentContent) && c.ParentContent.Length <= maxChars && seenParents.Add(c.ParentContent);
             var text = useParent ? c.ParentContent : c.Content;
-            if (text.Length > 700) text = text[..700];
+            if (text.Length > maxChars) text = text[..maxChars];
 
             items.Add(new
             {
