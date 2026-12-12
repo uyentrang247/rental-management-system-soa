@@ -116,6 +116,12 @@
                         Báo hỏng thiết bị
                     </a>
                 </li>
+                <li class="nav-item">
+                    <a class="nav-link @(currentController == "Knowledge" ? "active" : "")"
+                       asp-controller="Knowledge" asp-action="Index">
+                        Kho tri thức Chatbot
+                    </a>
+                </li>
                     }
                     else if (role == "LANDLORD")
                     {
@@ -198,6 +204,12 @@
                     <a class="nav-link @(currentController == "Auth" && currentAction == "Users" ? "active" : "")"
                        asp-controller="Auth" asp-action="Users">
                         Tài khoản Khách thuê
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link @(currentController == "Knowledge" ? "active" : "")"
+                       asp-controller="Knowledge" asp-action="Index">
+                        Kho tri thức Chatbot
                     </a>
                 </li>
                     }

@@ -98,6 +98,9 @@ public class RoomService : IRoomService
                 r.Name.ToLower().Contains(keyword) ||
                 r.RoomType.ToLower().Contains(keyword) ||
                 r.Branch.Name.ToLower().Contains(keyword) ||
+                r.Branch.Address.ToLower().Contains(keyword) ||
+                r.Branch.District.ToLower().Contains(keyword) ||
+                (r.Branch.Landmark != null && r.Branch.Landmark.ToLower().Contains(keyword)) ||
                 (r.Amenities != null && r.Amenities.ToLower().Contains(keyword)));
         }
 

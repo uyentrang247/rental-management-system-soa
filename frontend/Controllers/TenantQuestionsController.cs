@@ -1,5 +1,10 @@
+using System;
 using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
 using System.Text.Json;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using RentalManagement.Frontend.Models;
 using RentalManagement.Frontend.Services;
@@ -9,15 +14,27 @@ namespace RentalManagement.Frontend.Controllers;
 public class TenantQuestionsController(BackendApiClient api) : Controller
 {
     [HttpGet]
-    public IActionResult Index() => CheckAccess() ?? View(new TenantQuestionPage());
+    public IActionResult Index() => CheckAccess() ?? View(new TenantQuestionPage
+    {
+        SessionId = HttpContext.Session.GetString("RagSessionId")
+    });
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Index(string? question, bool dialog = false)
+    public async Task<IActionResult> Index(string? question, string? sessionId = null, bool dialog = false)
     {
         if (CheckAccess() is { } redirect)
             return redirect;
 
-        var page = new TenantQuestionPage { Question = question?.Trim() ?? "" };
+        var activeSession = !string.IsNullOrWhiteSpace(sessionId)
+            ? sessionId.Trim()
+            : HttpContext.Session.GetString("RagSessionId");
+
+        var page = new TenantQuestionPage
+        {
+            Question = question?.Trim() ?? "",
+            SessionId = activeSession
+        };
+
         if (page.Question.Length is 0 or > 500)
         {
             page.Error = "Nhập câu hỏi từ 1 đến 500 ký tự.";
@@ -26,8 +43,12 @@ public class TenantQuestionsController(BackendApiClient api) : Controller
 
         try
         {
-            using var response = await api.PostAsync("/api/rag/ask", new { question = page.Question },
-                HttpContext.RequestAborted);
+            using var response = await api.PostAsync("/api/rag/ask", new
+            {
+                question = page.Question,
+                sessionId = activeSession
+            }, HttpContext.RequestAborted);
+
             if (response.StatusCode == HttpStatusCode.Unauthorized)
                 return RedirectToAction("Login", "Auth");
             if (response.StatusCode == HttpStatusCode.Forbidden)
@@ -36,6 +57,11 @@ public class TenantQuestionsController(BackendApiClient api) : Controller
             var result = await response.Content.ReadFromJsonAsync<ApiResponse<TenantQuestionAnswer>>(
                 HttpContext.RequestAborted);
             page.Result = response.IsSuccessStatusCode && result?.Success == true ? result.Data : null;
+            if (page.Result?.SessionId is { Length: > 0 } newSession)
+            {
+                HttpContext.Session.SetString("RagSessionId", newSession);
+                page.SessionId = newSession;
+            }
             if (page.Result is null)
                 page.Error = result?.Message ?? "Dịch vụ hỏi đáp chưa trả về kết quả. Vui lòng thử lại.";
         }
@@ -46,6 +72,23 @@ public class TenantQuestionsController(BackendApiClient api) : Controller
         }
 
         return dialog ? PartialView("_QuestionForm", page) : View(page);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Feedback(long messageId, int rating)
+    {
+        if (CheckAccess() is { } redirect)
+            return redirect;
+
+        try
+        {
+            using var resp = await api.PostAsync("/api/rag/feedback", new { messageId, rating }, HttpContext.RequestAborted);
+            return StatusCode((int)resp.StatusCode);
+        }
+        catch
+        {
+            return StatusCode(503);
+        }
     }
 
     private IActionResult? CheckAccess()

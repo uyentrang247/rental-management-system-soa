@@ -25,25 +25,39 @@ public static class RoomDbSeeder
             Longitude = 109.2186,
             Landmark = "Cách Đại học Quy Nhơn 200m",
             Description = "Dãy trọ sinh viên an ninh, có camera 24/7, nhà xe rộng.",
-            LandlordId = 1,
+            LandlordId = 2,
             IsActive = true
         };
 
         var branch2 = new Branch
         {
-            Name = "Nhà trọ Xanh - Cơ sở Ngô Mây",
+            Name = "Nhà trọ Ánh Dương - Cơ sở Ngô Mây",
             Address = "45 Ngô Mây, Phường Ngô Mây",
             District = "Quy Nhơn",
             City = "Bình Định",
             Latitude = 13.7634,
             Longitude = 109.2162,
             Landmark = "Gần Đại học Quy Nhơn & Siêu thị Co.opmart",
-            Description = "Phòng mới xây, có gác lửng, wifi tốc độ cao.",
-            LandlordId = 1,
+            Description = "Phòng mới xây, có gác lửng, wifi tốc độ cao, đóng cổng 24h00.",
+            LandlordId = 2,
             IsActive = true
         };
 
-        db.Branches.AddRange(branch1, branch2);
+        var branch3 = new Branch
+        {
+            Name = "Nhà trọ Bình Minh - Cơ sở Ghềnh Ráng",
+            Address = "88 Hàn Mặc Tử, Phường Ghềnh Ráng",
+            District = "Quy Nhơn",
+            City = "Bình Định",
+            Latitude = 13.7512,
+            Longitude = 109.2145,
+            Landmark = "Gần Bến xe Quy Nhơn & Biển Ghềnh Ráng",
+            Description = "Khu trọ thoáng mát gần biển, cho phép nuôi thú cưng nhỏ dưới 5kg.",
+            LandlordId = 4,
+            IsActive = true
+        };
+
+        db.Branches.AddRange(branch1, branch2, branch3);
         db.SaveChanges();
 
         var rooms = new List<RoomEntity>
@@ -103,6 +117,27 @@ public static class RoomDbSeeder
                 Area = 20, BasePrice = 2300000, DepositAmount = 2300000, MaxOccupants = 2,
                 RoomType = "Tiêu chuẩn", Amenities = "Wifi, WC riêng, Kệ bếp",
                 Status = RoomStatuses.Maintenance, Description = "Đang nâng cấp đường dây điện."
+            },
+            new()
+            {
+                BranchId = branch3.Id, RoomCode = "BM101", Name = "Phòng BM101 - Gần biển", Floor = 1,
+                Area = 24, BasePrice = 2500000, DepositAmount = 2500000, MaxOccupants = 2,
+                RoomType = "Tiêu chuẩn", Amenities = "Máy lạnh, Wifi, WC riêng, Cho nuôi thú cưng nhỏ",
+                Status = RoomStatuses.Occupied, ActiveContractId = 1004, Description = "Đang có khách thuê Phạm Quốc Bảo ở."
+            },
+            new()
+            {
+                BranchId = branch3.Id, RoomCode = "BM102", Name = "Phòng BM102 - Ban công thoáng", Floor = 1,
+                Area = 22, BasePrice = 2400000, DepositAmount = 2400000, MaxOccupants = 2,
+                RoomType = "Có gác", Amenities = "Wifi, WC riêng, Gác lửng, Cho nuôi thú cưng nhỏ",
+                Status = RoomStatuses.Available, Description = "Phòng trống thoáng mát, gần Bến xe Quy Nhơn."
+            },
+            new()
+            {
+                BranchId = branch3.Id, RoomCode = "BM201", Name = "Phòng BM201 - Studio View Biển", Floor = 2,
+                Area = 28, BasePrice = 2900000, DepositAmount = 2900000, MaxOccupants = 3,
+                RoomType = "Studio", Amenities = "Máy lạnh, Tủ lạnh, Ban công, Wifi, WC riêng",
+                Status = RoomStatuses.Available, Description = "Phòng rộng rãi đón gió biển Ghềnh Ráng."
             }
         };
 

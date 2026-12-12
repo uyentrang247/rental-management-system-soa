@@ -1,0 +1,263 @@
+@model RentalManagement.Frontend.Models.KnowledgePageViewModel
+@{
+    ViewData["Title"] = "Kho Tri Thức Chatbot RAG";
+    var branchMap = Model.Branches.ToDictionary(b => b.Id, b => b.Name);
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <h3 class="fw-bold mb-1">Kho Tri Thức Chatbot RAG (Nội Quy &amp; Chính Sách)</h3>
+        <p class="text-muted small mb-0">
+            Import tệp nội quy (.docx, .pdf, .md, .txt) hoặc nhập trực tiếp theo chi nhánh. Hệ thống tự động chia đoạn theo cấu trúc (Structure-Aware Chunking) và vector hóa bằng <code>@(Model.Stats?.EmbeddingModel ?? "bge-m3")</code>.
+        </p>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.Error))
+{
+    <div class="alert alert-danger">@Model.Error</div>
+}
+
+@if (Model.Stats is { } st)
+{
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card border shadow-sm p-3">
+                <div class="text-muted small fw-semibold">Tài liệu đang hiệu lực</div>
+                <div class="fs-4 fw-bold">@st.ActiveDocuments</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border shadow-sm p-3">
+                <div class="text-muted small fw-semibold">Chunks đã lập chỉ mục</div>
+                <div class="fs-4 fw-bold">@st.ActiveChunks <small class="text-muted fs-6">(@st.EmbeddedChunks vector)</small></div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border shadow-sm p-3">
+                <div class="text-muted small fw-semibold">Tổng câu hỏi khách gửi</div>
+                <div class="fs-4 fw-bold">@st.TotalQuestions</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border shadow-sm p-3">
+                <div class="text-muted small fw-semibold">Chưa có đáp án / Chưa đạt</div>
+                <div class="fs-4 fw-bold @(st.UnansweredOrDisliked > 0 ? "text-warning" : "text-success")">@st.UnansweredOrDisliked</div>
+            </div>
+        </div>
+    </div>
+}
+
+<div class="row g-4 mb-4">
+    <!-- Form 1: Upload File -->
+    <div class="col-lg-6">
+        <div class="card border shadow-sm h-100">
+            <div class="card-header bg-white fw-semibold">
+                <i class="bi bi-cloud-upload me-1"></i> Import tệp tài liệu (.docx, .pdf, .md, .txt)
+            </div>
+            <div class="card-body">
+                <form asp-action="UploadFile" method="post" enctype="multipart/form-data">
+                    @Html.AntiForgeryToken()
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Tệp tài liệu *</label>
+                        <input type="file" name="file" class="form-control form-control-sm" accept=".md,.txt,.docx,.pdf" required />
+                        <div class="form-text">Hỗ trợ giữ nguyên cấu trúc tiêu đề, Điều/Khoản và bảng biểu giá.</div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Tiêu đề hiển thị (để trống sẽ lấy tên tệp)</label>
+                        <input type="text" name="title" class="form-control form-control-sm" placeholder="VD: Nội quy & Biểu giá Chi nhánh 1 (2026)" />
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Phân loại</label>
+                            <select name="category" class="form-select form-select-sm">
+                                <option value="NOI_QUY">Nội quy chung</option>
+                                <option value="BANG_GIA">Biểu giá điện nước</option>
+                                <option value="HOP_DONG_COC">Hợp đồng &amp; Tiền cọc</option>
+                                <option value="DICH_VU">Dịch vụ nội khu</option>
+                                <option value="DIA_CHI_LIEN_HE">Địa chỉ &amp; Liên hệ</option>
+                                <option value="HUONG_DAN_HE_THONG">Hướng dẫn hệ thống</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Phạm vi áp dụng</label>
+                            <select name="branchId" class="form-select form-select-sm">
+                                <option value="">Toàn chuỗi của tôi</option>
+                                @foreach (var b in Model.Branches)
+                                {
+                                    <option value="@b.Id">@b.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Ngày hiệu lực</label>
+                            <input type="date" name="effectiveDate" class="form-control form-control-sm" value="@DateTime.Now.ToString("yyyy-MM-dd")" />
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-dark btn-sm mt-2">Nạp &amp; Vector hóa tài liệu</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Form 2: Paste Text -->
+    <div class="col-lg-6">
+        <div class="card border shadow-sm h-100">
+            <div class="card-header bg-white fw-semibold">
+                <i class="bi bi-file-earmark-text me-1"></i> Nhập trực tiếp nội quy / chính sách mới
+            </div>
+            <div class="card-body">
+                <form asp-action="CreateText" method="post">
+                    @Html.AntiForgeryToken()
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Tiêu đề tài liệu *</label>
+                            <input type="text" name="title" class="form-control form-control-sm" required placeholder="VD: Quy định gửi xe & giờ đóng cổng" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Phân loại</label>
+                            <select name="category" class="form-select form-select-sm">
+                                <option value="NOI_QUY">Nội quy</option>
+                                <option value="BANG_GIA">Biểu giá</option>
+                                <option value="HOP_DONG_COC">HĐ &amp; Cọc</option>
+                                <option value="DICH_VU">Dịch vụ</option>
+                                <option value="DIA_CHI_LIEN_HE">Liên hệ</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Chi nhánh</label>
+                            <select name="branchId" class="form-select form-select-sm">
+                                <option value="">Toàn chuỗi</option>
+                                @foreach (var b in Model.Branches)
+                                {
+                                    <option value="@b.Id">@b.Name</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Nội dung (hỗ trợ Markdown: ## Điều 1..., bảng |...|) *</label>
+                        <textarea name="content" class="form-control form-control-sm" rows="5" required placeholder="## Điều 1. Giờ đóng cổng&#10;Cổng chính đóng lúc 23h30..."></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-outline-dark btn-sm">Lưu &amp; Lập chỉ mục</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Danh sách tài liệu đã nạp -->
+<div class="card border shadow-sm mb-4">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Danh sách tài liệu tri thức đang hoạt động (@Model.Documents.Count)</span>
+        <span class="badge bg-light text-dark border">Chunking: Structure-Aware (320 tokens, 15% overlap)</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Tiêu đề &amp; Tệp</th>
+                    <th>Phân loại</th>
+                    <th>Phạm vi</th>
+                    <th>Phiên bản</th>
+                    <th>Chunks / Vector</th>
+                    <th>Hiệu lực</th>
+                    <th class="text-end">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Documents.Count == 0)
+                {
+                    <tr><td colspan="7" class="text-center text-muted py-4">Chưa có tài liệu nào trong kho tri thức.</td></tr>
+                }
+                @foreach (var doc in Model.Documents)
+                {
+                    var scopeLabel = doc.AccessScope == "SYSTEM_PUBLIC"
+                        ? "Công khai hệ thống"
+                        : (doc.BranchId.HasValue && branchMap.TryGetValue(doc.BranchId.Value, out var bName)
+                            ? $"Chi nhánh: {bName}"
+                            : (doc.BranchId.HasValue ? $"Chi nhánh #{doc.BranchId}" : "Toàn chuỗi của chủ trọ"));
+                    <tr>
+                        <td>
+                            <div class="fw-semibold text-dark">@doc.Title</div>
+                            <div class="text-muted" style="font-size: 0.78rem;">@doc.FileName · Tạo bởi @doc.CreatedBy</div>
+                        </td>
+                        <td><span class="badge bg-light text-dark border">@doc.Category</span></td>
+                        <td>@scopeLabel</td>
+                        <td>v@(doc.Version)</td>
+                        <td>
+                            <strong>@doc.ChunkCount</strong> chunks
+                            @if (doc.EmbeddingDimension > 0)
+                            {
+                                <span class="badge bg-success-subtle text-success ms-1">@doc.EmbeddingModel (@doc.EmbeddingDimension d)</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary-subtle text-secondary ms-1">BM25 only</span>
+                            }
+                        </td>
+                        <td>@doc.EffectiveDate</td>
+                        <td class="text-end">
+                            @if (Model.IsAdmin || doc.AccessScope != "SYSTEM_PUBLIC")
+                            {
+                                <form asp-action="Delete" asp-route-id="@doc.Id" method="post" class="d-inline" onsubmit="return confirm('Xóa tài liệu này khỏi kho tri thức Chatbot?');">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0">Xóa</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="text-muted">Mặc định</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Câu hỏi khách hỏi chưa có trong tài liệu / cần bổ sung -->
+<div class="card border shadow-sm">
+    <div class="card-header bg-white fw-semibold">
+        <i class="bi bi-question-circle me-1"></i> Câu hỏi khách thuê chưa có đáp án / bị đánh giá chưa tốt (Cần bổ sung vào nội quy)
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Câu hỏi của khách</th>
+                    <th>Phân loại</th>
+                    <th>Điểm tìm kiếm</th>
+                    <th>Phản hồi</th>
+                    <th>Thời gian</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.UnansweredQuestions.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-muted py-3">Chưa ghi nhận câu hỏi nào bị thiếu thông tin.</td></tr>
+                }
+                @foreach (var q in Model.UnansweredQuestions)
+                {
+                    <tr>
+                        <td class="fw-medium">@q.Question</td>
+                        <td><span class="badge bg-light text-dark border">@q.Intent</span></td>
+                        <td>@q.TopScore.ToString("0.00")</td>
+                        <td>
+                            @if (q.Feedback == -1)
+                            {
+                                <span class="badge bg-danger-subtle text-danger">Khách báo chưa đúng</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-warning-subtle text-warning">Chưa có tài liệu</span>
+                            }
+                        </td>
+                        <td class="text-muted">@q.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

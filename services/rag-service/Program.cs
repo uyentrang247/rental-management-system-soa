@@ -3,14 +3,24 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
 using RentalManagement.Services.Rag;
+using RentalManagement.Services.Rag.Data;
+using RentalManagement.Services.Rag.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
 builder.Services.AddHttpClient("AccountVerification", client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:AuthService"] ?? "http://localhost:5001");
     client.Timeout = TimeSpan.FromSeconds(5);
 });
+builder.Services.AddHttpClient("ContractService", client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:ContractService"] ?? "http://localhost:5003");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
+
 var localAuth = new ConfigurationBuilder();
 if (builder.Environment.IsDevelopment())
     localAuth.AddJsonFile(Path.Combine(builder.Environment.ContentRootPath, "..", "auth-service", "appsettings.json"), optional: true);
@@ -45,20 +55,97 @@ builder.Services.AddAuthorization();
 builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
 {
     options.InvalidModelStateResponseFactory = _ =>
-        new BadRequestObjectResult(ApiResponse<object>.Fail("Nhập câu hỏi từ 1 đến 500 ký tự.", 400));
-});
-var faqPath = Path.Combine(AppContext.BaseDirectory, "Knowledge", "faq-demo.md");
-builder.Services.AddSingleton(new FaqRetriever(File.ReadAllText(faqPath)));
-builder.Services.AddHttpClient<OllamaClient>(client =>
-{
-    client.BaseAddress = new Uri(builder.Configuration["Ollama:BaseUrl"] ?? "http://127.0.0.1:11434");
-    client.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Ollama:TimeoutSeconds", 90));
+        new BadRequestObjectResult(ApiResponse<object>.Fail("Dữ liệu gửi lên không hợp lệ. Vui lòng kiểm tra lại.", 400));
 });
 
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c =>
+{
+    c.SwaggerDoc("v1", new OpenApiInfo { Title = "Rental Management - RAG Knowledge & Chatbot Service API", Version = "v2" });
+    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "Bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header
+    });
+    c.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme { Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" } },
+            Array.Empty<string>()
+        }
+    });
+});
+
+// Database-per-Service: rag.db (SQLite + FTS5 + Embedding BLOB)
+var dbPath = builder.Configuration["Rag:DbPath"] ?? Path.Combine(builder.Environment.ContentRootPath, "rag.db");
+builder.Services.AddSingleton(new RagVectorStore(dbPath));
+
+// LLM Providers: Gemini API (Cloud 1-2s, Free Tier) + Ollama (Local Offline) via CompositeLlmClient
+var ollamaBaseUrl = builder.Configuration["Ollama:BaseUrl"] ?? "http://127.0.0.1:11434";
+builder.Services.AddHttpClient<OllamaClient>(client =>
+{
+    client.BaseAddress = new Uri(ollamaBaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Ollama:TimeoutSeconds", 90));
+});
+builder.Services.AddHttpClient<GeminiLlmClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Gemini:BaseUrl"] ?? "https://generativelanguage.googleapis.com");
+    client.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Gemini:TimeoutSeconds", 25));
+});
+builder.Services.AddScoped<ILlmGenerator, CompositeLlmClient>();
+builder.Services.AddHttpClient<IEmbeddingClient, OllamaEmbeddingClient>(client =>
+{
+    client.BaseAddress = new Uri(ollamaBaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Ollama:EmbeddingTimeoutSeconds", 45));
+});
+
+builder.Services.AddScoped<DocumentIngestionService>();
+builder.Services.AddScoped<HybridRetriever>();
+builder.Services.AddScoped<ITenantScopeResolver, TenantScopeResolver>();
+
+// Keep legacy FaqRetriever singleton for backward compatibility
+var faqPath = Path.Combine(AppContext.BaseDirectory, "Knowledge", "faq-demo.md");
+if (File.Exists(faqPath))
+    builder.Services.AddSingleton(new FaqRetriever(File.ReadAllText(faqPath)));
+
 var app = builder.Build();
+
+// Seed default FAQ + Sample Rental Policy into rag.db on first startup
+using (var scope = app.Services.CreateScope())
+{
+    var ingestion = scope.ServiceProvider.GetRequiredService<DocumentIngestionService>();
+    var knowledgeDir = Path.Combine(AppContext.BaseDirectory, "Knowledge");
+    await ingestion.SeedDefaultKnowledgeIfEmptyAsync(knowledgeDir);
+}
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "RAG Service API v2");
+        c.RoutePrefix = "swagger";
+    });
+}
+
 app.UseAuthentication();
 app.UseMiddleware<RentalManagement.Security.ActiveAccountMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
-app.MapGet("/api/health", () => Results.Ok(new { service = "rag-service" }));
+app.MapGet("/api/health", (RagVectorStore store, IEmbeddingClient embed, ILlmGenerator llm) => new
+{
+    service = "rag-service",
+    port = 5006,
+    database = "rag.db",
+    llmProvider = llm.ProviderName,
+    embeddingModel = embed.ModelName,
+    activeDocuments = store.CountActiveDocuments(),
+    status = "Healthy",
+    timestamp = DateTime.UtcNow
+});
 app.Run();
+
+public partial class Program;

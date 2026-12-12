@@ -170,31 +170,34 @@ using (var scope = app.Services.CreateScope())
     {
         var t1 = new TenantProfile
         {
-            FullName = "Nguyễn Văn An",
+            UserId = 3, // khachthue - Chuỗi Ánh Dương (CS An Dương Vương)
+            FullName = "Nguyễn Văn Thuê",
             PhoneNumber = "0905111222",
-            LandlordId = 1,
+            LandlordId = 2,
             IdentityCard = "052099001122",
-            Email = "an.nguyen@gmail.com",
+            Email = "khach@rentalsystem.local",
             Hometown = "Quy Nhơn, Bình Định",
             CreatedAt = DateTime.UtcNow.AddDays(-20)
         };
         var t2 = new TenantProfile
         {
-            FullName = "Trần Thị Bảo Ngọc",
+            UserId = 5, // khachthue2 - Chuỗi Ánh Dương (CS Ngô Mây)
+            FullName = "Lê Thị Minh Anh",
             PhoneNumber = "0914222333",
-            LandlordId = 1,
+            LandlordId = 2,
             IdentityCard = "052301003344",
-            Email = "ngoc.tran@gmail.com",
+            Email = "minhanh.le@rentalsystem.local",
             Hometown = "Tuy Phước, Bình Định",
             CreatedAt = DateTime.UtcNow.AddDays(-18)
         };
         var t3 = new TenantProfile
         {
-            FullName = "Lê Hoàng Minh",
+            UserId = 6, // khachthue3 - Nhà Trọ Bình Minh (CS Ghềnh Ráng)
+            FullName = "Phạm Quốc Bảo",
             PhoneNumber = "0988333444",
-            LandlordId = 1,
+            LandlordId = 4,
             IdentityCard = "052098005566",
-            Email = "minh.le@gmail.com",
+            Email = "quocbao.pham@rentalsystem.local",
             Hometown = "An Nhơn, Bình Định",
             CreatedAt = DateTime.UtcNow.AddDays(-15)
         };
@@ -202,7 +205,7 @@ using (var scope = app.Services.CreateScope())
         {
             FullName = "Phạm Thu Thảo",
             PhoneNumber = "0935444555",
-            LandlordId = 1,
+            LandlordId = 2,
             IdentityCard = "054302007788",
             Email = "thao.pham@gmail.com",
             Hometown = "Tuy Hòa, Phú Yên",
@@ -212,7 +215,7 @@ using (var scope = app.Services.CreateScope())
         {
             FullName = "Võ Quốc Huy",
             PhoneNumber = "0977555666",
-            LandlordId = 1,
+            LandlordId = 2,
             IdentityCard = "051097009900",
             Email = "huy.vo@gmail.com",
             Hometown = "Đức Phổ, Quảng Ngãi",
@@ -222,7 +225,7 @@ using (var scope = app.Services.CreateScope())
         {
             FullName = "Đặng Mỹ Linh",
             PhoneNumber = "0966777888",
-            LandlordId = 1,
+            LandlordId = 4,
             IdentityCard = "052303002244",
             Email = "linh.dang@gmail.com",
             Hometown = "Hoài Nhơn, Bình Định",
@@ -231,83 +234,82 @@ using (var scope = app.Services.CreateScope())
 
         db.TenantProfiles.AddRange(t1, t2, t3, t4, t5, t6);
         db.SaveChanges();
-
-        }
+    }
     if (db.TenancyContracts.Count() < 4)
+    {
+        var contracts = new List<TenancyContract>
         {
-            var contracts = new List<TenancyContract>
+            new()
             {
-                new()
-                {
-                    ContractCode = "HD-202611-101",
-                    LandlordId = 1,
-                    BranchId = 1,
-                    RoomId = 1,
-                    RoomCode = "P.101",
-                    RoomMaxOccupants = 2,
-                    TenantId = db.TenantProfiles.OrderBy(x => x.Id).Skip(0).First().Id,
-                    StartDate = DateTime.UtcNow.AddMonths(-2),
-                    EndDate = DateTime.UtcNow.AddMonths(10),
-                    MonthlyRent = 2500000m,
-                    DepositAmount = 2500000m,
-                    BillingCycleDay = 5,
-                    Status = "ACTIVE",
-                    CreatedAt = DateTime.UtcNow.AddMonths(-2)
-                },
-                new()
-                {
-                    ContractCode = "HD-202611-102",
-                    LandlordId = 1,
-                    BranchId = 1,
-                    RoomId = 2,
-                    RoomCode = "P.102",
-                    RoomMaxOccupants = 3,
-                    TenantId = db.TenantProfiles.OrderBy(x => x.Id).Skip(1).First().Id,
-                    StartDate = DateTime.UtcNow.AddMonths(-1),
-                    EndDate = DateTime.UtcNow.AddMonths(5),
-                    MonthlyRent = 2800000m,
-                    DepositAmount = 2800000m,
-                    BillingCycleDay = 10,
-                    Status = "ACTIVE",
-                    CreatedAt = DateTime.UtcNow.AddMonths(-1)
-                },
-                new()
-                {
-                    ContractCode = "HD-202611-103",
-                    LandlordId = 1,
-                    BranchId = 1,
-                    RoomId = 3,
-                    RoomCode = "P.201",
-                    RoomMaxOccupants = 2,
-                    TenantId = db.TenantProfiles.OrderBy(x => x.Id).Skip(2).First().Id,
-                    StartDate = DateTime.UtcNow.AddDays(-12),
-                    EndDate = DateTime.UtcNow.AddMonths(12),
-                    MonthlyRent = 3200000m,
-                    DepositAmount = 3200000m,
-                    BillingCycleDay = 15,
-                    Status = "ACTIVE",
-                    CreatedAt = DateTime.UtcNow.AddDays(-12)
-                },
-                new()
-                {
-                    ContractCode = "HD-202611-104",
-                    LandlordId = 1,
-                    BranchId = 1,
-                    RoomId = 4,
-                    RoomCode = "P.202",
-                    RoomMaxOccupants = 2,
-                    TenantId = db.TenantProfiles.OrderBy(x => x.Id).Skip(3).First().Id,
-                    StartDate = DateTime.UtcNow.AddDays(2),
-                    EndDate = DateTime.UtcNow.AddMonths(6),
-                    MonthlyRent = 2400000m,
-                    DepositAmount = 2400000m,
-                    BillingCycleDay = 1,
-                    Status = "DRAFT",
-                    CreatedAt = DateTime.UtcNow.AddDays(-2)
-                }
-            };
-            db.TenancyContracts.AddRange(contracts);
-            db.SaveChanges();
+                ContractCode = "HD-202611-101",
+                LandlordId = 2,
+                BranchId = 1,
+                RoomId = 2,
+                RoomCode = "P102",
+                RoomMaxOccupants = 3,
+                TenantId = db.TenantProfiles.OrderBy(x => x.Id).Skip(0).First().Id,
+                StartDate = DateTime.UtcNow.AddMonths(-2),
+                EndDate = DateTime.UtcNow.AddMonths(10),
+                MonthlyRent = 2600000m,
+                DepositAmount = 2600000m,
+                BillingCycleDay = 5,
+                Status = "ACTIVE",
+                CreatedAt = DateTime.UtcNow.AddMonths(-2)
+            },
+            new()
+            {
+                ContractCode = "HD-202611-102",
+                LandlordId = 2,
+                BranchId = 2,
+                RoomId = 7,
+                RoomCode = "B102",
+                RoomMaxOccupants = 4,
+                TenantId = db.TenantProfiles.OrderBy(x => x.Id).Skip(1).First().Id,
+                StartDate = DateTime.UtcNow.AddMonths(-1),
+                EndDate = DateTime.UtcNow.AddMonths(11),
+                MonthlyRent = 3500000m,
+                DepositAmount = 3500000m,
+                BillingCycleDay = 5,
+                Status = "ACTIVE",
+                CreatedAt = DateTime.UtcNow.AddMonths(-1)
+            },
+            new()
+            {
+                ContractCode = "HD-202611-103",
+                LandlordId = 4,
+                BranchId = 3,
+                RoomId = 9,
+                RoomCode = "BM101",
+                RoomMaxOccupants = 2,
+                TenantId = db.TenantProfiles.OrderBy(x => x.Id).Skip(2).First().Id,
+                StartDate = DateTime.UtcNow.AddDays(-12),
+                EndDate = DateTime.UtcNow.AddMonths(12),
+                MonthlyRent = 2500000m,
+                DepositAmount = 2500000m,
+                BillingCycleDay = 7,
+                Status = "ACTIVE",
+                CreatedAt = DateTime.UtcNow.AddDays(-12)
+            },
+            new()
+            {
+                ContractCode = "HD-202611-104",
+                LandlordId = 2,
+                BranchId = 1,
+                RoomId = 1,
+                RoomCode = "P101",
+                RoomMaxOccupants = 2,
+                TenantId = db.TenantProfiles.OrderBy(x => x.Id).Skip(3).First().Id,
+                StartDate = DateTime.UtcNow.AddDays(2),
+                EndDate = DateTime.UtcNow.AddMonths(6),
+                MonthlyRent = 2200000m,
+                DepositAmount = 2200000m,
+                BillingCycleDay = 5,
+                Status = "DRAFT",
+                CreatedAt = DateTime.UtcNow.AddDays(-2)
+            }
+        };
+        db.TenancyContracts.AddRange(contracts);
+        db.SaveChanges();
     }
 }
 
