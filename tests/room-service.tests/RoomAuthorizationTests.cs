@@ -115,12 +115,12 @@ public class RoomAuthorizationTests(RoomApiFixture api) : IClassFixture<RoomApiF
     [Fact]
     public async Task Landlord_CannotUseHeadersToAccessAnotherOwnersBranch()
     {
-        using var own = await api.SendAsync(HttpMethod.Get, "/api/branches/1", api.Token("LANDLORD", "1"));
+        using var own = await api.SendAsync(HttpMethod.Get, "/api/branches/1", api.Token("LANDLORD", "2"));
         Assert.Equal(HttpStatusCode.OK, own.StatusCode);
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/branches/1");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", api.Token("LANDLORD", "999"));
         request.Headers.Add("X-User-Role", "ADMIN");
-        request.Headers.Add("X-User-Id", "1");
+        request.Headers.Add("X-User-Id", "2");
         using var response = await api.Client.SendAsync(request);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
