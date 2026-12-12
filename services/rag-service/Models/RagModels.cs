@@ -108,6 +108,15 @@ public record FeedbackRequest(
     long MessageId,
     int Rating);
 
+public record ChatHistoryItem(
+    long Id,
+    string SessionId,
+    string Question,
+    string Answer,
+    SourceCitation[] Sources,
+    int Feedback,
+    DateTime CreatedAt);
+
 public record UploadTextDocumentRequest(
     [Required, StringLength(200)] string Title,
     [Required, StringLength(100000)] string Content,

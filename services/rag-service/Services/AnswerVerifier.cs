@@ -25,7 +25,8 @@ public static class AnswerVerifier
     public static VerificationResult Verify(
         string answer,
         IReadOnlyList<string>? citedChunkKeys,
-        IReadOnlyList<RetrievedChunk> retrievedChunks)
+        IReadOnlyList<RetrievedChunk> retrievedChunks,
+        string? userQuestion = null)
     {
         if (string.IsNullOrWhiteSpace(answer) || retrievedChunks.Count == 0)
             return new VerificationResult(false, false, [], "Câu trả lời rỗng hoặc không có ngữ cảnh.");
@@ -47,7 +48,10 @@ public static class AnswerVerifier
             ? verifiedChunks
             : retrievedChunks.Take(2).Select(r => r.Chunk).ToList();
 
-        var combinedSourceNormalized = NormalizeNumbers(string.Join("\n", chunksToCheck.Select(c => $"{c.ParentContent}\n{c.Content}")));
+        var sourceBlob = string.Join("\n", chunksToCheck.Select(c => $"{c.ParentContent}\n{c.Content}"));
+        if (!string.IsNullOrWhiteSpace(userQuestion))
+            sourceBlob += "\n" + userQuestion;
+        var combinedSourceNormalized = NormalizeNumbers(sourceBlob);
 
         var answerNumbers = SignificantNumberRegex.Matches(answer)
             .Select(m => NormalizeToken(m.Value))

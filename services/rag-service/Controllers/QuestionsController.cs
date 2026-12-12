@@ -243,14 +243,15 @@ public class QuestionsController : ControllerBase
                     Verification: new VerificationInfo(false, true, effectiveMode, retrieved[0].FinalScore, routed.EffectiveQuery, routed.Intent)));
             }
 
-            // Step 4: Post-Generation Faithfulness & Numeric Verification
-            var verification = AnswerVerifier.Verify(generated.Answer, generated.CitedChunkIds, retrieved);
+            // Step 4: Post-Generation Faithfulness & Numeric Verification (cho phép lặp lại số liệu do chính khách nêu trong câu hỏi)
+            var verification = AnswerVerifier.Verify(generated.Answer, generated.CitedChunkIds, retrieved, question);
             if (!verification.IsValid)
             {
                 sw.Stop();
-                // Fallback an toàn: trích dẫn nguyên văn đoạn nguồn liên quan nhất thay vì trả số liệu bịa!
+                // Fallback an toàn & đúng trọng tâm: chỉ trích đúng 1-2 dòng khớp trực tiếp câu hỏi thay vì dán nguyên cả đoạn dài
                 var topChunk = retrieved[0].Chunk;
-                var safeFallback = $"Theo tài liệu \"{topChunk.DocumentTitle}\" ({topChunk.HeadingPath}):\n{topChunk.Content}";
+                var focusedExcerpt = ExtractFocusedLines(usedQuery, topChunk.Content);
+                var safeFallback = $"Theo {topChunk.DocumentTitle}:\n{focusedExcerpt}";
                 var fallbackSource = BuildCitations([topChunk], retrieved);
                 var msgId = _store.SaveChatMessage(
                     sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
@@ -287,6 +288,17 @@ public class QuestionsController : ControllerBase
             return StatusCode(503, ApiResponse<QuestionAnswer>.Fail(
                 "Dịch vụ hỏi đáp đang gián đoạn. Vui lòng thử lại.", 503));
         }
+    }
+
+    [HttpGet("history")]
+    public ActionResult<ApiResponse<List<ChatHistoryItem>>> History([FromQuery] string? sessionId = null, [FromQuery] int limit = 20)
+    {
+        if (_store is null)
+            return StatusCode(503, ApiResponse<List<ChatHistoryItem>>.Fail("Kho lưu trữ chưa sẵn sàng.", 503));
+
+        long.TryParse(User?.FindFirstValue(ClaimTypes.NameIdentifier), out var tenantUserId);
+        var items = _store.GetSessionMessages(sessionId, tenantUserId, limit);
+        return ApiResponse<List<ChatHistoryItem>>.Ok(items);
     }
 
     [HttpPost("feedback")]
@@ -326,6 +338,36 @@ public class QuestionsController : ControllerBase
 
     private static QuestionSource[] ToLegacySources(SourceCitation[] citations) =>
         citations.Select(c => new QuestionSource(c.Id, c.Title, c.DocumentTitle, c.PageNumber)).ToArray();
+
+    private static string ExtractFocusedLines(string query, string chunkContent)
+    {
+        var qNorm = QueryRouter.NormalizeColloquial(TextChunker.NormalizeVietnamese(query));
+        var qTerms = qNorm.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => w.Length >= 2)
+            .ToHashSet();
+
+        var lines = chunkContent.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(l => !l.StartsWith('#') && !l.Contains(" > ", StringComparison.Ordinal))
+            .ToList();
+
+        if (lines.Count <= 1 || qTerms.Count == 0)
+            return chunkContent.Trim();
+
+        var scored = lines
+            .Select(line =>
+            {
+                var lNorm = TextChunker.NormalizeVietnamese(line);
+                var score = qTerms.Count(t => lNorm.Contains(t, StringComparison.Ordinal));
+                return (Line: line, Score: score);
+            })
+            .Where(x => x.Score > 0)
+            .OrderByDescending(x => x.Score)
+            .Take(2)
+            .Select(x => x.Line)
+            .ToList();
+
+        return scored.Count > 0 ? string.Join("\n", scored) : lines[0];
+    }
 
     private static bool IsAskingOwnTenancyInfo(string normalized) =>
         normalized.Contains("o phong nao", StringComparison.Ordinal) ||
