@@ -45,7 +45,7 @@ public class TenantScopeResolver(IHttpClientFactory httpClientFactory, ILogger<T
                 ? contracts.FirstOrDefault(c => c.Id == requestedContractId.Value) ?? contracts[0]
                 : contracts[0];
 
-            return new TenantScope(tenantUserId, selected.LandlordId, selected.BranchId, selected.Id);
+            return new TenantScope(tenantUserId, selected.LandlordId, selected.BranchId, selected.Id, selected.RoomCode, selected.ContractCode);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -68,5 +68,9 @@ public class TenantScopeResolver(IHttpClientFactory httpClientFactory, ILogger<T
         public long LandlordId { get; set; }
         [JsonPropertyName("branchId")]
         public long? BranchId { get; set; }
+        [JsonPropertyName("roomCode")]
+        public string? RoomCode { get; set; }
+        [JsonPropertyName("contractCode")]
+        public string? ContractCode { get; set; }
     }
 }

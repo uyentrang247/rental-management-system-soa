@@ -165,13 +165,14 @@ public class ComprehensiveRagScenarioTests : IDisposable
     [Fact]
     public async Task GeminiProviderWorksAndCompositeFallsBackToOllamaOnGeminiFailure()
     {
-        var (chunks, _) = await _retriever.RetrieveAsync("Giá điện sinh hoạt bao nhiêu?", null, null, topK: 2);
+        var (chunks, _) = await _retriever.RetrieveAsync("Giá điện sinh hoạt bao nhiêu?", 2, 1, topK: 2);
         Assert.NotEmpty(chunks);
 
         // 1. Gemini succeeds
         using var geminiOkHttp = new HttpClient(new StubHandler(async req =>
         {
-            Assert.Contains("/v1beta/models/gemini-2.5-flash:generateContent", req.RequestUri!.AbsolutePath);
+            Assert.Contains("/v1beta/models/gemini-3.5-flash-lite:generateContent", req.RequestUri!.AbsolutePath);
+            Assert.True(req.Headers.TryGetValues("x-goog-api-key", out var keys) && keys.Contains("test-key-123"));
             var body = await req.Content!.ReadAsStringAsync();
             Assert.Contains("application/json", body);
             return new HttpResponseMessage(HttpStatusCode.OK)
@@ -234,7 +235,85 @@ public class ComprehensiveRagScenarioTests : IDisposable
         Assert.Contains("Ollama fallback", fbResult.Answer);
     }
 
-    private QuestionsController BuildController(ILlmGenerator llm)
+    [Fact]
+    public async Task MultiLandlordAndMultiBranchPoliciesAreStrictlyIsolated()
+    {
+        // Seed full 3 branch policies + 1 public FAQ using SeedDefaultKnowledgeIfEmptyAsync
+        var dir = Path.Combine(_tempDir, "multi-tenant-db");
+        Directory.CreateDirectory(dir);
+        var store = new RagVectorStore(Path.Combine(dir, "rag.db"));
+        var cfg = new ConfigurationBuilder().Build();
+        var ing = new DocumentIngestionService(store, _embedder, cfg);
+        var ret = new HybridRetriever(store, _embedder, cfg);
+
+        var knowledgeDir = Path.Combine(AppContext.BaseDirectory, "Knowledge");
+        await ing.SeedDefaultKnowledgeIfEmptyAsync(knowledgeDir);
+
+        // 1. khachthue (Landlord 2, Branch 1 - Ánh Dương An Dương Vương): 3.500đ, 23h30, cá cảnh
+        var (b1Elec, _) = await ret.RetrieveAsync("Giá điện nước bao nhiêu?", landlordId: 2, branchId: 1);
+        Assert.NotEmpty(b1Elec);
+        Assert.Contains("3.500", b1Elec[0].Chunk.Content);
+        Assert.DoesNotContain(b1Elec, r => r.Chunk.Content.Contains("3.800") || r.Chunk.Content.Contains("4.000"));
+
+        var (b1Gate, _) = await ret.RetrieveAsync("Mấy giờ đóng cổng?", landlordId: 2, branchId: 1);
+        Assert.NotEmpty(b1Gate);
+        Assert.Contains("23h30", b1Gate[0].Chunk.Content);
+
+        // 2. khachthue2 (Landlord 2, Branch 2 - Ánh Dương Ngô Mây): 3.800đ, 24h00, cấm hoàn toàn thú cưng
+        var (b2Elec, _) = await ret.RetrieveAsync("Giá điện nước bao nhiêu?", landlordId: 2, branchId: 2);
+        Assert.NotEmpty(b2Elec);
+        Assert.Contains("3.800", b2Elec[0].Chunk.Content);
+        Assert.DoesNotContain(b2Elec, r => r.Chunk.Content.Contains("3.500") || r.Chunk.Content.Contains("4.000"));
+
+        var (b2Gate, _) = await ret.RetrieveAsync("Mấy giờ đóng cổng?", landlordId: 2, branchId: 2);
+        Assert.NotEmpty(b2Gate);
+        Assert.Contains("24h00", b2Gate[0].Chunk.Content);
+
+        var (b2Pet, _) = await ret.RetrieveAsync("Có được nuôi mèo không?", landlordId: 2, branchId: 2);
+        Assert.NotEmpty(b2Pet);
+        Assert.Contains("Cấm hoàn toàn", b2Pet[0].Chunk.Content);
+
+        // 3. khachthue3 (Landlord 4, Branch 3 - Bình Minh Ghềnh Ráng): 4.000đ, nước khoán 100.000đ, 22h30, ĐƯỢC nuôi mèo
+        var (b3Elec, _) = await ret.RetrieveAsync("Giá điện nước bao nhiêu?", landlordId: 4, branchId: 3);
+        Assert.NotEmpty(b3Elec);
+        Assert.Contains("4.000", b3Elec[0].Chunk.Content);
+        Assert.DoesNotContain(b3Elec, r => r.Chunk.Content.Contains("3.500") || r.Chunk.Content.Contains("3.800"));
+
+        var (b3Gate, _) = await ret.RetrieveAsync("Mấy giờ đóng cổng?", landlordId: 4, branchId: 3);
+        Assert.NotEmpty(b3Gate);
+        Assert.Contains("22h30", b3Gate[0].Chunk.Content);
+
+        var (b3Pet, _) = await ret.RetrieveAsync("Có được nuôi mèo không?", landlordId: 4, branchId: 3);
+        Assert.NotEmpty(b3Pet);
+        Assert.Contains("cho phép nuôi mèo", b3Pet[0].Chunk.Content);
+
+        // 4. khachmoi (no active contract: LandlordId=null, BranchId=null) -> MUST NOT leak any landlord's policy!
+        var (guestElec, _) = await ret.RetrieveAsync("Giá điện sinh hoạt bao nhiêu 1 kWh?", landlordId: null, branchId: null);
+        Assert.DoesNotContain(guestElec, r => r.Chunk.LandlordId > 0);
+    }
+
+    [Fact]
+    public async Task AskingOwnRoomAndBranchReturnsResolvedTenancyScope()
+    {
+        var dummyLlm = new OllamaClient(new HttpClient(new StubHandler(_ =>
+            throw new InvalidOperationException("LLM should not be called for direct tenancy scope reply.")))
+        { BaseAddress = new Uri("http://ollama.test") }, new ConfigurationBuilder().Build());
+
+        var ctrl = BuildController(dummyLlm, tenantUserId: 6); // khachthue3 -> BM101, HD-202611-103
+        var resp = await ctrl.Ask(new QuestionRequest("Tôi đang ở phòng nào vậy?"), default);
+        var answer = resp.Value!.Data!.Answer;
+
+        Assert.Contains("BM101", answer);
+        Assert.Contains("HD-202611-103", answer);
+        Assert.Equal("TENANT_SCOPE_INFO", resp.Value.Data.Verification?.Intent);
+
+        // Tenant without active contract
+        var guestCtrl = BuildController(dummyLlm, tenantUserId: 7);
+        var guestResp = await guestCtrl.Ask(new QuestionRequest("Tôi đang ở phòng nào?"), default);
+        Assert.Contains("chưa có hợp đồng", guestResp.Value!.Data!.Answer);
+    }
+
+    private QuestionsController BuildController(ILlmGenerator llm, long tenantUserId = 3)
     {
         var controller = new QuestionsController(_store, _retriever, llm, new StubScopeResolver());
         controller.ControllerContext = new ControllerContext
@@ -242,7 +321,7 @@ public class ComprehensiveRagScenarioTests : IDisposable
             HttpContext = new DefaultHttpContext
             {
                 User = new ClaimsPrincipal(new ClaimsIdentity(
-                    [new Claim(ClaimTypes.NameIdentifier, "3"), new Claim(ClaimTypes.Role, "TENANT")], "Bearer"))
+                    [new Claim(ClaimTypes.NameIdentifier, tenantUserId.ToString()), new Claim(ClaimTypes.Role, "TENANT")], "Bearer"))
             }
         };
         return controller;
@@ -251,7 +330,13 @@ public class ComprehensiveRagScenarioTests : IDisposable
     private sealed class StubScopeResolver : ITenantScopeResolver
     {
         public Task<TenantScope> ResolveAsync(long tenantUserId, string? bearerToken, long? requestedContractId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new TenantScope(tenantUserId, null, null, null));
+            tenantUserId switch
+            {
+                3 => Task.FromResult(new TenantScope(3, 2, 1, 101, "P102", "HD-202611-101")),
+                5 => Task.FromResult(new TenantScope(5, 2, 2, 102, "B102", "HD-202611-102")),
+                6 => Task.FromResult(new TenantScope(6, 4, 3, 103, "BM101", "HD-202611-103")),
+                _ => Task.FromResult(new TenantScope(tenantUserId, null, null, null))
+            };
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> send) : HttpMessageHandler

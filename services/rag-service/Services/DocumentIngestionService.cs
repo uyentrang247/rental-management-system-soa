@@ -100,18 +100,52 @@ public class DocumentIngestionService(
                 cancellationToken: cancellationToken);
         }
 
-        var policyPath = Path.Combine(knowledgeDir, "noi-quy-nha-tro-mau.md");
-        if (File.Exists(policyPath))
+        var policyAnhDuongAdv = Path.Combine(knowledgeDir, "noi-quy-nha-tro-mau.md");
+        if (File.Exists(policyAnhDuongAdv))
         {
             await IngestTextAsync(
-                landlordId: 0,
-                branchId: null,
-                title: "Nội quy & Chính sách Chuỗi Nhà Trọ Ánh Dương (2026)",
+                landlordId: 2,
+                branchId: 1,
+                title: "Nội quy & Chính sách Nhà trọ Ánh Dương - Cơ sở An Dương Vương (2026)",
                 category: "NOI_QUY",
                 fileName: "noi-quy-nha-tro-mau.md",
-                content: await File.ReadAllTextAsync(policyPath, cancellationToken),
-                accessScope: "SYSTEM_PUBLIC",
-                createdBy: "system",
+                content: await File.ReadAllTextAsync(policyAnhDuongAdv, cancellationToken),
+                accessScope: "LANDLORD_BRANCH",
+                createdBy: "chutro",
+                effectiveDate: "2026-01-01",
+                strategy: ChunkingStrategy.StructureAware,
+                cancellationToken: cancellationToken);
+        }
+
+        var policyAnhDuongNgoMay = Path.Combine(knowledgeDir, "noi-quy-anh-duong-ngo-may.md");
+        if (File.Exists(policyAnhDuongNgoMay))
+        {
+            await IngestTextAsync(
+                landlordId: 2,
+                branchId: 2,
+                title: "Nội quy & Chính sách Nhà trọ Ánh Dương - Cơ sở Ngô Mây (2026)",
+                category: "NOI_QUY",
+                fileName: "noi-quy-anh-duong-ngo-may.md",
+                content: await File.ReadAllTextAsync(policyAnhDuongNgoMay, cancellationToken),
+                accessScope: "LANDLORD_BRANCH",
+                createdBy: "chutro",
+                effectiveDate: "2026-01-01",
+                strategy: ChunkingStrategy.StructureAware,
+                cancellationToken: cancellationToken);
+        }
+
+        var policyBinhMinh = Path.Combine(knowledgeDir, "noi-quy-binh-minh-ghenh-rang.md");
+        if (File.Exists(policyBinhMinh))
+        {
+            await IngestTextAsync(
+                landlordId: 4,
+                branchId: 3,
+                title: "Nội quy & Chính sách Nhà trọ Bình Minh - Cơ sở Ghềnh Ráng (2026)",
+                category: "NOI_QUY",
+                fileName: "noi-quy-binh-minh-ghenh-rang.md",
+                content: await File.ReadAllTextAsync(policyBinhMinh, cancellationToken),
+                accessScope: "LANDLORD_BRANCH",
+                createdBy: "chutro2",
                 effectiveDate: "2026-01-01",
                 strategy: ChunkingStrategy.StructureAware,
                 cancellationToken: cancellationToken);

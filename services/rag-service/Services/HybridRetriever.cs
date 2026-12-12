@@ -16,41 +16,41 @@ public class HybridRetriever(RagVectorStore store, IEmbeddingClient embeddingCli
     private static readonly HashSet<string> StopWords = new(
         "toi ban em minh cho cua thi bi o dau lam sao gi nao muon hay trong la va co lai roi a nhe nha khong duoc khong bao nhieu vay the".Split(' '));
 
-    // Chuẩn hóa từ đồng nghĩa đời thường của khách thuê sang thuật ngữ trong nội quy (hỗ trợ cả Sparse BM25 lẫn Dense)
+    // Chuẩn hóa từ đồng nghĩa đời thường của khách thuê sang thuật ngữ trung lập trong nội quy (không hardcode số liệu riêng của 1 nhà trọ)
     private static readonly (string Colloquial, string Canonical)[] DomainSynonyms =
     [
-        ("dong cua", "dong cong 23h30 gio giac"),
-        ("mo cua", "mo cong 05h00 gio giac"),
-        ("ve tre", "dong cong 23h30 the tu van tay"),
-        ("ve muon", "dong cong 23h30 the tu van tay"),
-        ("ve khuya", "dong cong 23h30"),
+        ("dong cua", "dong cong gio giac ra vao"),
+        ("mo cua", "mo cong gio giac ra vao"),
+        ("ve tre", "dong cong gio giac the tu van tay bao ve"),
+        ("ve muon", "dong cong gio giac the tu van tay bao ve"),
+        ("ve khuya", "dong cong gio giac"),
         ("o chung", "o ghep so nguoi toi da cccd"),
         ("them nguoi", "o ghep so nguoi toi da cccd"),
-        ("ban o lai", "khach den choi ngu qua dem 21h30 phu thu"),
-        ("ban ngu lai", "khach den choi ngu qua dem 21h30 phu thu"),
-        ("ngu nho", "khach den choi ngu qua dem 21h30 phu thu"),
-        ("ngu lai", "khach den choi ngu qua dem 21h30 phu thu"),
+        ("ban o lai", "khach den choi ngu qua dem phu thu"),
+        ("ban ngu lai", "khach den choi ngu qua dem phu thu"),
+        ("ngu nho", "khach den choi ngu qua dem phu thu"),
+        ("ngu lai", "khach den choi ngu qua dem phu thu"),
         ("tien nha", "tien phong hoa don thanh toan"),
-        ("dong tien", "thanh toan hoa don vietqr mung 5"),
-        ("tra tien", "thanh toan hoa don vietqr mung 5"),
-        ("1 so dien", "tien dien sinh hoat 3500 kwh"),
-        ("1 ky dien", "tien dien sinh hoat 3500 kwh"),
-        ("1 khoi nuoc", "tien nuoc sinh hoat 18000 m3"),
+        ("dong tien", "thanh toan hoa don vietqr han thanh toan"),
+        ("tra tien", "thanh toan hoa don vietqr han thanh toan"),
+        ("1 so dien", "tien dien sinh hoat kwh"),
+        ("1 ky dien", "tien dien sinh hoat kwh"),
+        ("1 khoi nuoc", "tien nuoc sinh hoat m3 khoan"),
         ("nuoc uong", "dat nuoc uong binh 20l"),
         ("binh nuoc", "dat nuoc uong binh 20l"),
         ("sua do", "bao hong sua chua thiet bi"),
         ("hu do", "bao hong sua chua thiet bi"),
         ("hong may lanh", "bao hong sua chua thiet bi"),
-        ("cho meo", "thu cung cho meo ca canh"),
-        ("nuoi cho", "thu cung cho meo ca canh"),
-        ("nuoi meo", "thu cung cho meo ca canh"),
-        ("nuoi ca", "thu cung ca canh"),
+        ("cho meo", "thu cung cho meo vat nuoi"),
+        ("nuoi cho", "thu cung cho meo vat nuoi"),
+        ("nuoi meo", "thu cung cho meo vat nuoi"),
+        ("nuoi ca", "thu cung ca canh vat nuoi"),
         ("de xe", "gui xe may xe dap sac xe"),
         ("giu xe", "gui xe may xe dap sac xe"),
-        ("mat the", "the tu 50000"),
-        ("mat chia khoa", "the tu 50000"),
-        ("lay lai coc", "hoan tra tien coc tra phong 30 ngay"),
-        ("hoan coc", "hoan tra tien coc tra phong 30 ngay"),
+        ("mat the", "the tu lam lai the"),
+        ("mat chia khoa", "the tu chia khoa lam lai"),
+        ("lay lai coc", "hoan tra tien coc tra phong bao truoc"),
+        ("hoan coc", "hoan tra tien coc tra phong bao truoc"),
         ("mat coc", "tra phong truoc han khong duoc hoan lai tien coc"),
         ("bo coc", "dat coc giu cho khong hoan coc"),
         ("giat do", "giat say may giat chung"),
@@ -309,13 +309,13 @@ public class HybridRetriever(RagVectorStore store, IEmbeddingClient embeddingCli
                 boost += 0.15;
         }
 
-        // Branch-specific document takes priority over chain-wide document
+        // Branch-specific document takes strong priority over chain-wide document
         if (tenantBranchId.HasValue && chunk.BranchId == tenantBranchId.Value)
-            boost += 0.25;
+            boost += 0.45;
 
         // Specific landlord document takes priority over generic system guide for policy questions
         if (chunk.LandlordId > 0)
-            boost += 0.10;
+            boost += 0.20;
 
         return Math.Min(boost, 1.5);
     }

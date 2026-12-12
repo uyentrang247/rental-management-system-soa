@@ -82,6 +82,39 @@ public class QuestionsController : ControllerBase
             ? await _scopeResolver.ResolveAsync(tenantUserId, bearer, request.ContractId, cancellationToken)
             : new TenantScope(tenantUserId, null, null, request.ContractId);
 
+        // Nếu khách hỏi trực tiếp mình đang ở phòng nào / trọ nào / hợp đồng nào -> trả lời đúng từ scope hợp đồng ACTIVE
+        var normQ = QueryRouter.NormalizeColloquial(TextChunker.NormalizeVietnamese(question));
+        if (IsAskingOwnTenancyInfo(normQ))
+        {
+            sw.Stop();
+            string tenancyReply;
+            if (scope.ContractId.HasValue && !string.IsNullOrWhiteSpace(scope.RoomCode))
+            {
+                var branchDoc = _store.GetDocuments(scope.LandlordId)
+                    .FirstOrDefault(d => d.Status == "ACTIVE" && d.LandlordId == scope.LandlordId && d.BranchId == scope.BranchId)
+                    ?? _store.GetDocuments(scope.LandlordId)
+                        .FirstOrDefault(d => d.Status == "ACTIVE" && d.LandlordId == scope.LandlordId);
+                var policyName = branchDoc?.Title ?? $"Chi nhánh #{scope.BranchId}";
+                tenancyReply = $"Bạn hiện đang có hợp đồng hiệu lực **{scope.ContractCode ?? $"#{scope.ContractId}"}** tại phòng **{scope.RoomCode}** (áp dụng tài liệu: *{policyName}*). Mọi câu hỏi về giá điện nước, giờ đóng cổng hay nội quy mình sẽ tự động tra cứu đúng theo cơ sở này cho bạn.";
+            }
+            else
+            {
+                tenancyReply = "Hiện tài khoản của bạn chưa có hợp đồng thuê phòng nào đang hiệu lực (ACTIVE). Bạn có thể vào mục **Tìm phòng trống khác** để xem các nhà trọ và chi nhánh đang mở thuê, hoặc liên hệ chủ trọ để kích hoạt hợp đồng.";
+            }
+
+            var msgId = _store.SaveChatMessage(
+                sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
+                question, null, "TENANT_SCOPE_INFO", tenancyReply, [], 1.0, true, sw.ElapsedMilliseconds);
+
+            return ApiResponse<QuestionAnswer>.Ok(new QuestionAnswer(
+                Answer: tenancyReply,
+                Sources: [],
+                SessionId: sessionId,
+                MessageId: msgId,
+                FollowUpSuggestions: ["Giá điện, nước và phí dịch vụ tính thế nào?", "Mấy giờ đóng cổng?", "Có được nuôi thú cưng không?"],
+                Verification: new VerificationInfo(true, true, "ScopeResolver", 1.0, null, "TENANT_SCOPE_INFO")));
+        }
+
         var history = _store.GetRecentSessionHistory(sessionId, tenantUserId, maxTurns: 3);
         var routed = QueryRouter.Route(question, history);
 
@@ -293,6 +326,15 @@ public class QuestionsController : ControllerBase
 
     private static QuestionSource[] ToLegacySources(SourceCitation[] citations) =>
         citations.Select(c => new QuestionSource(c.Id, c.Title, c.DocumentTitle, c.PageNumber)).ToArray();
+
+    private static bool IsAskingOwnTenancyInfo(string normalized) =>
+        normalized.Contains("o phong nao", StringComparison.Ordinal) ||
+        normalized.Contains("phong cua toi", StringComparison.Ordinal) ||
+        normalized.Contains("o tro nao", StringComparison.Ordinal) ||
+        normalized.Contains("o chi nhanh nao", StringComparison.Ordinal) ||
+        normalized.Contains("o co so nao", StringComparison.Ordinal) ||
+        normalized.Contains("thue phong nao", StringComparison.Ordinal) ||
+        normalized.Contains("hop dong cua toi", StringComparison.Ordinal);
 
     private static string[] MergeSuggestions(string[] routerSuggestions, string[] llmSuggestions) =>
         routerSuggestions.Concat(llmSuggestions)

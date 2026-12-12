@@ -137,4 +137,6 @@ public record TenantScope(
     long TenantUserId,
     long? LandlordId,
     long? BranchId,
-    long? ContractId);
+    long? ContractId,
+    string? RoomCode = null,
+    string? ContractCode = null);
