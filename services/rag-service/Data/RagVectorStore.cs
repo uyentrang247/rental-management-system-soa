@@ -602,6 +602,66 @@ public class RagVectorStore
         return list;
     }
 
+    public List<ChatHistoryItem> GetSessionMessages(string? sessionId, long tenantUserId, int limit = 20)
+    {
+        using var conn = OpenConnection();
+        var effectiveSession = sessionId;
+        if (string.IsNullOrWhiteSpace(effectiveSession))
+        {
+            using var latestCmd = conn.CreateCommand();
+            latestCmd.CommandText = """
+                SELECT SessionId FROM ChatMessages
+                WHERE TenantUserId = $tenantUserId
+                ORDER BY Id DESC
+                LIMIT 1;
+                """;
+            latestCmd.Parameters.AddWithValue("$tenantUserId", tenantUserId);
+            effectiveSession = latestCmd.ExecuteScalar() as string;
+            if (string.IsNullOrWhiteSpace(effectiveSession))
+                return [];
+        }
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT Id, SessionId, Question, Answer, CitedSourcesJson, Feedback, CreatedAt
+            FROM ChatMessages
+            WHERE SessionId = $sessionId AND TenantUserId = $tenantUserId
+            ORDER BY Id DESC
+            LIMIT $limit;
+            """;
+        cmd.Parameters.AddWithValue("$sessionId", effectiveSession);
+        cmd.Parameters.AddWithValue("$tenantUserId", tenantUserId);
+        cmd.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 50));
+
+        var list = new List<ChatHistoryItem>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            var citationsJson = reader.IsDBNull(4) ? "[]" : reader.GetString(4);
+            SourceCitation[] sources;
+            try
+            {
+                sources = JsonSerializer.Deserialize<SourceCitation[]>(citationsJson) ?? [];
+            }
+            catch
+            {
+                sources = [];
+            }
+
+            list.Add(new ChatHistoryItem(
+                reader.GetInt64(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(3),
+                sources,
+                reader.GetInt32(5),
+                DateTime.Parse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
+        }
+
+        list.Reverse();
+        return list;
+    }
+
     public bool UpdateFeedback(long messageId, long tenantUserId, int rating)
     {
         using var conn = OpenConnection();
@@ -621,7 +681,7 @@ public class RagVectorStore
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
         var scopeSql = landlordIdFilter.HasValue
-            ? "AND (LandlordId = $landlordId OR LandlordId IS NULL)"
+            ? "AND LandlordId = $landlordId"
             : "";
         if (landlordIdFilter.HasValue)
             cmd.Parameters.AddWithValue("$landlordId", landlordIdFilter.Value);
@@ -658,7 +718,7 @@ public class RagVectorStore
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
         var docScope = landlordIdFilter.HasValue ? "AND (LandlordId = $landlordId OR AccessScope = 'SYSTEM_PUBLIC')" : "";
-        var msgScope = landlordIdFilter.HasValue ? "AND (LandlordId = $landlordId OR LandlordId IS NULL)" : "";
+        var msgScope = landlordIdFilter.HasValue ? "AND LandlordId = $landlordId" : "";
         if (landlordIdFilter.HasValue)
             cmd.Parameters.AddWithValue("$landlordId", landlordIdFilter.Value);
 

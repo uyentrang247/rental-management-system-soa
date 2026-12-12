@@ -74,6 +74,34 @@ public class TenantQuestionsController(BackendApiClient api) : Controller
         return dialog ? PartialView("_QuestionForm", page) : View(page);
     }
 
+    [HttpGet]
+    public async Task<IActionResult> History(string? sessionId = null)
+    {
+        if (CheckAccess() is not null)
+            return Unauthorized();
+
+        var effectiveSession = !string.IsNullOrWhiteSpace(sessionId)
+            ? sessionId.Trim()
+            : HttpContext.Session.GetString("RagSessionId");
+
+        try
+        {
+            var url = string.IsNullOrWhiteSpace(effectiveSession)
+                ? "/api/rag/history"
+                : $"/api/rag/history?sessionId={Uri.EscapeDataString(effectiveSession)}";
+            using var resp = await api.GetAsync(url);
+            if (!resp.IsSuccessStatusCode)
+                return Json(new { success = true, data = Array.Empty<object>() });
+
+            var content = await resp.Content.ReadAsStringAsync(HttpContext.RequestAborted);
+            return Content(content, "application/json; charset=utf-8");
+        }
+        catch
+        {
+            return Json(new { success = true, data = Array.Empty<object>() });
+        }
+    }
+
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Feedback(long messageId, int rating)
     {

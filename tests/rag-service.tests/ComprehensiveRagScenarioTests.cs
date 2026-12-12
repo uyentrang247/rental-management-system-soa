@@ -313,6 +313,42 @@ public class ComprehensiveRagScenarioTests : IDisposable
         Assert.Contains("chưa có hợp đồng", guestResp.Value!.Data!.Answer);
     }
 
+    [Fact]
+    public async Task HistoryAndFeedbackAreIsolatedPerTenantAndLandlord()
+    {
+        var okLlm = new OllamaClient(new HttpClient(new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new
+            {
+                response = """{"supported":true,"answer":"Giá điện sinh hoạt là 3.500 VNĐ/kWh.","cited_chunk_ids":[]}"""
+            })
+        }))) { BaseAddress = new Uri("http://ollama.test") }, new ConfigurationBuilder().Build());
+
+        var tenant3 = BuildController(okLlm, tenantUserId: 3); // Landlord 2, Branch 1
+        var askResp = await tenant3.Ask(new QuestionRequest("Giá điện bao nhiêu?", SessionId: "sess-history-test"), default);
+        var msgId = askResp.Value!.Data!.MessageId!.Value;
+
+        // Tenant 3 submits thumbs-down feedback (-1)
+        var fbResp = tenant3.Feedback(new FeedbackRequest(msgId, -1));
+        Assert.True(fbResp.Value!.Success);
+
+        // Tenant 3 reads their own history -> sees message with rating = -1
+        var hist3 = tenant3.History("sess-history-test");
+        Assert.Single(hist3.Value!.Data!);
+        Assert.Equal(-1, hist3.Value.Data![0].Feedback);
+
+        // Tenant 5 (different tenant) tries to read Tenant 3's session -> gets EMPTY (0% leakage)
+        var tenant5 = BuildController(okLlm, tenantUserId: 5);
+        var hist5 = tenant5.History("sess-history-test");
+        Assert.Empty(hist5.Value!.Data!);
+
+        // Landlord 2 sees the disliked question in unanswered/disliked dashboard; Landlord 4 does NOT
+        var l2Unanswered = _store.GetUnansweredQuestions(landlordIdFilter: 2);
+        var l4Unanswered = _store.GetUnansweredQuestions(landlordIdFilter: 4);
+        Assert.Contains(l2Unanswered, x => x.Id == msgId && x.Feedback == -1);
+        Assert.DoesNotContain(l4Unanswered, x => x.Id == msgId);
+    }
+
     private QuestionsController BuildController(ILlmGenerator llm, long tenantUserId = 3)
     {
         var controller = new QuestionsController(_store, _retriever, llm, new StubScopeResolver());

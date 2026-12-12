@@ -289,6 +289,17 @@ public class QuestionsController : ControllerBase
         }
     }
 
+    [HttpGet("history")]
+    public ActionResult<ApiResponse<List<ChatHistoryItem>>> History([FromQuery] string? sessionId = null, [FromQuery] int limit = 20)
+    {
+        if (_store is null)
+            return StatusCode(503, ApiResponse<List<ChatHistoryItem>>.Fail("Kho lưu trữ chưa sẵn sàng.", 503));
+
+        long.TryParse(User?.FindFirstValue(ClaimTypes.NameIdentifier), out var tenantUserId);
+        var items = _store.GetSessionMessages(sessionId, tenantUserId, limit);
+        return ApiResponse<List<ChatHistoryItem>>.Ok(items);
+    }
+
     [HttpPost("feedback")]
     public ActionResult<ApiResponse<object>> Feedback([FromBody] FeedbackRequest request)
     {
