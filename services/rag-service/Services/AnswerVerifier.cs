@@ -56,9 +56,11 @@ public static class AnswerVerifier
 
         foreach (var num in answerNumbers)
         {
-            // Check either full token or core digits exist in source context
-            var coreDigits = Regex.Replace(num, @"[^\d]", "");
+            // Normalize leading zeros (e.g., "02 dem" == "2 dem", "03 ngay" == "3 ngay")
+            var strippedZero = Regex.Replace(num, @"\b0+(\d)", "$1");
+            var coreDigits = Regex.Replace(strippedZero, @"[^\d]", "");
             bool found = combinedSourceNormalized.Contains(num, StringComparison.OrdinalIgnoreCase)
+                || combinedSourceNormalized.Contains(strippedZero, StringComparison.OrdinalIgnoreCase)
                 || (coreDigits.Length >= 2 && combinedSourceNormalized.Contains(coreDigits, StringComparison.OrdinalIgnoreCase));
 
             if (!found)
@@ -81,9 +83,11 @@ public static class AnswerVerifier
     private static string NormalizeNumbers(string text)
     {
         var unaccented = TextChunker.NormalizeVietnamese(text);
+        var noLeadingZero = Regex.Replace(unaccented, @"\b0+(\d)", "$1");
         // Keep original punctuation-stripped digits too
         var compact = Regex.Replace(text.ToLowerInvariant().Replace(".", "").Replace(",", ""), @"\s+", " ");
-        return $"{unaccented} {compact}";
+        var compactNoZero = Regex.Replace(compact, @"\b0+(\d)", "$1");
+        return $"{unaccented} {noLeadingZero} {compact} {compactNoZero}";
     }
 
     private static string NormalizeToken(string value) =>

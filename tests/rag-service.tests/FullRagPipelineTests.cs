@@ -136,6 +136,10 @@ public class FullRagPipelineTests : IDisposable
         var followUp = QueryRouter.Route("còn nước thì sao?", [("Giá điện bao nhiêu 1 kWh?", "3.500 VNĐ/kWh")]);
         Assert.Equal("POLICY_QUERY_FOLLOWUP", followUp.Intent);
         Assert.Contains("Giá điện bao nhiêu 1 kWh?", followUp.EffectiveQuery);
+
+        var naturalFollowUp = QueryRouter.Route("được miễn phí thật à", [("Bạn tôi có thể ngủ qua đêm không?", "Miễn phí tối đa 02 đêm/tháng.")]);
+        Assert.Equal("POLICY_QUERY_FOLLOWUP", naturalFollowUp.Intent);
+        Assert.Contains("02 đêm/tháng", naturalFollowUp.EffectiveQuery);
     }
 
     [Fact]
