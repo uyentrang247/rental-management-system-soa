@@ -243,8 +243,8 @@ public class QuestionsController : ControllerBase
                     Verification: new VerificationInfo(false, true, effectiveMode, retrieved[0].FinalScore, routed.EffectiveQuery, routed.Intent)));
             }
 
-            // Step 4: Post-Generation Faithfulness & Numeric Verification
-            var verification = AnswerVerifier.Verify(generated.Answer, generated.CitedChunkIds, retrieved);
+            // Step 4: Post-Generation Faithfulness & Numeric Verification (cho phép lặp lại số liệu do chính khách nêu trong câu hỏi)
+            var verification = AnswerVerifier.Verify(generated.Answer, generated.CitedChunkIds, retrieved, question);
             if (!verification.IsValid)
             {
                 sw.Stop();

@@ -129,7 +129,8 @@ public static class QueryRouter
     private static readonly string[] StrongFollowUpCues =
     [
         "that a", "that khong", "dung khong", "vay a", "the a", "chac khong", "co chac",
-        "phai khong", "con ", "the con", "vay con", "thi sao", "nhung ma", "vay thi", "the thi"
+        "phai khong", "con ", "the con", "vay con", "thi sao", "nhung ma", "vay thi", "the thi",
+        "cu the", "ngay may ta", "tinh theo", "khong tinh"
     ];
 
     private static readonly string[] FollowUpCues =
@@ -207,7 +208,15 @@ public static class QueryRouter
             var rewritten = $"{trimmed} (tiếp nối: {lastTurn.Question})";
             bool hasNewStandaloneTopic = StandaloneTopicKeywords.Any(k => ContainsPhrase(norm, k));
 
-            if (!hasNewStandaloneTopic && words.Length <= 8 && StrongFollowUpCues.Any(c => norm.StartsWith(c.Trim()) || norm.Contains(c)))
+            bool endsWithFollowUpParticle = words.Length <= 8 && (
+                norm.EndsWith(" a", StringComparison.Ordinal) ||
+                norm.EndsWith(" ta", StringComparison.Ordinal) ||
+                norm.EndsWith(" ha", StringComparison.Ordinal) ||
+                norm.EndsWith(" nhi", StringComparison.Ordinal) ||
+                norm.EndsWith(" vay", StringComparison.Ordinal));
+
+            if (!hasNewStandaloneTopic && words.Length <= 8 &&
+                (StrongFollowUpCues.Any(c => norm.StartsWith(c.Trim()) || norm.Contains(c)) || endsWithFollowUpParticle))
                 return new RouteDecision("POLICY_QUERY_CONFIRM_FOLLOWUP", rewritten, null, []);
 
             if (words.Length <= 8 || (words.Length <= 12 && FollowUpCues.Any(c => norm.StartsWith(c.Trim()) || norm.Contains(c))))
@@ -242,13 +251,24 @@ public static class QueryRouter
         {
             mapped.Add(t switch
             {
-                "ko" or "k" or "kh" => "khong",
+                "ko" or "k" or "kh" or "k0" => "khong",
                 "dc" or "dk" => "duoc",
                 "bn" or "nhiu" => "bao nhieu",
                 "sdt" => "so dien thoai",
                 "hd" => "hop dong",
                 "cmnd" => "cccd",
                 "ntn" => "nhu the nao",
+                "vs" => "voi",
+                "trc" => "truoc",
+                "ng" => "nguoi",
+                "j" => "gi",
+                "bh" => "bao gio",
+                "dv" => "dich vu",
+                "tt" => "thanh toan",
+                "ck" => "chuyen khoan",
+                "tg" => "thoi gian",
+                "nc" => "nuoc",
+                "mk" or "tui" => "toi",
                 _ => t
             });
         }
