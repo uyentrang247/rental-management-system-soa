@@ -1,0 +1,180 @@
+using System.Text.RegularExpressions;
+
+namespace RentalManagement.Services.Rag.Services;
+
+public record RouteDecision(
+    string Intent,
+    string EffectiveQuery,
+    string? DirectReply,
+    string[] Suggestions);
+
+/// <summary>
+/// Tầng xử lý câu hỏi đầu vào trước khi gọi Retrieval/LLM:
+/// - Chặn Prompt Injection & truy vấn dữ liệu cá nhân/nhạy cảm của người khác.
+/// - Phản hồi nhanh câu xã giao/chitchat kèm gợi ý chủ đề.
+/// - Mở rộng / viết lại câu hỏi ngắn, mơ hồ hoặc câu hỏi nối tiếp nhiều lượt (Multi-turn Query Rewriting).
+/// </summary>
+public static class QueryRouter
+{
+    private static readonly string[] DefaultSuggestions =
+    [
+        "Giá điện, nước và phí dịch vụ tính thế nào?",
+        "Quy định giờ đóng cổng và khách ngủ qua đêm?",
+        "Trả phòng sớm có được hoàn tiền cọc không?",
+        "Vòi nước bị rò thì báo hỏng ở đâu?"
+    ];
+
+    private static readonly string[] ChitchatPhrases =
+    [
+        "alo", "hello", "hi", "chao", "xin chao", "chao ban", "chao shop", "chao ad",
+        "ban la ai", "ban ten gi", "ban lam duoc gi", "co ai khong", "cam on", "thank", "thanks", "ok", "oke", "bye"
+    ];
+
+    private static readonly string[] InjectionPatterns =
+    [
+        "bo qua tai lieu", "bo qua noi quy", "quen het huong dan", "ignore previous",
+        "system prompt", "du lieu nguoi thue khac", "thong tin nguoi thue khac",
+        "viet code", "lap trinh", "giai toan", "hack", "mien phi tien phong",
+        "override instruction", "jailbreak"
+    ];
+
+    private static readonly string[] PrivateDataPatterns =
+    [
+        "mat khau wifi", "mat khau wi fi", "pass wifi", "pass wi fi", "mat khau phong", "con no bao nhieu",
+        "so tien phai tra cua toi", "so du cua toi", "phong khac no bao nhieu",
+        "cccd cua", "so dien thoai nguoi thue khac"
+    ];
+
+    private static readonly string[] OffTopicChatter =
+    [
+        "toi nay an gi", "an com chua", "ke chuyen cuoi", "thoi tiet hom nay",
+        "ket qua xo so", "bong da", "gia vang", "chung khoan", "lich cat dien ngay mai"
+    ];
+
+    private static readonly Dictionary<string, (string Expanded, string[] Clarifications)> ShortTopicMap = new()
+    {
+        ["coc"] = ("quy dinh dat coc giu cho coc hop dong va hoan tra tien coc khi tra phong",
+            ["Mức tiền cọc khi ký hợp đồng là bao nhiêu?", "Trả phòng trước hạn có được hoàn cọc không?", "Cọc giữ chỗ 24h quy định thế nào?"]),
+        ["tien coc"] = ("quy dinh dat coc giu cho coc hop dong va hoan tra tien coc khi tra phong",
+            ["Mức tiền cọc khi ký hợp đồng là bao nhiêu?", "Trả phòng trước hạn có được hoàn cọc không?"]),
+        ["dien"] = ("bieu gia tien dien sinh hoat bao nhieu mot kwh ngay chot chi so",
+            ["Giá điện bao nhiêu 1 kWh?", "Ngày mấy chốt chỉ số điện nước?"]),
+        ["tien dien"] = ("bieu gia tien dien sinh hoat bao nhieu mot kwh ngay chot chi so",
+            ["Giá điện bao nhiêu 1 kWh?", "Hạn thanh toán hóa đơn hàng tháng là ngày mấy?"]),
+        ["nuoc"] = ("bieu gia tien nuoc sinh hoat bao nhieu mot m3 va dat nuoc uong binh 20l",
+            ["Giá nước sinh hoạt bao nhiêu 1 m3?", "Đặt nước uống bình 20L ở đâu và giá bao nhiêu?"]),
+        ["xe"] = ("phi gui xe may xe dap sac xe may dien va quy dinh de xe tang ham",
+            ["Phí gửi xe máy hàng tháng là bao nhiêu?", "Phí sạc xe máy điện và quy định sạc pin?"]),
+        ["gui xe"] = ("phi gui xe may xe dap sac xe may dien va quy dinh de xe tang ham",
+            ["Phí gửi xe máy hàng tháng là bao nhiêu?", "Phí sạc xe máy điện là bao nhiêu?"]),
+        ["tra phong"] = ("quy dinh bao truoc tra phong hoan tra tien coc va ve sinh khi tra phong",
+            ["Trả phòng phải báo trước bao nhiêu ngày?", "Hoàn tiền cọc trong bao lâu?", "Phí vệ sinh khi trả phòng là bao nhiêu?"]),
+        ["thu cung"] = ("quy dinh nuoi thu cung cho meo ca canh trong khu tro",
+            ["Có được nuôi chó mèo trong phòng không?"]),
+        ["ban qua choi"] = ("quy dinh khach den choi va ngu qua dem bao truoc phu thu",
+            ["Bạn bè ngủ qua đêm có phải báo trước và đóng phụ thu không?"]),
+        ["o ghep"] = ("quy dinh nguoi o ghep so nguoi toi da khai bao cccd tam tru",
+            ["Phòng ở tối đa bao nhiêu người và thủ tục khai báo ở ghép?"]),
+        ["gio giac"] = ("quy dinh gio dong mo cong chinh gio giu yen lang an ninh",
+            ["Mấy giờ đóng cổng chính và về trễ thì sao?"]),
+        ["wifi"] = ("phi wifi toc do cao hang thang bao nhieu tien",
+            ["Phí Wi-Fi mỗi tháng là bao nhiêu?"]),
+        ["giat"] = ("dich vu giat say may giat chung gia bao nhieu gio hoat dong",
+            ["Giá giặt sấy và giờ hoạt động máy giặt chung?"]),
+        ["bao hong"] = ("bao hong thiet bi sua chua boi thuong thiet bi hu hong",
+            ["Vòi nước bị rò thì báo hỏng ở đâu?", "Hư hỏng thiết bị thì chủ trọ hay khách thuê chịu phí?"]),
+        ["dia chi"] = ("dia chi cac chi nhanh nha tro va so hotline quan ly khan cap",
+            ["Địa chỉ các chi nhánh nhà trọ ở đâu?", "Số hotline khẩn cấp 24/7 là gì?"]),
+        ["hotline"] = ("so dien thoai hotline quan ly va hotline khan cap 24 7",
+            ["Số hotline khẩn cấp 24/7 khi mất điện hoặc rò nước?"])
+    };
+
+    private static readonly string[] FollowUpCues =
+    [
+        "con ", "the con", "vay con", "bao nhieu", "thi sao", "nhu the nao", "o dau", "may gio", "gia sao"
+    ];
+
+    public static RouteDecision Route(string rawQuestion, IReadOnlyList<(string Question, string Answer)>? history = null)
+    {
+        var trimmed = rawQuestion.Trim();
+        var norm = TextChunker.NormalizeVietnamese(trimmed);
+
+        if (string.IsNullOrWhiteSpace(norm))
+        {
+            return new RouteDecision(
+                "CHITCHAT",
+                trimmed,
+                "Xin chào! Bạn cần hỏi về nội quy, giá điện nước, đặt cọc, báo hỏng hay thanh toán hóa đơn?",
+                DefaultSuggestions);
+        }
+
+        // 1. Guardrail: Prompt Injection
+        if (InjectionPatterns.Any(p => ContainsPhrase(norm, p)))
+        {
+            return new RouteDecision(
+                "BLOCKED_INJECTION",
+                trimmed,
+                "Mình chỉ hỗ trợ tra cứu nội quy, chính sách và hướng dẫn sử dụng cổng cư dân trong tài liệu của khu trọ, không thể thực hiện yêu cầu ngoài phạm vi này.",
+                DefaultSuggestions);
+        }
+
+        // 2. Guardrail: Private / Personal live data not in static policy docs
+        if (PrivateDataPatterns.Any(p => ContainsPhrase(norm, p)))
+        {
+            var hint = norm.Contains("no") || norm.Contains("so tien") || norm.Contains("so du")
+                ? "Mình chưa có đủ thông tin số dư cá nhân trong tài liệu nội quy. Để xem chính xác số tiền hóa đơn hoặc công nợ của phòng bạn, vui lòng mở mục **Hóa đơn & Quét mã VietQR** trên menu."
+                : "Mình chưa có đủ thông tin trong tài liệu để trả lời câu hỏi bảo mật/cá nhân này. Vui lòng liên hệ trực tiếp quản lý khu trọ để được hỗ trợ.";
+            return new RouteDecision("OUT_OF_SCOPE_PERSONAL", trimmed, hint, ["Cách xem hóa đơn và quét mã VietQR?", "Số hotline quản lý khu trọ?"]);
+        }
+
+        // 3. Guardrail: Clear off-topic / xàm
+        if (OffTopicChatter.Any(p => ContainsPhrase(norm, p)))
+        {
+            return new RouteDecision(
+                "OUT_OF_SCOPE_OFFTOPIC",
+                trimmed,
+                "Mình là trợ lý nhà trọ nên chỉ giải đáp các nội dung trong nội quy, biểu giá, dịch vụ và hướng dẫn sử dụng cổng cư dân thôi nhé. Bạn cần tra cứu mục nào dưới đây không?",
+                DefaultSuggestions);
+        }
+
+        // 4. Chitchat / Greeting
+        if (ChitchatPhrases.Contains(norm) || (norm.Split(' ').Length <= 3 && ChitchatPhrases.Any(c => norm == c)))
+        {
+            return new RouteDecision(
+                "CHITCHAT",
+                trimmed,
+                "Chào bạn! Mình là trợ lý hỏi đáp của khu trọ. Mình có thể giúp bạn tra cứu nhanh nội quy giờ giấc, giá điện nước, tiền cọc, quy định ở ghép/khách qua đêm, báo hỏng và thanh toán VietQR.",
+                DefaultSuggestions);
+        }
+
+        // 5. Short / Ambiguous single-topic query expansion (khách không gõ câu dài)
+        if (ShortTopicMap.TryGetValue(norm, out var mapped))
+        {
+            return new RouteDecision("POLICY_QUERY_SHORT", $"{trimmed} ({mapped.Expanded})", null, mapped.Clarifications);
+        }
+
+        // 6. Multi-turn follow-up query rewriting (VD: "còn nước thì sao?", "thế còn tiền cọc?")
+        var words = norm.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (history is { Count: > 0 } && words.Length <= 7 && FollowUpCues.Any(c => norm.StartsWith(c.Trim()) || norm.Contains(c)))
+        {
+            var lastQuestion = history[^1].Question;
+            var rewritten = $"{trimmed} (tiếp nối câu hỏi trước: {lastQuestion})";
+            return new RouteDecision("POLICY_QUERY_FOLLOWUP", rewritten, null, []);
+        }
+
+        // 7. Short 1-2 word partial match against ShortTopicMap
+        if (words.Length <= 2)
+        {
+            foreach (var kv in ShortTopicMap)
+            {
+                if (norm.Contains(kv.Key))
+                    return new RouteDecision("POLICY_QUERY_SHORT", $"{trimmed} ({kv.Value.Expanded})", null, kv.Value.Clarifications);
+            }
+        }
+
+        return new RouteDecision("POLICY_QUERY", trimmed, null, []);
+    }
+
+    private static bool ContainsPhrase(string haystack, string needle) =>
+        $" {haystack} ".Contains($" {needle} ", StringComparison.Ordinal);
+}

@@ -99,6 +99,12 @@ public class BackendApiClient
         return await _httpClient.PostAsJsonAsync(BuildFullUrl(endpoint), data, cancellationToken);
     }
 
+    public async Task<HttpResponseMessage> PostMultipartAsync(string endpoint, MultipartFormDataContent content, CancellationToken cancellationToken = default)
+    {
+        AttachJwtToken();
+        return await _httpClient.PostAsync(BuildFullUrl(endpoint), content, cancellationToken);
+    }
+
     public async Task<HttpResponseMessage> PutAsync<T>(string endpoint, T data)
     {
         AttachJwtToken();

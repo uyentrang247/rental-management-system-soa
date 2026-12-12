@@ -10,6 +10,7 @@
     const form = content.querySelector("form");
     const input = form.querySelector("textarea");
     const send = form.querySelector('button[type="submit"]');
+    let currentSessionId = sessionStorage.getItem("ragSessionId") || "";
 
     function scrollToLatest() {
         messages.scrollTop = messages.scrollHeight;
@@ -40,6 +41,26 @@
         scrollToLatest();
     }
 
+    function addSuggestions(suggestions) {
+        if (!suggestions || !suggestions.length) return;
+        const wrap = document.createElement("div");
+        wrap.className = "d-flex flex-wrap gap-1 mt-1 mb-2";
+        for (const text of suggestions) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn btn-outline-secondary btn-sm";
+            btn.style.fontSize = "0.75rem";
+            btn.textContent = text;
+            btn.addEventListener("click", () => {
+                input.value = text;
+                form.requestSubmit();
+            });
+            wrap.append(btn);
+        }
+        messages.append(wrap);
+        scrollToLatest();
+    }
+
     launcher.hidden = false;
     launcher.addEventListener("click", open);
     toggle.addEventListener("click", () => setCollapsed(!content.hidden));
@@ -59,10 +80,11 @@
 
         const data = new FormData(form);
         data.set("dialog", "true");
+        if (currentSessionId) data.set("sessionId", currentSessionId);
         addMessage(question, true);
         input.value = "";
         send.disabled = true;
-        status.textContent = "Đang tìm câu trả lời…";
+        status.textContent = "Đang tra cứu tài liệu và tạo câu trả lời…";
 
         try {
             const response = await fetch(form.action, { method: "POST", body: data });
@@ -73,6 +95,12 @@
             if (!response.ok) throw new Error("Question request failed");
 
             const result = new DOMParser().parseFromString(await response.text(), "text/html");
+            const section = result.querySelector("[data-session-id]");
+            if (section?.dataset.sessionId) {
+                currentSessionId = section.dataset.sessionId;
+                sessionStorage.setItem("ragSessionId", currentSessionId);
+            }
+
             const answer = result.querySelector("[data-tenant-answer]");
             const error = result.querySelector("[data-tenant-question-error]");
             if (!answer && !error) throw new Error("Question response missing");
@@ -82,7 +110,7 @@
             if (sources.length) {
                 const list = document.createElement("ul");
                 list.className = "tenant-chat-sources";
-                list.setAttribute("aria-label", "Nguồn");
+                list.setAttribute("aria-label", "Nguồn trích dẫn");
                 for (const source of sources) {
                     const item = document.createElement("li");
                     item.textContent = source.textContent.trim();
@@ -90,6 +118,12 @@
                 }
                 messages.append(list);
             }
+
+            const suggestionButtons = Array.from(result.querySelectorAll("[data-suggestion-text]"))
+                .map(el => el.getAttribute("data-suggestion-text"))
+                .filter(Boolean);
+            addSuggestions(suggestionButtons);
+
             if (error && !input.value) input.value = question;
         } catch {
             addMessage("Chưa thể gửi câu hỏi. Vui lòng thử lại.");

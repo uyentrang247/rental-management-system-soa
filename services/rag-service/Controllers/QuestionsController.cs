@@ -1,31 +1,193 @@
 using System.ComponentModel.DataAnnotations;
+using System.Diagnostics;
+using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using RentalManagement.Services.Rag.Data;
+using RentalManagement.Services.Rag.Models;
+using RentalManagement.Services.Rag.Services;
 
 namespace RentalManagement.Services.Rag;
 
 [ApiController]
 [Authorize(Roles = "TENANT")]
 [Route("api/rag")]
-public class QuestionsController(FaqRetriever retriever, OllamaClient ollama) : ControllerBase
+public class QuestionsController : ControllerBase
 {
-    private const string MissingAnswer = "Mình chưa có đủ thông tin trong tài liệu để trả lời câu hỏi này.";
+    private const string MissingAnswer = "Mình chưa có đủ thông tin trong tài liệu nội quy hiện tại để trả lời câu hỏi này. Bạn vui lòng liên hệ trực tiếp quản lý khu trọ để được xác nhận.";
+
+    private readonly FaqRetriever? _legacyRetriever;
+    private readonly OllamaClient _ollama;
+    private readonly RagVectorStore? _store;
+    private readonly HybridRetriever? _hybridRetriever;
+    private readonly ITenantScopeResolver? _scopeResolver;
+
+    [ActivatorUtilitiesConstructor]
+    public QuestionsController(
+        RagVectorStore store,
+        HybridRetriever hybridRetriever,
+        OllamaClient ollama,
+        ITenantScopeResolver scopeResolver)
+    {
+        _store = store;
+        _hybridRetriever = hybridRetriever;
+        _ollama = ollama;
+        _scopeResolver = scopeResolver;
+    }
+
+    // Legacy constructor preserved for backward-compatibility with existing QuestionTests
+    public QuestionsController(FaqRetriever retriever, OllamaClient ollama)
+    {
+        _legacyRetriever = retriever;
+        _ollama = ollama;
+    }
 
     [HttpPost("ask")]
     public async Task<ActionResult<ApiResponse<QuestionAnswer>>> Ask(QuestionRequest request, CancellationToken cancellationToken)
     {
         var question = request.Question.Trim();
-        var faq = retriever.Find(question);
-        if (faq is null)
-            return ApiResponse<QuestionAnswer>.Ok(new(MissingAnswer, []));
 
+        // Legacy in-memory path (used when constructed directly with FaqRetriever in legacy unit tests)
+        if (_hybridRetriever is null || _store is null)
+        {
+            var faq = _legacyRetriever!.Find(question);
+            if (faq is null)
+                return ApiResponse<QuestionAnswer>.Ok(new(MissingAnswer, []));
+
+            try
+            {
+                var answer = await _ollama.GenerateAsync(question, faq, cancellationToken);
+                return string.IsNullOrWhiteSpace(answer)
+                    ? ApiResponse<QuestionAnswer>.Ok(new(MissingAnswer, []))
+                    : ApiResponse<QuestionAnswer>.Ok(new(answer, [new(faq.Id, faq.Title)]));
+            }
+            catch (Exception exception) when (exception is HttpRequestException or JsonException or NotSupportedException ||
+                                               exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                return StatusCode(503, ApiResponse<QuestionAnswer>.Fail(
+                    "Dịch vụ hỏi đáp đang gián đoạn. Vui lòng thử lại.", 503));
+            }
+        }
+
+        // Full Hybrid RAG Pipeline
+        var sw = Stopwatch.StartNew();
+        long.TryParse(User?.FindFirstValue(ClaimTypes.NameIdentifier), out var tenantUserId);
+        var sessionId = string.IsNullOrWhiteSpace(request.SessionId) ? Guid.NewGuid().ToString("N") : request.SessionId.Trim();
+        var bearer = ExtractBearerToken();
+
+        var scope = _scopeResolver is not null
+            ? await _scopeResolver.ResolveAsync(tenantUserId, bearer, request.ContractId, cancellationToken)
+            : new TenantScope(tenantUserId, null, null, request.ContractId);
+
+        var history = _store.GetRecentSessionHistory(sessionId, tenantUserId, maxTurns: 3);
+        var routed = QueryRouter.Route(question, history);
+
+        // Step 1: Direct reply for Chitchat / Blocked Injection / Off-topic / Private personal data
+        if (routed.DirectReply is not null)
+        {
+            sw.Stop();
+            var isAnswered = routed.Intent == "CHITCHAT";
+            var msgId = _store.SaveChatMessage(
+                sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
+                question, null, routed.Intent, routed.DirectReply, [], 0, isAnswered, sw.ElapsedMilliseconds);
+
+            return ApiResponse<QuestionAnswer>.Ok(new QuestionAnswer(
+                Answer: routed.DirectReply,
+                Sources: [],
+                SessionId: sessionId,
+                MessageId: msgId,
+                FollowUpSuggestions: routed.Suggestions,
+                Verification: new VerificationInfo(true, true, "Router", 0, null, routed.Intent)));
+        }
+
+        // Step 2: Hybrid Retrieval (Dense Vector + Sparse BM25 + RRF + Metadata Pre-Filtering + Reranking + Threshold Gate)
+        var (retrieved, effectiveMode) = await _hybridRetriever.RetrieveAsync(
+            query: routed.EffectiveQuery,
+            landlordId: scope.LandlordId,
+            branchId: scope.BranchId,
+            topK: 4,
+            candidatePool: 15,
+            mode: RetrievalMode.HybridRrf,
+            cancellationToken: cancellationToken);
+
+        if (retrieved.Count == 0)
+        {
+            sw.Stop();
+            var msgId = _store.SaveChatMessage(
+                sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
+                question, routed.EffectiveQuery != question ? routed.EffectiveQuery : null,
+                routed.Intent, MissingAnswer, [], 0, false, sw.ElapsedMilliseconds);
+
+            return ApiResponse<QuestionAnswer>.Ok(new QuestionAnswer(
+                Answer: MissingAnswer,
+                Sources: [],
+                SessionId: sessionId,
+                MessageId: msgId,
+                FollowUpSuggestions: routed.Suggestions.Length > 0
+                    ? routed.Suggestions
+                    : ["Giá điện, nước và phí dịch vụ tính thế nào?", "Số hotline quản lý khu trọ?"],
+                Verification: new VerificationInfo(false, true, effectiveMode, 0, routed.EffectiveQuery, routed.Intent)));
+        }
+
+        // Step 3: Grounded LLM Generation
         try
         {
-            var answer = await ollama.GenerateAsync(question, faq, cancellationToken);
-            return string.IsNullOrWhiteSpace(answer)
-                ? ApiResponse<QuestionAnswer>.Ok(new(MissingAnswer, []))
-                : ApiResponse<QuestionAnswer>.Ok(new(answer, [new(faq.Id, faq.Title)]));
+            var generated = await _ollama.GenerateGroundedAsync(question, retrieved, history, cancellationToken);
+            if (!generated.Supported || string.IsNullOrWhiteSpace(generated.Answer))
+            {
+                sw.Stop();
+                var msgId = _store.SaveChatMessage(
+                    sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
+                    question, routed.EffectiveQuery != question ? routed.EffectiveQuery : null,
+                    routed.Intent, MissingAnswer, [], retrieved[0].FinalScore, false, sw.ElapsedMilliseconds);
+
+                return ApiResponse<QuestionAnswer>.Ok(new QuestionAnswer(
+                    Answer: MissingAnswer,
+                    Sources: [],
+                    SessionId: sessionId,
+                    MessageId: msgId,
+                    FollowUpSuggestions: routed.Suggestions,
+                    Verification: new VerificationInfo(false, true, effectiveMode, retrieved[0].FinalScore, routed.EffectiveQuery, routed.Intent)));
+            }
+
+            // Step 4: Post-Generation Faithfulness & Numeric Verification
+            var verification = AnswerVerifier.Verify(generated.Answer, generated.CitedChunkIds, retrieved);
+            if (!verification.IsValid)
+            {
+                sw.Stop();
+                // Fallback an toàn: trích dẫn nguyên văn đoạn nguồn liên quan nhất thay vì trả số liệu bịa!
+                var topChunk = retrieved[0].Chunk;
+                var safeFallback = $"Theo tài liệu \"{topChunk.DocumentTitle}\" ({topChunk.HeadingPath}):\n{topChunk.Content}";
+                var fallbackSource = BuildCitations([topChunk], retrieved);
+                var msgId = _store.SaveChatMessage(
+                    sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
+                    question, routed.EffectiveQuery != question ? routed.EffectiveQuery : null,
+                    routed.Intent, safeFallback, fallbackSource, retrieved[0].FinalScore, true, sw.ElapsedMilliseconds);
+
+                return ApiResponse<QuestionAnswer>.Ok(new QuestionAnswer(
+                    Answer: safeFallback,
+                    Sources: ToLegacySources(fallbackSource),
+                    SessionId: sessionId,
+                    MessageId: msgId,
+                    FollowUpSuggestions: MergeSuggestions(routed.Suggestions, generated.FollowUpQuestions),
+                    Verification: new VerificationInfo(true, false, effectiveMode, retrieved[0].FinalScore, routed.EffectiveQuery, routed.Intent)));
+            }
+
+            sw.Stop();
+            var citations = BuildCitations(verification.VerifiedChunks, retrieved);
+            var savedId = _store.SaveChatMessage(
+                sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
+                question, routed.EffectiveQuery != question ? routed.EffectiveQuery : null,
+                routed.Intent, generated.Answer, citations, retrieved[0].FinalScore, true, sw.ElapsedMilliseconds);
+
+            return ApiResponse<QuestionAnswer>.Ok(new QuestionAnswer(
+                Answer: generated.Answer,
+                Sources: ToLegacySources(citations),
+                SessionId: sessionId,
+                MessageId: savedId,
+                FollowUpSuggestions: MergeSuggestions(routed.Suggestions, generated.FollowUpQuestions),
+                Verification: new VerificationInfo(true, true, effectiveMode, retrieved[0].FinalScore, routed.EffectiveQuery, routed.Intent)));
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or NotSupportedException ||
                                            exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
@@ -34,11 +196,71 @@ public class QuestionsController(FaqRetriever retriever, OllamaClient ollama) : 
                 "Dịch vụ hỏi đáp đang gián đoạn. Vui lòng thử lại.", 503));
         }
     }
+
+    [HttpPost("feedback")]
+    public ActionResult<ApiResponse<object>> Feedback([FromBody] FeedbackRequest request)
+    {
+        if (_store is null)
+            return StatusCode(503, ApiResponse<object>.Fail("Kho lưu trữ chưa sẵn sàng.", 503));
+
+        long.TryParse(User?.FindFirstValue(ClaimTypes.NameIdentifier), out var tenantUserId);
+        var ok = _store.UpdateFeedback(request.MessageId, tenantUserId, request.Rating);
+        return ok
+            ? ApiResponse<object>.Ok(new { messageId = request.MessageId, rating = request.Rating })
+            : NotFound(ApiResponse<object>.Fail("Không tìm thấy tin nhắn cần đánh giá.", 404));
+    }
+
+    private string? ExtractBearerToken()
+    {
+        var auth = Request?.Headers.Authorization.ToString();
+        if (string.IsNullOrWhiteSpace(auth) || !auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return auth["Bearer ".Length..].Trim();
+    }
+
+    private static SourceCitation[] BuildCitations(IReadOnlyList<KnowledgeChunk> chunks, IReadOnlyList<RetrievedChunk> ranked)
+    {
+        var scoreById = ranked.ToDictionary(r => r.Chunk.Id, r => r.FinalScore);
+        return chunks.Select(c => new SourceCitation(
+            Id: c.ArticleNumber ?? c.ChunkKey,
+            Title: c.HeadingPath,
+            DocumentTitle: c.DocumentTitle,
+            HeadingPath: c.HeadingPath,
+            PageNumber: c.PageNumber,
+            Excerpt: c.Content.Length > 180 ? c.Content[..180] + "…" : c.Content,
+            Score: scoreById.GetValueOrDefault(c.Id, 0)
+        )).ToArray();
+    }
+
+    private static QuestionSource[] ToLegacySources(SourceCitation[] citations) =>
+        citations.Select(c => new QuestionSource(c.Id, c.Title, c.DocumentTitle, c.PageNumber)).ToArray();
+
+    private static string[] MergeSuggestions(string[] routerSuggestions, string[] llmSuggestions) =>
+        routerSuggestions.Concat(llmSuggestions)
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(3)
+            .ToArray();
 }
 
-public record QuestionRequest([Required, StringLength(500)] string Question);
-public record QuestionSource(string Id, string Title);
-public record QuestionAnswer(string Answer, QuestionSource[] Sources);
+public record QuestionRequest(
+    [Required, StringLength(500)] string Question,
+    string? SessionId = null,
+    long? ContractId = null);
+
+public record QuestionSource(
+    string Id,
+    string Title,
+    string? DocumentTitle = null,
+    int? PageNumber = null);
+
+public record QuestionAnswer(
+    string Answer,
+    QuestionSource[] Sources,
+    string? SessionId = null,
+    long? MessageId = null,
+    string[]? FollowUpSuggestions = null,
+    VerificationInfo? Verification = null);
 
 public record ApiResponse<T>(bool Success, string Message, T? Data, int StatusCode)
 {
