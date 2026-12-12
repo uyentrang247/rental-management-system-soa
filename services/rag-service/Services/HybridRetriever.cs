@@ -14,7 +14,24 @@ public class HybridRetriever(RagVectorStore store, IEmbeddingClient embeddingCli
 {
     private const int RrfK = 60;
     private static readonly HashSet<string> StopWords = new(
-        "toi ban em minh cho cua thi bi o dau lam sao gi nao muon hay trong la va co lai roi a nhe nha khong duoc khong bao nhieu".Split(' '));
+        "toi ban em minh cho cua thi bi o dau lam sao gi nao muon hay trong la va co lai roi a nhe nha khong duoc khong bao nhieu vay the".Split(' '));
+
+    // Chuẩn hóa từ đồng nghĩa đời thường của khách thuê sang thuật ngữ trong nội quy (hỗ trợ cả Sparse BM25 lẫn Dense)
+    private static readonly (string Colloquial, string Canonical)[] DomainSynonyms =
+    [
+        ("dong cua", "dong cong gio giac"),
+        ("mo cua", "mo cong gio giac"),
+        ("ve tre", "dong cong 23h30"),
+        ("ve muon", "dong cong 23h30"),
+        ("o chung", "o ghep"),
+        ("ban o lai", "ngu qua dem"),
+        ("tien nha", "tien phong hoa don"),
+        ("dong tien", "thanh toan hoa don"),
+        ("sua do", "bao hong sua chua"),
+        ("hu do", "bao hong sua chua"),
+        ("cho meo", "thu cung"),
+        ("de xe", "gui xe")
+    ];
 
     private double MinDenseThreshold => configuration.GetValue("Rag:MinDenseThreshold", 0.38);
     private double MinSparseOverlap => configuration.GetValue("Rag:MinSparseOverlap", 0.18);
@@ -32,7 +49,7 @@ public class HybridRetriever(RagVectorStore store, IEmbeddingClient embeddingCli
         if (accessible.Count == 0)
             return ([], mode.ToString());
 
-        var normalizedQuery = TextChunker.NormalizeVietnamese(query);
+        var normalizedQuery = ExpandDomainSynonyms(TextChunker.NormalizeVietnamese(query));
         var queryTerms = ExtractTerms(normalizedQuery);
         var allowedIds = accessible.Select(c => c.Id).ToHashSet();
 
@@ -178,6 +195,17 @@ public class HybridRetriever(RagVectorStore store, IEmbeddingClient embeddingCli
         // Deduplicate near-identical chunks and keep Top-K
         var selected = ranked.Take(topK).ToList();
         return (selected, effectiveMode);
+    }
+
+    private static string ExpandDomainSynonyms(string normalized)
+    {
+        var extra = new List<string>();
+        foreach (var (colloquial, canonical) in DomainSynonyms)
+        {
+            if ($" {normalized} ".Contains($" {colloquial} ", StringComparison.Ordinal))
+                extra.Add(canonical);
+        }
+        return extra.Count > 0 ? $"{normalized} {string.Join(' ', extra)}" : normalized;
     }
 
     private static HashSet<string> ExtractTerms(string normalized) =>

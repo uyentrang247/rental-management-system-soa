@@ -89,12 +89,17 @@ public static class QueryRouter
             ["Số hotline khẩn cấp 24/7 khi mất điện hoặc rò nước?"])
     };
 
+    private static readonly string[] StrongFollowUpCues =
+    [
+        "that a", "that khong", "dung khong", "vay a", "the a", "chac khong", "co chac",
+        "phai khong", "con ", "the con", "vay con", "thi sao", "nhung ma", "vay thi", "the thi"
+    ];
+
     private static readonly string[] FollowUpCues =
     [
-        "con ", "the con", "vay con", "bao nhieu", "thi sao", "nhu the nao", "o dau", "may gio", "gia sao",
-        "that a", "that khong", "dung khong", "vay a", "the a", "chac khong", "co chac",
-        "tai sao", "sao lai", "nhung ma", "vay thi", "neu ", "the thi", "them ", "mien phi",
-        "phai khong", "duoc khong", "co duoc", "co mat", "mat phi", "bi phat", "khoang bao lau", "may ngay"
+        "bao nhieu", "nhu the nao", "o dau", "may gio", "gia sao",
+        "tai sao", "sao lai", "neu ", "them ", "mien phi",
+        "duoc khong", "co duoc", "co mat", "mat phi", "bi phat", "khoang bao lau", "may ngay"
     ];
 
     public static RouteDecision Route(string rawQuestion, IReadOnlyList<(string Question, string Answer)>? history = null)
@@ -156,14 +161,19 @@ public static class QueryRouter
             return new RouteDecision("POLICY_QUERY_SHORT", $"{trimmed} ({mapped.Expanded})", null, mapped.Clarifications);
         }
 
-        // 6. Multi-turn follow-up query rewriting (VD: "còn nước thì sao?", "được miễn phí thật à?", "thế còn tiền cọc?")
+        // 6. Multi-turn follow-up: phân biệt câu xác nhận/nối tiếp trực tiếp ("thật à", "đúng không", "thế còn...")
+        // với câu ngắn có thể đã chuyển sang chủ đề mới ("vậy mấy giờ trọ mình đóng cửa")
         var words = norm.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (history is { Count: > 0 } && (words.Length <= 8 || (words.Length <= 12 && FollowUpCues.Any(c => norm.StartsWith(c.Trim()) || norm.Contains(c)))))
+        if (history is { Count: > 0 })
         {
             var lastTurn = history[^1];
-            var lastAnswerSnippet = lastTurn.Answer.Length > 140 ? lastTurn.Answer[..140] : lastTurn.Answer;
-            var rewritten = $"{trimmed} | ngữ cảnh lượt trước: {lastTurn.Question} — {lastAnswerSnippet}";
-            return new RouteDecision("POLICY_QUERY_FOLLOWUP", rewritten, null, []);
+            var rewritten = $"{trimmed} (tiếp nối: {lastTurn.Question})";
+
+            if (words.Length <= 8 && StrongFollowUpCues.Any(c => norm.StartsWith(c.Trim()) || norm.Contains(c)))
+                return new RouteDecision("POLICY_QUERY_CONFIRM_FOLLOWUP", rewritten, null, []);
+
+            if (words.Length <= 8 || (words.Length <= 12 && FollowUpCues.Any(c => norm.StartsWith(c.Trim()) || norm.Contains(c))))
+                return new RouteDecision("POLICY_QUERY_FOLLOWUP", rewritten, null, []);
         }
 
         // 7. Short 1-2 word partial match against ShortTopicMap

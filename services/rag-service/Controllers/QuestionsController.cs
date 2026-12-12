@@ -101,15 +101,71 @@ public class QuestionsController : ControllerBase
                 Verification: new VerificationInfo(true, true, "Router", 0, null, routed.Intent)));
         }
 
-        // Step 2: Hybrid Retrieval (Dense Vector + Sparse BM25 + RRF + Metadata Pre-Filtering + Reranking + Threshold Gate)
-        var (retrieved, effectiveMode) = await _hybridRetriever.RetrieveAsync(
-            query: routed.EffectiveQuery,
-            landlordId: scope.LandlordId,
-            branchId: scope.BranchId,
-            topK: 4,
-            candidatePool: 15,
-            mode: RetrievalMode.HybridRrf,
-            cancellationToken: cancellationToken);
+        // Step 2: Raw-First Hybrid Retrieval + Context Fallback
+        // Luôn tìm bằng câu hỏi hiện tại trước để khi khách chuyển sang chủ đề mới (VD: từ ngủ qua đêm -> giờ đóng cửa)
+        // không bị ngữ cảnh lượt trước làm nhiễu; chỉ dùng câu hỏi nối ngữ cảnh khi câu hiện tại mơ hồ không tự khớp được.
+        List<RetrievedChunk> retrieved;
+        string effectiveMode;
+        string usedQuery = question;
+        bool isFollowUpUsed = false;
+
+        if (routed.Intent == "POLICY_QUERY_CONFIRM_FOLLOWUP")
+        {
+            // Câu xác nhận / nối tiếp trực tiếp ("được miễn phí thật à", "đúng không", "thế còn...") -> dùng ngữ cảnh lượt trước
+            usedQuery = routed.EffectiveQuery;
+            isFollowUpUsed = true;
+            (retrieved, effectiveMode) = await _hybridRetriever.RetrieveAsync(
+                query: routed.EffectiveQuery,
+                landlordId: scope.LandlordId,
+                branchId: scope.BranchId,
+                topK: 4,
+                candidatePool: 15,
+                mode: RetrievalMode.HybridRrf,
+                cancellationToken: cancellationToken);
+        }
+        else if (routed.Intent == "POLICY_QUERY_FOLLOWUP")
+        {
+            var (rawRetrieved, rawMode) = await _hybridRetriever.RetrieveAsync(
+                query: question,
+                landlordId: scope.LandlordId,
+                branchId: scope.BranchId,
+                topK: 4,
+                candidatePool: 15,
+                mode: RetrievalMode.HybridRrf,
+                cancellationToken: cancellationToken);
+
+            // Nếu câu hỏi tự thân đã khớp rất rõ (score >= 1.8), xem là chủ đề mới, không trộn lịch sử cũ
+            if (rawRetrieved.Count > 0 && rawRetrieved[0].FinalScore >= 1.8)
+            {
+                retrieved = rawRetrieved;
+                effectiveMode = rawMode;
+            }
+            else
+            {
+                (retrieved, effectiveMode) = await _hybridRetriever.RetrieveAsync(
+                    query: routed.EffectiveQuery,
+                    landlordId: scope.LandlordId,
+                    branchId: scope.BranchId,
+                    topK: 4,
+                    candidatePool: 15,
+                    mode: RetrievalMode.HybridRrf,
+                    cancellationToken: cancellationToken);
+                usedQuery = routed.EffectiveQuery;
+                isFollowUpUsed = true;
+            }
+        }
+        else
+        {
+            usedQuery = routed.EffectiveQuery;
+            (retrieved, effectiveMode) = await _hybridRetriever.RetrieveAsync(
+                query: routed.EffectiveQuery,
+                landlordId: scope.LandlordId,
+                branchId: scope.BranchId,
+                topK: 4,
+                candidatePool: 15,
+                mode: RetrievalMode.HybridRrf,
+                cancellationToken: cancellationToken);
+        }
 
         if (retrieved.Count == 0)
         {
@@ -130,10 +186,11 @@ public class QuestionsController : ControllerBase
                 Verification: new VerificationInfo(false, true, effectiveMode, 0, routed.EffectiveQuery, routed.Intent)));
         }
 
-        // Step 3: Grounded LLM Generation
+        // Step 3: Grounded LLM Generation (chỉ truyền history khi thực sự là câu hỏi nối tiếp cùng chủ đề)
         try
         {
-            var generated = await _ollama.GenerateGroundedAsync(question, retrieved, history, cancellationToken);
+            var generated = await _ollama.GenerateGroundedAsync(
+                question, retrieved, isFollowUpUsed ? history : null, cancellationToken);
             if (!generated.Supported || string.IsNullOrWhiteSpace(generated.Answer))
             {
                 sw.Stop();

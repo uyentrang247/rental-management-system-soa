@@ -134,12 +134,55 @@ public class FullRagPipelineTests : IDisposable
         Assert.NotEmpty(shortQuery.Suggestions);
 
         var followUp = QueryRouter.Route("còn nước thì sao?", [("Giá điện bao nhiêu 1 kWh?", "3.500 VNĐ/kWh")]);
-        Assert.Equal("POLICY_QUERY_FOLLOWUP", followUp.Intent);
+        Assert.Equal("POLICY_QUERY_CONFIRM_FOLLOWUP", followUp.Intent);
         Assert.Contains("Giá điện bao nhiêu 1 kWh?", followUp.EffectiveQuery);
 
         var naturalFollowUp = QueryRouter.Route("được miễn phí thật à", [("Bạn tôi có thể ngủ qua đêm không?", "Miễn phí tối đa 02 đêm/tháng.")]);
-        Assert.Equal("POLICY_QUERY_FOLLOWUP", naturalFollowUp.Intent);
-        Assert.Contains("02 đêm/tháng", naturalFollowUp.EffectiveQuery);
+        Assert.Equal("POLICY_QUERY_CONFIRM_FOLLOWUP", naturalFollowUp.Intent);
+        Assert.Contains("Bạn tôi có thể ngủ qua đêm không?", naturalFollowUp.EffectiveQuery);
+    }
+
+    [Fact]
+    public async Task TopicSwitchAfterFollowUpRetrievesNewTopicWithoutHistoryPollution()
+    {
+        var policyText = await File.ReadAllTextAsync(
+            Path.Combine(AppContext.BaseDirectory, "Knowledge", "noi-quy-nha-tro-mau.md"));
+        await _ingestion.IngestTextAsync(
+            landlordId: 0, branchId: null, title: "Nội quy mẫu 2026", category: "NOI_QUY",
+            fileName: "noi-quy-nha-tro-mau.md", content: policyText,
+            accessScope: "SYSTEM_PUBLIC", createdBy: "system");
+
+        int callCount = 0;
+        using var http = new HttpClient(new StubHandler(_ =>
+        {
+            callCount++;
+            var json = callCount switch
+            {
+                1 => """{"supported":true,"answer":"Bạn của bạn được ngủ qua đêm miễn phí tối đa 02 đêm/tháng.","cited_chunk_ids":[]}""",
+                2 => """{"supported":true,"answer":"Đúng rồi, miễn phí tối đa 02 đêm/tháng.","cited_chunk_ids":[]}""",
+                _ => """{"supported":true,"answer":"Giờ đóng cổng chính là 23h30 hàng ngày.","cited_chunk_ids":[]}"""
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { response = json })
+            });
+        })) { BaseAddress = new Uri("http://ollama.test") };
+
+        var controller = BuildController(http);
+        var sessionId = "topic-switch-session";
+
+        // Turn 1: ngủ qua đêm -> Điều 6
+        var t1 = await controller.Ask(new("Bạn tôi có thể ngủ qua đêm lại với tôi 1 đêm được không", sessionId), default);
+        Assert.Contains(t1.Value!.Data!.Sources, s => s.Id == "Điều 6");
+
+        // Turn 2: follow-up mơ hồ -> vẫn giữ Điều 6
+        var t2 = await controller.Ask(new("được miễn phí thật à", sessionId), default);
+        Assert.Contains(t2.Value!.Data!.Sources, s => s.Id == "Điều 6");
+
+        // Turn 3: chuyển sang chủ đề mới "vậy mấy giờ trọ mình đóng cửa" -> PHẢI chuyển sang Điều 2, KHÔNG bị dính Điều 6
+        var t3 = await controller.Ask(new("vậy mấy giờ trọ mình đóng cửa", sessionId), default);
+        Assert.Contains(t3.Value!.Data!.Sources, s => s.Id == "Điều 2");
+        Assert.DoesNotContain(t3.Value.Data.Sources, s => s.Id == "Điều 6");
     }
 
     [Fact]
