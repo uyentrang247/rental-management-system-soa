@@ -26,8 +26,8 @@ public class SettlementCompensationTests
         await db.SaveChangesAsync();
         db.FailEnding = true;
         var remote = new Mock<IExternalServiceClient>();
-        remote.Setup(x => x.HasUnpaidInvoicesAsync(1)).ReturnsAsync(false);
-        remote.Setup(x => x.IsFinalPeriodSettledAsync(contract.Id, 1, It.IsAny<TerminateContractDto>())).ReturnsAsync(true);
+        remote.Setup(x => x.GetOutstandingDebtAsync(It.IsAny<long>())).ReturnsAsync(new BillingDebtSnapshot());
+        remote.Setup(x => x.IsFinalPeriodBilledAsync(contract.Id, 1, It.IsAny<TerminateContractDto>())).ReturnsAsync(true);
         remote.Setup(x => x.UpdateRoomStatusAsync(1, It.IsAny<string>(), It.IsAny<long>())).ReturnsAsync(true);
         remote.Setup(x => x.DeactivateTenantAccountAsync(77)).ReturnsAsync(true);
         remote.Setup(x => x.ReactivateTenantAccountAsync(77)).ReturnsAsync(true);

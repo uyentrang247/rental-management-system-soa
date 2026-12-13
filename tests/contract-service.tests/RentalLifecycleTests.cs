@@ -7,6 +7,7 @@ using RentalManagement.Tests;
 
 namespace RentalManagement.Services.Contract.Tests;
 
+[Collection(MultiServiceCollection.Name)]
 public class RentalLifecycleTests
 {
     [Fact]
@@ -26,7 +27,11 @@ public class RentalLifecycleTests
                 await host.InitializeAsync();
                 return host;
             }
-            var auth = await Start("auth-service", "Auth");
+            // Auth cần gọi ngược contract-service để xác minh chủ trọ sở hữu HĐ khi LANDLORD khóa tài khoản khách lúc thanh lý
+            var auth = await Start("auth-service", "Auth", new()
+            {
+                ["ServiceUrls:ContractService"] = contractUrl
+            });
             var room = await Start("room-service", "Room", new()
             {
                 ["ServiceUrls:AuthService"] = auth.Client.BaseAddress!.ToString()
@@ -96,9 +101,10 @@ public class RentalLifecycleTests
             var newRoom = await Call(room, "/api/rooms", new { branchId = 1, roomCode = "E2E-ROOM", floor = 1,
                 area = 20, basePrice = 2000000, depositAmount = 2000000, maxOccupants = 2 });
             var roomId = newRoom.GetProperty("id").GetInt64();
-            var tenant = await Call(contracts, "/api/tenants", new { landlordId = 1, fullName = "Lifecycle test",
+            // Chi nhánh 1 thuộc chủ trọ 2 (chutro): HĐ phải cùng chủ để chủ trọ thanh lý & Billing thấy hóa đơn
+            var tenant = await Call(contracts, "/api/tenants", new { landlordId = 2, fullName = "Lifecycle test",
                 identityCard = "998877665544", phoneNumber = "0909988776" });
-            var draft = await Call(contracts, "/api/contracts", new { landlordId = 1, branchId = 1, roomId,
+            var draft = await Call(contracts, "/api/contracts", new { landlordId = 2, branchId = 1, roomId,
                 tenantId = tenant.GetProperty("id").GetInt64(), startDate = DateTime.UtcNow.Date,
                 endDate = DateTime.UtcNow.Date.AddMonths(6), monthlyRent = 2000000, depositAmount = 2000000 });
             var id = draft.GetProperty("id").GetInt64();
@@ -118,8 +124,27 @@ public class RentalLifecycleTests
             await Call(billing, "/api/meter-readings", new { roomId, roomCode = "E2E-ROOM", billingMonth = 12,
                 billingYear = 2026, electricityOld = 0, electricityNew = 10, waterOld = 0, waterNew = 2 });
             var invoice = await Call(billing, "/api/invoices/generate", new { roomId, billingMonth = 12, billingYear = 2026 });
-            using var blocked = await contracts.SendAsync(HttpMethod.Post, $"/api/contracts/{id}/terminate", token, new { });
+            var landlordToken = contracts.Token("LANDLORD", "2");
+            var finalPeriod = new { actualEndDate = DateTime.UtcNow, finalElectricReading = 10, finalWaterReading = 2 };
+            // Sprint 2 - 3.2: chỉ LANDLORD sở hữu HĐ được thanh lý
+            using var adminTerminate = await contracts.SendAsync(HttpMethod.Post, $"/api/contracts/{id}/terminate", token, finalPeriod);
+            Assert.Equal(HttpStatusCode.Forbidden, adminTerminate.StatusCode);
+            // Chỉ số cuối không khớp kỳ đã chốt -> chặn
+            using var blocked = await contracts.SendAsync(HttpMethod.Post, $"/api/contracts/{id}/terminate", landlordToken, new { });
             Assert.Equal(HttpStatusCode.BadRequest, blocked.StatusCode);
+            // Công nợ được lấy tự động từ Billing (hóa đơn chưa thanh toán) để tạm tính hoàn cọc
+            using (var unpaidPreview = await contracts.SendAsync(HttpMethod.Get, $"/api/contracts/{id}/settlement", landlordToken))
+            {
+                Assert.Equal(HttpStatusCode.OK, unpaidPreview.StatusCode);
+                using var previewJson = JsonDocument.Parse(await unpaidPreview.Content.ReadAsStringAsync());
+                var data = previewJson.RootElement.GetProperty("data");
+                Assert.True(data.GetProperty("debtAvailable").GetBoolean());
+                Assert.Equal(invoice.GetProperty("totalAmount").GetDecimal(), data.GetProperty("unpaidDebt").GetDecimal());
+                Assert.Equal(2000000 - invoice.GetProperty("totalAmount").GetDecimal(), data.GetProperty("refundAmount").GetDecimal());
+            }
+            // Khách thuê xem được bảng hoàn cọc của chính mình
+            using (var tenantPreview = await contracts.SendAsync(HttpMethod.Get, $"/api/contracts/{id}/settlement", tenantToken))
+                Assert.Equal(HttpStatusCode.OK, tenantPreview.StatusCode);
             using var payment = new HttpRequestMessage(HttpMethod.Post, "/api/payments")
             {
                 Content = JsonContent.Create(new { invoiceId = invoice.GetProperty("id").GetInt64(),
@@ -139,9 +164,13 @@ public class RentalLifecycleTests
             Assert.Equal(HttpStatusCode.OK, otherPnl.StatusCode);
             using var otherJson = JsonDocument.Parse(await otherPnl.Content.ReadAsStringAsync());
             Assert.Equal(0, otherJson.RootElement.GetProperty("data").GetProperty("selected").GetProperty("billingRevenue").GetDecimal());
-            await Call(contracts, $"/api/contracts/{id}/terminate", new { actualEndDate = DateTime.UtcNow,
-                finalElectricReading = 10, finalWaterReading = 2 });
+            using (var terminated = await contracts.SendAsync(HttpMethod.Post, $"/api/contracts/{id}/terminate", landlordToken, finalPeriod))
+                Assert.Equal(HttpStatusCode.OK, terminated.StatusCode);
             Assert.Equal("ENDED", (await Call(contracts, $"/api/contracts/{id}")).GetProperty("status").GetString());
+            var settled = await Call(contracts, $"/api/contracts/{id}/settlement");
+            Assert.True(settled.GetProperty("isFinal").GetBoolean());
+            Assert.Equal(0, settled.GetProperty("unpaidDebt").GetDecimal());
+            Assert.Equal(2000000, settled.GetProperty("refundAmount").GetDecimal());
             Assert.Equal("AVAILABLE", (await Call(room, $"/api/rooms/{roomId}")).GetProperty("status").GetString());
             Assert.Equal(JsonValueKind.Null, (await Call(room, $"/api/rooms/{roomId}")).GetProperty("activeContractId").ValueKind);
             var accounts = await Call(auth, "/api/auth/users");

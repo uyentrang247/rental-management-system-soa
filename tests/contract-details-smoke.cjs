@@ -27,11 +27,20 @@ const source = fs.readFileSync('services/auth-service/Program.cs', 'utf8');
           assert.ok(heading.width>=200,'Contract heading squeezed at '+width);
           const back=await page.getByRole('link',{name:'Danh sách',exact:true}).boundingBox();
           assert.ok(back.height<=70,'Back button stretched vertically at '+width);
-          const fields=page.locator('#contractTermination input:not([type=hidden]),#contractTermination textarea');
+          assert.equal(await page.locator('#contractTermination').count(),0);
+          assert.equal(await page.locator('a[href*="/Contracts/Terminate"]').count(),username==='chutro'?1:0);
+          assert.equal(await page.locator('#contractSettlement').count(),1,'Missing deposit settlement table');
           if(username==='khachthue'){
-            assert.equal(await fields.count(),0);
-            assert.equal(await page.locator('form[action*="AddMember"],form[action*="RemoveMember"]').count(),0);
-          }else{
+            assert.equal(await page.locator('form[action*="AddMember"],form[action*="RemoveMember"],form[action*="SaveHandover"]').count(),0);
+          }
+          if(width===390 || width===1440) await page.screenshot({path:path.join(os.tmpdir(),`contract-details-${username}-${width}.png`),fullPage:true});
+        }
+        if(username==='chutro'){
+          await page.locator('a[href*="/Contracts/Terminate"]').first().click();
+          for (const width of [320,390,768,1440]) {
+            await page.setViewportSize({width,height:900});
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Terminate page overflow at '+width);
+            const fields=page.locator('#contractTermination input:not([type=hidden]),#contractTermination textarea');
             assert.equal(await fields.count(),5);
             for(const field of await fields.all()){
               const box=await field.boundingBox();assert.ok(box.width>=120,'Termination field too narrow');
@@ -42,8 +51,8 @@ const source = fs.readFileSync('services/auth-service/Program.cs', 'utf8');
               const damage=await page.locator('#contractDamage').boundingBox();
               assert.ok(damage.y>date.y+date.height,'Mobile fields must stack');
             }
+            if(width===390 || width===1440) await page.screenshot({path:path.join(os.tmpdir(),`contract-terminate-${width}.png`),fullPage:true});
           }
-          if(width===390 || width===1440) await page.screenshot({path:path.join(os.tmpdir(),`contract-details-${username}-${width}.png`),fullPage:true});
         }
         if(username!=='khachthue'){
           await page.goto(new URL('/Contracts?status=DRAFT',base).href);
