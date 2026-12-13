@@ -18,4 +18,6 @@ public class MaintenanceTicket : BaseEntity
     public string Status { get; set; } = Open;
     public decimal? RepairCost { get; set; }
     public decimal? TenantCharge { get; set; }
+    public long? BilledInvoiceId { get; set; }
+    public DateTime? BilledAt { get; set; }
 }

@@ -7,8 +7,18 @@ using RentalManagement.Frontend.Services;
 
 namespace RentalManagement.Frontend.Controllers;
 
+[AutoValidateAntiforgeryToken]
 public class TenantsController : Controller
 {
+    public override void OnActionExecuting(Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext context)
+    {
+        if (string.IsNullOrEmpty(HttpContext.Session.GetString("AccessToken")))
+            context.Result = RedirectToAction("Login", "Auth");
+        else if (HttpContext.Session.GetString("Role") is not ("ADMIN" or "LANDLORD"))
+            context.Result = RedirectToAction("AccessDenied", "Auth");
+        base.OnActionExecuting(context);
+    }
+
     private readonly BackendApiClient _apiClient;
 
     public TenantsController(BackendApiClient apiClient)
@@ -47,7 +57,9 @@ public class TenantsController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        ViewBag.Error = apiRes?.Message ?? "Không thể thêm khách thuê.";
+        ViewBag.Error = string.IsNullOrWhiteSpace(apiRes?.Message)
+            ? "Không thể thêm khách thuê. Vui lòng kiểm tra CCCD, số điện thoại và email."
+            : apiRes.Message;
         return View(model);
     }
 

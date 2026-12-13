@@ -26,6 +26,7 @@ Hệ thống tuân thủ các nguyên tắc cốt lõi của Kiến trúc Hướ
 | **Contract Service** | `services/contract-service/` | `http://localhost:5003` | `contract.db` | Quản lý hợp đồng thuê, người ký đại diện, khách ở ghép và biên bản bàn giao |
 | **Billing & Utility Service** | `services/billing-service/` | `http://localhost:5004` | `billing.db` | Ghi nhận chỉ số điện/nước, tự động tính hóa đơn và thanh toán VietQR |
 | **Commerce & Settlement Service** | `services/commerce-service/` | `http://localhost:5005` | `commerce.db` | Đặt tiện ích nội khu, quản lý đơn hàng dịch vụ và đối soát chi phí đối tác |
+| **RAG Service** | `services/rag-service/` | `http://localhost:5006` | `rag.db` | Kho tri thức nội quy đa chủ trọ/chi nhánh (`.docx`, `.pdf`, `.md`, `.txt`) & Chatbot Hybrid RAG hỏi đáp cho khách thuê |
 
 ---
 
@@ -41,19 +42,84 @@ rental-management-system-soa/
 │   ├── Controllers/                   # Điều hướng giao diện người dùng
 │   ├── Views/                         # Giao diện Razor (.cshtml)
 │   ├── Services/                      # BackendApiClient (Smart Routing)
-│   └── appsettings.json               # Cấu hình ServiceUrls (:5001 - :5005)
+│   └── appsettings.json               # Cấu hình ServiceUrls (:5001 - :5006)
 │
 └── services/                          # Danh mục các Microservices độc lập
     ├── auth-service/                  # Dịch vụ Xác thực & Người dùng (:5001, auth.db)
     ├── room-service/                  # Dịch vụ Quản lý Phòng & Cơ sở (:5002, room.db)
     ├── contract-service/              # Dịch vụ Hợp đồng & Khách thuê (:5003, contract.db)
     ├── billing-service/               # Dịch vụ Điện nước & Hóa đơn (:5004, billing.db)
-    └── commerce-service/              # Dịch vụ Thương mại & Tiện ích (:5005, commerce.db)
+    ├── commerce-service/              # Dịch vụ Thương mại & Tiện ích (:5005, commerce.db)
+    └── rag-service/                   # Kho tri thức nội quy & Chatbot Hybrid RAG (:5006, rag.db)
 ```
 
 ---
 
-## 4. Chuẩn Định Dạng Dữ Liệu API (API Envelope)
+## 4. Quy ước API và phân quyền
+
+### Trạng thái tài khoản và đồng bộ
+
+Room, Contract, Billing, Commerce và RAG xác minh tài khoản qua Auth trên mỗi
+request đã xác thực. Tài khoản đã khóa trả 401, Auth không truy cập được trả
+503. Cấu hình `ServiceUrls__AuthService` cho từng dịch vụ ngoài máy phát triển.
+Không dùng cache trạng thái tài khoản, vì vậy khóa tài khoản có hiệu lực ngay
+với request mới, đổi lại mỗi request cần thêm một lời gọi nội bộ.
+
+Thanh lý yêu cầu hóa đơn của đúng hợp đồng trong tháng trả phòng đã thanh toán
+đủ và chỉ số điện/nước cuối khớp kỳ đã chốt. Trạng thái ACTIVATING/TERMINATING
+ghi nhận thao tác đang đồng bộ; RECOVERY_REQUIRED cần Admin đối soát và phục
+hồi từ trang chi tiết hợp đồng. Không tự báo thành công khi đồng bộ thất bại.
+
+Admin có quyền xem phiếu bảo trì toàn hệ thống, thao tác tiếp nhận/hoàn tất vẫn
+thuộc chủ trọ phụ trách. Trang đối soát thương mại `/Profit/Index` dành cho chủ
+trọ, tổng hợp giá trị đơn đặt và chi nhà cung cấp theo tháng Việt Nam. Chưa có
+trạng thái thu tiền và snapshot giá vốn nên số chênh lệch chưa phải lợi nhuận
+thực thu, không bao gồm tiền phòng hay chi bảo trì.
+
+### Phân quyền Room API
+
+Các endpoint `/api/rooms` và `/api/branches` yêu cầu JWT Bearer do Auth cấp.
+Room xác minh chữ ký, issuer, audience, hạn token và user ID dương, không nhận
+danh tính qua `X-User-Id` hoặc `X-User-Role`. Token thiếu/sai/hết hạn trả 401.
+ADMIN và LANDLORD được quản lý phòng, chi nhánh và danh sách chờ. LANDLORD chỉ
+quản lý dữ liệu thuộc mình. TENANT được xem phòng/chi nhánh và
+đăng ký chờ, không được xem danh sách chờ hoặc sửa dữ liệu quản lý. Role ngoài
+ba role này bị từ chối với 403. `/api/health` vẫn công khai.
+
+Trong Development, Room đọc cấu hình JWT mẫu từ Auth. Ở môi trường khác,
+cần đặt `Jwt__Key`, `Jwt__Issuer`, `Jwt__Audience` giống Auth. Billing và Contract
+chuyển tiếp Bearer token của request hiện tại khi gọi Room, có thể cấu hình
+đích gọi bằng `ServiceUrls__RoomService`.
+
+Kiểm tra hồi quy phân quyền bằng `dotnet test tests/room-service.tests`.
+Các test HTTP chạy một Room instance trên cổng tạm và SQLite riêng trong thư
+mục tạm, không dùng dữ liệu phòng đang chạy ở cổng 5002.
+
+### Phân quyền Contract API
+
+`/api/contracts` yêu cầu JWT cùng cấu hình và cách xác minh như Room. LANDLORD
+chỉ xem và thao tác hợp đồng của mình. TENANT chỉ xem hợp đồng và thành viên
+của hợp đồng gắn với tài khoản mình, không được tạo/kích hoạt/gia hạn/thanh lý
+hoặc thay đổi thành viên. ADMIN được quản lý tất cả hợp đồng.
+`/api/tenants` chỉ dành cho ADMIN và LANDLORD, dữ liệu của LANDLORD được giới
+hạn theo ID trong JWT. Không thể đổi phạm vi dữ liệu bằng query hoặc header.
+Hồ sơ khách thuê và hợp đồng mới của LANDLORD nhận owner ID từ JWT.
+
+Room trả lỗi hoặc không kết nối được thì Contract không coi phòng là còn trống.
+Commerce và Billing chuyển tiếp token người gọi sang Contract qua địa chỉ
+`ServiceUrls__ContractService`. Ngoài Development, đặt ba biến `Jwt__Key`,
+`Jwt__Issuer`, `Jwt__Audience` của Contract khớp Auth.
+Chạy kiểm tra bằng `dotnet test tests/contract-service.tests`.
+
+### Phân quyền & Kiến trúc RAG API
+
+`rag-service` lưu trữ độc lập trên `rag.db` (SQLite + FTS5 BM25 + vector embedding) và tuân thủ cô lập dữ liệu **Đa chủ trọ × Đa chi nhánh** ngay ở tầng truy xuất (Metadata Pre-Filtering):
+
+- **Quản lý kho tri thức (`/api/rag/documents`, trang `/Knowledge`):** Chỉ dành cho `ADMIN` và `LANDLORD` (`TENANT` bị từ chối với `403`). Chủ trọ có thể tải lên tệp `.docx`, `.pdf`, `.md`, `.txt` hoặc nhập trực tiếp nội quy theo từng chi nhánh (`BranchId`) hoặc toàn chuỗi (`BranchId = null`), hệ thống tự động chia đoạn theo cấu trúc (Structure-Aware Chunking), quản lý phiên bản (`Version`, tự lưu trữ bản cũ khi cập nhật) và vector hóa bằng `bge-m3`. Chủ trọ chỉ xem, sửa, xóa tài liệu và xem danh sách câu hỏi chưa có thông tin thuộc phạm vi `LandlordId` của mình.
+- **Hỏi đáp khách thuê (`/api/rag/ask`, `/api/rag/history`):** Chỉ dành cho `TENANT`. Mỗi câu hỏi đều chuyển tiếp Bearer token sang `contract-service` (`GET /api/contracts?status=ACTIVE`) để xác định đúng `LandlordId`, `BranchId` và mã phòng đang thuê; chỉ truy xuất tài liệu công khai hệ thống và nội quy của đúng chủ trọ/chi nhánh đó (ưu tiên tài liệu riêng cấp chi nhánh).
+- **Xử lý truy vấn & Kiểm chứng đầu ra:** Kết hợp `QueryRouter` (xử lý xã giao, chặn prompt injection/câu hỏi ngoài phạm vi, mở rộng từ khóa chung chung kèm gợi ý, chuẩn hóa tiếng Việt viết tắt và bám ngữ cảnh hội thoại nhiều lượt), `HybridRetriever` (SQLite FTS5 BM25 + Cosine Similarity gộp bằng RRF) và `AnswerVerifier` (hậu kiểm nguồn trích dẫn và số liệu giá tiền/giờ giấc chống bịa đặt).
+- **Cơ chế Dual LLM (`Llm:Provider = Auto`):** Ưu tiên gọi Google Gemini API (`gemini-3.5-flash-lite` qua header `x-goog-api-key`) nếu máy có cấu hình key, và tự động dự phòng sang Ollama cục bộ (`qwen3:1.7b`) khi không có key, mất mạng hoặc hết hạn mức.
+- Chạy kiểm tra phân hệ bằng `dotnet test tests/rag-service.tests`.
 
 Tất cả các dịch vụ trả về dữ liệu theo cấu trúc chuẩn:
 
@@ -75,7 +141,7 @@ Chạy tệp batch tự động trên môi trường Windows:
 ```cmd
 run_all_services.bat
 ```
-Lệnh sẽ tự động mở 6 cửa sổ dòng lệnh riêng biệt tương ứng với 5 dịch vụ Web API và 1 Cổng thông tin Frontend.
+Lệnh sẽ tự động mở 7 cửa sổ dòng lệnh riêng biệt tương ứng với 6 dịch vụ Web API và 1 Cổng thông tin Frontend.
 
 ### 5.2. Khởi chạy thủ công từng thành phần
 1. **Biên dịch toàn bộ giải pháp:**
@@ -89,6 +155,7 @@ Lệnh sẽ tự động mở 6 cửa sổ dòng lệnh riêng biệt tương �
    cd services/contract-service && dotnet run
    cd services/billing-service && dotnet run
    cd services/commerce-service && dotnet run
+   cd services/rag-service && dotnet run
    ```
 3. **Khởi chạy Frontend Web:**
    ```bash
@@ -105,3 +172,36 @@ Lệnh sẽ tự động mở 6 cửa sổ dòng lệnh riêng biệt tương �
 * **Contract Service Swagger:** [http://localhost:5003/swagger](http://localhost:5003/swagger)
 * **Billing Service Swagger:** [http://localhost:5004/swagger](http://localhost:5004/swagger)
 * **Commerce Service Swagger:** [http://localhost:5005/swagger](http://localhost:5005/swagger)
+* **RAG Service Swagger:** [http://localhost:5006/swagger](http://localhost:5006/swagger)
+
+## 7. Chạy chatbot hỏi đáp (RAG) trên máy Windows khác
+
+### Chuẩn bị máy
+
+- Cài .NET SDK 10 x64 để build toàn bộ solution và ASP.NET Core Runtime 8 x64 để chạy các dịch vụ `net8.0`. Kiểm tra bằng `dotnet --list-sdks` và `dotnet --list-runtimes`. [SDK .NET 10](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) · [ASP.NET Core Runtime 8](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)
+- Cài Ollama và mở ứng dụng để chạy nền. Trong PowerShell, tải mô hình embedding và mô hình LLM dự phòng cục bộ một lần, rồi kiểm tra bằng `ollama list`:
+  ```powershell
+  ollama pull bge-m3
+  ollama pull qwen3:1.7b
+  ```
+- *(Tùy chọn – khuyến nghị để phản hồi nhanh ~1–2 giây trên máy không có GPU rời)* Cấu hình Gemini API key miễn phí ngoài Git bằng `dotnet user-secrets` (hoặc biến môi trường `Gemini__ApiKey`):
+  ```powershell
+  cd services/rag-service
+  dotnet user-secrets set "Gemini:ApiKey" "<YOUR_GEMINI_API_KEY>"
+  ```
+  Nếu không đặt key, hệ thống tự động chạy hoàn toàn offline bằng Ollama `qwen3:1.7b`.
+
+### Chạy thử
+
+Từ thư mục chứa `RentalSystem.slnx`, chạy trong PowerShell hoặc Terminal của Rider:
+
+```powershell
+.\run_all_services.bat
+```
+
+Giữ các cửa sổ dịch vụ mở. Kiểm tra [RAG Health](http://localhost:5006/api/health) và mở [trang đăng nhập](http://localhost:5000/Auth/Login). Các dịch vụ tự tạo cơ sở dữ liệu cục bộ kèm dữ liệu mẫu đa chủ trọ/chi nhánh (`chutro`, `chutro2`, `chutro3` và `khachthue`, `khachthue2`, `khachthue3`, `khachthue4`; mật khẩu mẫu trong `services/auth-service/Program.cs`).
+
+- Đăng nhập bằng tài khoản chủ trọ (`chutro`, `chutro2`, `chutro3`) và mở mục **Kho tri thức Chatbot** (`/Knowledge`) để xem hoặc tải lên tệp nội quy `.docx`/`.pdf`/`.md`/`.txt` theo chi nhánh.
+- Đăng nhập bằng tài khoản khách thuê (`khachthue`, `khachthue2`, `khachthue3`, `khachthue4`), bấm nút **Hỏi đáp** ở góc dưới bên phải để đặt câu hỏi về nội quy, giá điện nước, giờ đóng cổng hoặc hướng dẫn sử dụng cổng cư dân.
+
+RAG gọi Ollama tại `127.0.0.1:11434` (có thể đổi bằng `Ollama__BaseUrl`, `Ollama__Model`, `Ollama__EmbeddingModel`) và chọn chế độ sinh câu trả lời qua `Llm__Provider` (`Auto`, `Gemini`, hoặc `Ollama`). Ở môi trường ngoài Development, cấu hình `Jwt__Key`, `Jwt__Issuer`, `Jwt__Audience` và `ServiceUrls__ContractService` của RAG khớp với Auth và Contract.

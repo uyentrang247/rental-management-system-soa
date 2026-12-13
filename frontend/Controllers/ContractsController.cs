@@ -7,8 +7,20 @@ using RentalManagement.Frontend.Services;
 
 namespace RentalManagement.Frontend.Controllers;
 
+[AutoValidateAntiforgeryToken]
 public class ContractsController : Controller
 {
+    public override void OnActionExecuting(Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext context)
+    {
+        var role = HttpContext.Session.GetString("Role");
+        if (string.IsNullOrEmpty(HttpContext.Session.GetString("AccessToken")))
+            context.Result = RedirectToAction("Login", "Auth");
+        else if (role is not ("ADMIN" or "LANDLORD" or "TENANT") ||
+                 (role == "TENANT" && context.ActionDescriptor.RouteValues["action"] is not ("Index" or "Details")))
+            context.Result = RedirectToAction("AccessDenied", "Auth");
+        base.OnActionExecuting(context);
+    }
+
     private readonly BackendApiClient _apiClient;
 
     public ContractsController(BackendApiClient apiClient)
@@ -16,13 +28,21 @@ public class ContractsController : Controller
         _apiClient = apiClient;
     }
 
-    public async Task<IActionResult> Index(string? status)
+    public async Task<IActionResult> Index(string? status, int page = 1)
     {
         var endpoint = string.IsNullOrWhiteSpace(status)
             ? "/api/contracts"
             : $"/api/contracts?status={status}";
 
-        var result = await _apiClient.GetFromJsonAsync<ApiResponse<List<ContractViewModel>>>(endpoint);
+        page = Math.Clamp(page, 1, 100000);
+        endpoint += (endpoint.Contains('?') ? "&" : "?") + $"page={page}&pageSize=20";
+        using var response = await _apiClient.GetAsync(endpoint);
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized) return RedirectToAction("Login", "Auth");
+        if (response.StatusCode == System.Net.HttpStatusCode.Forbidden) return RedirectToAction("AccessDenied", "Auth");
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ApiResponse<List<ContractViewModel>>>();
+        ViewBag.Page = page;
+        ViewBag.HasNext = response.Headers.TryGetValues("X-Has-Next", out var values) && values.Contains("true");
         ViewBag.Status = status;
         return View(result?.Data ?? new List<ContractViewModel>());
     }
@@ -98,8 +118,8 @@ public class ContractsController : Controller
     [HttpPost]
     public async Task<IActionResult> Activate(int id)
     {
-        var response = await _apiClient.PatchAsync($"/api/contracts/{id}/activate", new { });
-        var apiRes = await response.Content.ReadFromJsonAsync<ApiResponse<ContractViewModel>>();
+        var response = await _apiClient.PostAsync($"/api/contracts/{id}/activate", new { });
+        var apiRes = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
 
         TempData[response.IsSuccessStatusCode && apiRes?.Success == true ? "Success" : "Error"] =
             apiRes?.Message ?? "Kích hoạt hợp đồng thất bại.";
@@ -107,10 +127,35 @@ public class ContractsController : Controller
     }
 
     [HttpPost]
-    public async Task<IActionResult> Terminate(int id)
+    public async Task<IActionResult> Recover(int id, string target)
     {
-        var response = await _apiClient.PatchAsync($"/api/contracts/{id}/terminate", new { reason = "Thanh lý theo yêu cầu" });
-        var apiRes = await response.Content.ReadFromJsonAsync<ApiResponse<ContractViewModel>>();
+        if (HttpContext.Session.GetString("Role") != "ADMIN") return RedirectToAction("AccessDenied", "Auth");
+        if (target is not ("ACTIVE" or "DRAFT")) return BadRequest();
+        using var response = await _apiClient.PostAsync($"/api/contracts/{id}/recover?target={target}", new { });
+        TempData[response.IsSuccessStatusCode ? "Success" : "Error"] = response.IsSuccessStatusCode
+            ? "Đã phục hồi trạng thái Room/Auth và hợp đồng."
+            : "Chưa phục hồi được. Vui lòng kiểm tra dịch vụ và thử lại.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Terminate(int id, TerminateContractRequest request)
+    {
+        if (HttpContext.Session.GetString("Role") is not ("ADMIN" or "LANDLORD"))
+            return RedirectToAction("AccessDenied", "Auth");
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = "Thông tin thanh lý không hợp lệ. Vui lòng kiểm tra lại.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        var response = await _apiClient.PostAsync($"/api/contracts/{id}/terminate", request);
+        if (!response.IsSuccessStatusCode && response.Content.Headers.ContentLength == 0)
+        {
+            TempData["Error"] = "Không thể thanh lý. Vui lòng kiểm tra quyền truy cập và đăng nhập lại.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        var apiRes = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
 
         TempData[response.IsSuccessStatusCode && apiRes?.Success == true ? "Success" : "Error"] =
             apiRes?.Message ?? "Thanh lý hợp đồng thất bại.";

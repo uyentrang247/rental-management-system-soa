@@ -34,12 +34,14 @@ public class AuthService : IAuthService
     private readonly AuthDbContext _context;
     private readonly IConfiguration _config;
     private readonly IEmailService _emailService;
+    private readonly TenantOwnershipClient? _ownership;
 
-    public AuthService(AuthDbContext context, IConfiguration config, IEmailService emailService)
+    public AuthService(AuthDbContext context, IConfiguration config, IEmailService emailService, TenantOwnershipClient? ownership = null)
     {
         _context = context;
         _config = config;
         _emailService = emailService;
+        _ownership = ownership;
     }
 
     public async Task<ApiResponse<AuthResponse>> LoginAsync(LoginRequest request)
@@ -309,6 +311,10 @@ public class AuthService : IAuthService
             return ApiResponse<UserDto>.Fail("Chủ trọ chỉ được phép khóa/mở khóa tài khoản Khách thuê.", 403);
         }
 
+        if (actorRole != UserRoles.Admin &&
+            (_ownership is null || !await _ownership.CanManageAsync(currentUserId, userId)))
+            return ApiResponse<UserDto>.Fail("Không có quyền quản lý tài khoản khách thuê này hoặc chưa xác minh được hợp đồng.", 403);
+
         user.IsActive = isActive;
         user.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync();
@@ -391,4 +397,3 @@ public class AuthService : IAuthService
         IsActive = user.IsActive
     };
 }
-

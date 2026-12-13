@@ -18,6 +18,12 @@ using RentalManagement.Services.Auth.Models.Entities;
 using RentalManagement.Services.Auth.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddHttpClient<RentalManagement.Services.Auth.Services.TenantOwnershipClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:ContractService"] ?? "http://localhost:5003");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 
 // 1. Kết nối CSDL SQLite độc lập (auth.db)
 builder.Services.AddDbContext<AuthDbContext>(options =>
@@ -140,40 +146,95 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
     db.Database.EnsureCreated();
 
-    if (!db.Users.Any())
+    var seedUsers = new[]
     {
-        db.Users.AddRange(
-            new User
-            {
-                Username = "admin",
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
-                FullName = "Quản Trị Viên",
-                Email = "admin@rentalsystem.local",
-                Phone = "0900000001",
-                Role = UserRoles.Admin,
-                IsActive = true
-            },
-            new User
-            {
-                Username = "chutro",
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
-                FullName = "Chủ Nhà Trọ",
-                Email = "chutro@rentalsystem.local",
-                Phone = "0900000002",
-                Role = UserRoles.Landlord,
-                IsActive = true
-            },
-            new User
-            {
-                Username = "khachthue",
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
-                FullName = "Nguyễn Văn Thuê",
-                Email = "khach@rentalsystem.local",
-                Phone = "0900000003",
-                Role = UserRoles.Tenant,
-                IsActive = true
-            }
-        );
+        new User
+        {
+            Username = "admin",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
+            FullName = "Quản Trị Viên",
+            Email = "admin@rentalsystem.local",
+            Phone = "0900000001",
+            Role = UserRoles.Admin,
+            IsActive = true
+        },
+        new User
+        {
+            Username = "chutro",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
+            FullName = "Nguyễn Minh Dương (Chuỗi Ánh Dương)",
+            Email = "chutro@rentalsystem.local",
+            Phone = "0905123456",
+            Role = UserRoles.Landlord,
+            IsActive = true
+        },
+        new User
+        {
+            Username = "khachthue",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
+            FullName = "Nguyễn Văn Thuê",
+            Email = "khach@rentalsystem.local",
+            Phone = "0905111222",
+            Role = UserRoles.Tenant,
+            IsActive = true
+        },
+        new User
+        {
+            Username = "chutro2",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
+            FullName = "Trần Thị Bình Minh (Nhà Trọ Bình Minh)",
+            Email = "chutro2@rentalsystem.local",
+            Phone = "0914888777",
+            Role = UserRoles.Landlord,
+            IsActive = true
+        },
+        new User
+        {
+            Username = "khachthue2",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
+            FullName = "Lê Thị Minh Anh",
+            Email = "minhanh.le@rentalsystem.local",
+            Phone = "0914222333",
+            Role = UserRoles.Tenant,
+            IsActive = true
+        },
+        new User
+        {
+            Username = "khachthue3",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
+            FullName = "Phạm Quốc Bảo",
+            Email = "quocbao.pham@rentalsystem.local",
+            Phone = "0988333444",
+            Role = UserRoles.Tenant,
+            IsActive = true
+        },
+        new User
+        {
+            Username = "chutro3",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
+            FullName = "Lê Minh Quang (Khu Trọ Cao Cấp Hoa Sen)",
+            Email = "chutro3@rentalsystem.local",
+            Phone = "0935777888",
+            Role = UserRoles.Landlord,
+            IsActive = true
+        },
+        new User
+        {
+            Username = "khachthue4",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
+            FullName = "Đỗ Hoàng Nam",
+            Email = "hoangnam.do@rentalsystem.local",
+            Phone = "0935666777",
+            Role = UserRoles.Tenant,
+            IsActive = true
+        }
+    };
+
+    var existingUsernames = db.Users.Select(u => u.Username).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var missingUsers = seedUsers.Where(u => !existingUsernames.Contains(u.Username)).ToList();
+    if (missingUsers.Count > 0)
+    {
+        db.Users.AddRange(missingUsers);
         db.SaveChanges();
     }
 }

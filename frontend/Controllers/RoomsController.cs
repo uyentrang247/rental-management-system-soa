@@ -23,6 +23,43 @@ public class RoomsController : Controller
         _apiClient = apiClient;
     }
 
+    [HttpGet("/Rooms/Map")]
+    public IActionResult Map()
+    {
+        ViewData["Title"] = "Bản Đồ Tìm Phòng Trọ Gần Trường ĐH";
+        return View();
+    }
+
+    [HttpGet("/Rooms/MapBranches")]
+    public async Task<IActionResult> MapBranches()
+    {
+        return await ProxyResponseAsync(() => _apiClient.GetAsync("/api/branches/map"));
+    }
+
+    [HttpGet("/Rooms/NearbyBranches")]
+    public async Task<IActionResult> NearbyBranches(
+        [FromQuery] double lat,
+        [FromQuery] double lng,
+        [FromQuery] double radiusKm = 3)
+    {
+        var latStr = lat.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var lngStr = lng.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var radStr = radiusKm.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return await ProxyResponseAsync(() => _apiClient.GetAsync($"/api/branches/nearby?lat={latStr}&lng={lngStr}&radiusKm={radStr}"));
+    }
+
+    [HttpPost("/Rooms/Reserve/{roomId:long}")]
+    public async Task<IActionResult> Reserve(long roomId, [FromBody] JsonElement payload)
+    {
+        return await ProxyResponseAsync(() => _apiClient.PostAsync($"/api/rooms/{roomId}/reserve", payload));
+    }
+
+    [HttpPost("/Rooms/ReleaseReservation/{roomId:long}")]
+    public async Task<IActionResult> ReleaseReservation(long roomId)
+    {
+        return await ProxyResponseAsync(() => _apiClient.PostAsync($"/api/rooms/{roomId}/release-reservation", new { }));
+    }
+
     [HttpGet("/Rooms")]
     [HttpGet("/Rooms/Index")]
     public async Task<IActionResult> Index(
@@ -33,6 +70,9 @@ public class RoomsController : Controller
         decimal? maxPrice = null,
         string? search = null)
     {
+        if (string.IsNullOrEmpty(HttpContext.Session.GetString("AccessToken"))) return RedirectToAction("Login", "Auth");
+        var role = HttpContext.Session.GetString("Role");
+        if (role is not ("ADMIN" or "LANDLORD" or "TENANT")) return RedirectToAction("AccessDenied", "Auth");
         ViewData["Title"] = "Sơ Đồ Phòng Trọ & Chi Nhánh";
 
         var vm = new RoomDashboardViewModel
@@ -71,23 +111,30 @@ public class RoomsController : Controller
                 vm.Grid = roomsResp.Data;
             }
 
-            var waitlistEndpoint = branchId.HasValue && branchId.Value > 0
-                ? $"/api/rooms/waitlist?branchId={branchId.Value}"
-                : "/api/rooms/waitlist";
-
-            var waitlistResp = await _apiClient.GetFromJsonAsync<ApiResponseDto<List<WaitlistItemViewModel>>>(waitlistEndpoint);
-            if (waitlistResp?.Success == true && waitlistResp.Data != null)
+            if (role is "ADMIN" or "LANDLORD")
             {
-                vm.Waitlists = waitlistResp.Data;
+                var waitlistEndpoint = branchId.HasValue && branchId.Value > 0
+                    ? $"/api/rooms/waitlist?branchId={branchId.Value}"
+                    : "/api/rooms/waitlist";
+
+                var waitlistResp = await _apiClient.GetFromJsonAsync<ApiResponseDto<List<WaitlistItemViewModel>>>(waitlistEndpoint);
+                if (waitlistResp?.Success == true && waitlistResp.Data != null)
+                {
+                    vm.Waitlists = waitlistResp.Data;
+                }
             }
         }
+        catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        { return RedirectToAction("Login", "Auth"); }
+        catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        { return RedirectToAction("AccessDenied", "Auth"); }
         catch (HttpRequestException)
         {
-            vm.ErrorMessage = "Không thể kết nối tới Room Service (http://localhost:5002). Vui lòng khởi chạy services/room-service trước.";
+            vm.ErrorMessage = "Chưa tải được dữ liệu phòng trọ. Vui lòng thử lại sau.";
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            vm.ErrorMessage = $"Đã xảy ra lỗi khi tải dữ liệu phòng trọ: {ex.Message}";
+            vm.ErrorMessage = "Chưa tải được dữ liệu phòng trọ. Vui lòng thử lại sau.";
         }
 
         return View(vm);

@@ -9,6 +9,12 @@
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
     var currentTab = Context.Request.Query["tab"].ToString();
+    var roleLabel = role switch {
+        "ADMIN" => "Quản trị",
+        "LANDLORD" => "Chủ trọ",
+        "TENANT" => "Khách thuê",
+        _ => role
+    };
 }
 <!DOCTYPE html>
 <html lang="vi">
@@ -19,61 +25,30 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <style>
-        .sidebar {
-            width: 270px;
-            min-width: 270px;
-            flex-shrink: 0;
-            min-height: 100vh;
-        }
-
-            .sidebar .nav-link {
-                color: #334155;
-                border-radius: 6px;
-                padding: 9px 12px;
-                font-size: 0.9rem;
-                margin-bottom: 2px;
-                display: flex;
-                align-items: center;
-                white-space: nowrap;
-            }
-
-                .sidebar .nav-link:hover {
-                    background-color: #f1f5f9;
-                    color: #0f172a;
-                }
-
-                .sidebar .nav-link.active {
-                    background-color: #0f172a;
-                    color: #ffffff;
-                    font-weight: 500;
-                }
-
-        .sidebar-heading {
-            font-size: 0.72rem;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: #64748b;
-            padding: 12px 12px 4px;
-            white-space: nowrap;
-        }
-    </style>
+    <link rel="stylesheet" href="~/css/portal.css" asp-append-version="true" />
+    @if (role == "TENANT" && currentController != "TenantQuestions")
+    {
+        <link rel="stylesheet" href="~/css/tenant-chat.css" asp-append-version="true" />
+    }
 </head>
-<body class="bg-light">
+<body class="portal-page">
     @if (isAuthenticated)
     {
-    <div class="d-flex">
+    <div class="portal-shell">
         <!-- Sidebar theo phân quyền -->
-        <aside class="sidebar bg-white border-end d-flex flex-column p-3">
-            <a class="d-flex align-items-center text-decoration-none text-dark mb-3 pb-3 border-bottom"
-               asp-controller="Dashboard" asp-action="@(role == "TENANT" ? "TenantHome" : "Index")">
-                <div class="text-nowrap">
-                    <div class="fw-bold lh-sm text-dark" style="letter-spacing: 0.03em;">QUẢN LÝ NHÀ TRỌ</div>
-                    <small class="text-muted" style="font-size: 0.75rem;">Chuỗi Phòng Trọ & Dịch Vụ</small>
-                </div>
-            </a>
-
+        <aside class="offcanvas-lg offcanvas-start portal-sidebar" tabindex="-1"
+               id="portalNavigation" aria-label="Điều hướng">
+            <div class="offcanvas-header">
+                <h2 class="offcanvas-title h6 mb-0">Điều hướng</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="offcanvas"
+                        data-bs-target="#portalNavigation" aria-label="Đóng menu"></button>
+            </div>
+            <div class="offcanvas-body">
+                <a class="portal-brand" asp-controller="Dashboard"
+                   asp-action="@(role == "TENANT" ? "TenantHome" : "Index")">
+                    <span class="portal-brand-icon"><i class="bi bi-buildings" aria-hidden="true"></i></span>
+                    <span><strong>Quản lý nhà trọ</strong><small>@roleLabel</small></span>
+                </a>
             <ul class="nav flex-column flex-grow-1">
                 @if (role == "ADMIN")
                     {
@@ -98,10 +73,17 @@
                 </li>
 
                 <li class="sidebar-heading">Giám sát toàn chuỗi</li>
+                <li class="nav-item"><a class="nav-link @(currentController == "SoaMonitor" ? "active" : "")" asp-controller="SoaMonitor" asp-action="Index">Giao dịch SOA & Phục hồi</a></li>
+                <li class="nav-item">
+                    <a class="nav-link @(currentController == "Rooms" && currentAction == "Map" ? "active" : "")"
+                       href="/Rooms/Map">
+                        Bản đồ tìm trọ gần ĐH
+                    </a>
+                </li>
                 <li class="nav-item">
                     <a class="nav-link @(currentController == "Rooms" && currentTab == "branches" ? "active" : "")"
                        href="/Rooms?tab=branches">
-                        Chuỗi chi nhánh & Bản đồ
+                        Chuỗi chi nhánh &amp; Dãy trọ
                     </a>
                 </li>
                 <li class="nav-item">
@@ -131,13 +113,19 @@
                 <li class="nav-item">
                     <a class="nav-link @(currentController == "Commerce" ? "active" : "")"
                        asp-controller="Commerce" asp-action="Index">
-                        Dịch vụ & Đối soát Lãi/Lỗ
+                        Giám sát dịch vụ nội khu
                     </a>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link @(currentController == "Commerce" && currentTab == "tickets" ? "active" : "")"
-                       href="/Commerce?tab=tickets">
+                       href="/Maintenance/Index">
                         Báo hỏng thiết bị
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link @(currentController == "Knowledge" ? "active" : "")"
+                       asp-controller="Knowledge" asp-action="Index">
+                        Kho tri thức Chatbot
                     </a>
                 </li>
                     }
@@ -153,9 +141,15 @@
 
                 <li class="sidebar-heading">Phòng & Hợp đồng</li>
                 <li class="nav-item">
+                    <a class="nav-link @(currentController == "Rooms" && currentAction == "Map" ? "active" : "")"
+                       href="/Rooms/Map">
+                        Bản đồ tìm trọ gần ĐH
+                    </a>
+                </li>
+                <li class="nav-item">
                     <a class="nav-link @(currentController == "Rooms" && currentTab == "branches" ? "active" : "")"
                        href="/Rooms?tab=branches">
-                        Chi nhánh & Bản đồ
+                        Chi nhánh &amp; Dãy trọ
                     </a>
                 </li>
                 <li class="nav-item">
@@ -193,8 +187,8 @@
 
                 <li class="sidebar-heading">Thương mại & Lãi/Lỗ</li>
                 <li class="nav-item">
-                    <a class="nav-link @(currentController == "Commerce" && currentTab == "expenses" ? "active" : "")"
-                       href="/Commerce?tab=expenses">
+                    <a class="nav-link @(currentController == "SupplierExpenses" ? "active" : "")"
+                       asp-controller="SupplierExpenses" asp-action="Index">
                         Chi phí EVN / Nước / Rác
                     </a>
                 </li>
@@ -205,9 +199,9 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link @(currentController == "Commerce" && currentTab == "profit" ? "active" : "")"
-                       href="/Commerce?tab=profit">
-                        Đối soát Lãi / Lỗ
+                    <a class="nav-link @(currentController == "Profit" ? "active" : "")"
+                       href="/Profit/Index">
+                        Báo cáo lãi/lỗ
                     </a>
                 </li>
 
@@ -222,6 +216,12 @@
                     <a class="nav-link @(currentController == "Auth" && currentAction == "Users" ? "active" : "")"
                        asp-controller="Auth" asp-action="Users">
                         Tài khoản Khách thuê
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link @(currentController == "Knowledge" ? "active" : "")"
+                       asp-controller="Knowledge" asp-action="Index">
+                        Kho tri thức Chatbot
                     </a>
                 </li>
                     }
@@ -261,7 +261,13 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link @(currentController == "Rooms" ? "active" : "")"
+                    <a class="nav-link @(currentController == "Rooms" && currentAction == "Map" ? "active" : "")"
+                       href="/Rooms/Map">
+                        Bản đồ tìm trọ gần ĐH
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link @(currentController == "Rooms" && currentAction != "Map" ? "active" : "")"
                        asp-controller="Rooms" asp-action="Index">
                         Tìm phòng trống khác
                     </a>
@@ -277,29 +283,32 @@
                 </li>
             </ul>
 
-            <div class="border-top pt-3 mt-3">
+            <div class="portal-account">
                 <div class="d-flex align-items-center justify-content-between">
                     <div class="text-truncate me-2">
                         <div class="fw-semibold small text-dark text-truncate">@fullName</div>
-                        <span class="badge bg-secondary" style="font-size: 0.7rem;">@role</span>
+                        <small class="text-muted">@roleLabel</small>
                     </div>
-                    <a class="btn btn-outline-secondary btn-sm" asp-controller="Auth" asp-action="Logout" title="Đăng xuất">
+                    <a class="btn btn-outline-secondary btn-sm" asp-controller="Auth" asp-action="Logout" title="Đăng xuất" aria-label="Đăng xuất">
                         <i class="bi bi-box-arrow-right"></i>
                     </a>
                 </div>
             </div>
+            </div>
         </aside>
 
         <!-- Nội dung chính -->
-        <div class="flex-grow-1 d-flex flex-column min-vh-100" style="min-width: 0;">
-            <header class="bg-white border-bottom px-4 py-3 d-flex justify-content-between align-items-center">
-                <h6 class="mb-0 text-dark fw-semibold">@ViewData["Title"]</h6>
-                <div class="small text-muted">
-                    Vai trò hiện tại: <span class="fw-semibold text-dark">@role</span>
-                </div>
+        <div class="portal-content">
+            <header class="portal-topbar">
+                <button type="button" class="btn d-lg-none portal-menu-button" data-bs-toggle="offcanvas"
+                        data-bs-target="#portalNavigation" aria-controls="portalNavigation" aria-label="Mở menu">
+                    <i class="bi bi-list fs-4" aria-hidden="true"></i>
+                </button>
+                <p class="portal-topbar-title">@ViewData["Title"]</p>
+                <span class="portal-role small">@roleLabel</span>
             </header>
 
-            <main class="p-4 flex-grow-1">
+            <main class="portal-main">
                 @if (TempData["SuccessMessage"] != null)
                     {
                 <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
@@ -330,7 +339,7 @@
                     Hệ Thống Quản Lý Nhà Trọ
                 </a>
                 <div>
-                    <a class="btn btn-dark btn-sm" asp-controller="Auth" asp-action="Login">Đăng nhập</a>
+                    <a class="btn btn-primary btn-sm" asp-controller="Auth" asp-action="Login">Đăng nhập</a>
                 </div>
             </div>
         </nav>
@@ -360,6 +369,11 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    @if (role == "TENANT" && currentController != "TenantQuestions")
+    {
+        <partial name="~/Views/TenantQuestions/_ChatPanel.cshtml" />
+        <script src="~/js/tenant-questions.js" asp-append-version="true" defer></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

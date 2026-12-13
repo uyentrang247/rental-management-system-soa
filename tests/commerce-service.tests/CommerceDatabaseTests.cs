@@ -64,6 +64,8 @@ public class CommerceDatabaseTests : IDisposable
 
         Assert.Equal(3, (await db.UtilityProducts.SingleAsync()).StockQuantity);
         Assert.Equal(20000m, (await db.ServiceOrders.SingleAsync()).UnitPrice);
+        Assert.Equal(10000m, (await db.ServiceOrders.SingleAsync()).UnitCost);
+        Assert.Equal("UNPAID", (await db.ServiceOrders.SingleAsync()).PaymentStatus);
     }
 
     [Fact]
@@ -112,7 +114,7 @@ public class CommerceDatabaseTests : IDisposable
 
         Assert.Empty(await db.UtilityProducts.ToListAsync());
         Assert.Empty(await db.ServiceOrders.ToListAsync());
-        Assert.Equal(2, (await db.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
     }
 
     private async Task<long> SeedAsync(int stock)

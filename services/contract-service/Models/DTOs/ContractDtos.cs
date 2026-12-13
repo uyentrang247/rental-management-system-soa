@@ -84,10 +84,15 @@ public class RenewContractDto
 public class TerminateContractDto
 {
     public DateTime ActualEndDate { get; set; } = DateTime.UtcNow;
+    [Range(0, int.MaxValue)]
     public int FinalElectricReading { get; set; }
+    [Range(0, int.MaxValue)]
     public int FinalWaterReading { get; set; }
+    [Range(0, double.MaxValue)]
     public decimal DamageCompensation { get; set; } = 0; // Bồi thường hư hỏng thiết bị
+    [Range(0, double.MaxValue)]
     public decimal UnpaidInvoiceAmount { get; set; } = 0; // Khấu trừ nợ hóa đơn nếu thỏa thuận trừ cọc
+    [StringLength(500)]
     public string? TerminationNote { get; set; }
 }
 

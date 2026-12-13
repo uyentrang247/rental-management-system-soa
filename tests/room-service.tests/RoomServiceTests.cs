@@ -184,11 +184,11 @@ public class RoomServiceTests : IDisposable
         Assert.False(blocked.Success);
         Assert.Equal(409, blocked.StatusCode);
 
-        // Thanh lý hợp đồng (ReleaseActiveContract = true) -> thành công
+        // Thanh lý hợp đồng (ReleaseActiveContract = true, ActiveContractId = 9001) -> thành công
         var released = await _roomService.UpdateRoomStatusAsync(room.Data.Id, new UpdateRoomStatusDto
         {
             Status = RoomStatuses.Available,
-            ReleaseActiveContract = true
+            ReleaseActiveContract = true, ActiveContractId = 9001
         }, Landlord1);
         Assert.True(released.Success);
         Assert.Equal(RoomStatuses.Available, released.Data!.Status);

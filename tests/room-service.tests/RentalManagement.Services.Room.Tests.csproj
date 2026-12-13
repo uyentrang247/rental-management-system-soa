@@ -18,7 +18,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\room-service\RentalManagement.Services.Room.csproj" />
+    <Compile Include="../Common/ServiceApiFixture.cs" Link="ServiceApiFixture.cs" />
+    <ProjectReference Include="..\..\services\room-service\RentalManagement.Services.Room.csproj" />
   </ItemGroup>
 
 </Project>

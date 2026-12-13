@@ -1,0 +1,44 @@
+@model SoaOperationPage
+@{ ViewData["Title"] = "Giao dịch SOA"; }
+<link rel="stylesheet" href="~/css/soa-monitor.css" asp-append-version="true" />
+<div class="soa-heading">
+    <div><h1>Giao dịch SOA</h1><p>Theo dõi kích hoạt, thanh lý và phục hồi hợp đồng trên toàn chuỗi.</p></div>
+    <a class="btn btn-outline-primary" asp-action="Index" asp-route-status="@Model.FilterStatus" asp-route-contractId="@Model.ContractId" asp-route-page="@Model.Page">Làm mới</a>
+</div>
+<form method="get" class="soa-filters card card-body mb-4">
+    <label for="soaStatus">Kết quả<select class="form-select" name="status" id="soaStatus">
+        <option value="">Tất cả</option>
+        <option value="RUNNING" selected="@(Model.FilterStatus == "RUNNING")">Chưa kết thúc</option>
+        <option value="SUCCEEDED" selected="@(Model.FilterStatus == "SUCCEEDED")">Thành công</option>
+        <option value="FAILED" selected="@(Model.FilterStatus == "FAILED")">Không thành công</option>
+    </select></label>
+    <label for="soaContract">ID hợp đồng<input type="number" min="1" class="form-control" name="contractId" id="soaContract" value="@Model.ContractId" placeholder="Tất cả hợp đồng" /></label>
+    <button class="btn btn-primary">Lọc giao dịch</button>
+    <span class="text-muted align-self-center">@Model.Total giao dịch</span>
+</form>
+@if (Model.Items.Count == 0)
+{
+    <section class="card card-body soa-empty"><h2 class="h5">Chưa có giao dịch phù hợp</h2><p>Thực hiện kích hoạt, thanh lý hoặc phục hồi hợp đồng để xem nhật ký. Những thao tác trước khi tính năng được bật không có lịch sử.</p><a asp-controller="Contracts" asp-action="Index">Mở danh sách hợp đồng</a></section>
+}
+else
+{
+    <div class="card table-responsive">
+        <table class="table align-middle mb-0 soa-table"><thead><tr><th>Thời gian (VN)</th><th>Giao dịch</th><th>Hợp đồng</th><th>Kết quả</th><th>Thời gian xử lý</th><th>Bước dịch vụ</th><th></th></tr></thead><tbody>
+        @foreach (var item in Model.Items)
+        {
+            <tr><td>@item.StartedAt.AddHours(7).ToString("dd/MM HH:mm:ss")</td>
+            <td><strong>@item.KindText</strong><small class="d-block font-monospace">@item.Id[..8]</small></td>
+            <td><a asp-controller="Contracts" asp-action="Details" asp-route-id="@item.ContractId">#@item.ContractId</a></td>
+            <td><span class="soa-state @SoaOperationView.StateClass(item.Status)">@item.StatusText</span></td>
+            <td>@(item.FinishedAt.HasValue ? $"{item.DurationMs:N0} ms" : "Chưa kết thúc")</td>
+            <td>@item.StepCount bước @if (item.FailedSteps > 0) { <span class="text-danger">· @item.FailedSteps không đạt</span> }</td>
+            <td><a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@item.Id" aria-label="Xem giao dịch @item.Id">Xem timeline</a></td></tr>
+        }
+        </tbody></table>
+    </div>
+}
+<nav aria-label="Phân trang giao dịch" class="d-flex gap-3 align-items-center mt-3">
+    @if (Model.Page > 1) { <a class="btn btn-outline-secondary" asp-route-status="@Model.FilterStatus" asp-route-contractId="@Model.ContractId" asp-route-page="@(Model.Page - 1)">Trang trước</a> }
+    <span>Trang @Model.Page</span>
+    @if ((long)Model.Page * Model.PageSize < Model.Total) { <a class="btn btn-outline-primary" asp-route-status="@Model.FilterStatus" asp-route-contractId="@Model.ContractId" asp-route-page="@(Model.Page + 1)">Trang sau</a> }
+</nav>

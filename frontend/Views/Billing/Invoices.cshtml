@@ -129,28 +129,32 @@
                             <td><span class="badge @badge">@inv.Status</span></td>
                             <td class="text-center text-nowrap">
                                 <button class="btn btn-sm btn-outline-secondary me-1"
-                                        onclick="showDetailModal(@inv.Id, '@inv.InvoiceCode','@inv.RoomCode','@inv.TenantName','@inv.Status',@((long)inv.TotalAmount),@((long)inv.PaidAmount),'@inv.RoomCharge.ToString("N0")','@inv.ElectricityCharge.ToString("N0")','@inv.WaterCharge.ToString("N0")','@inv.ServiceCharge.ToString("N0")','@inv.TotalAmount.ToString("N0")','@inv.PaidAmount.ToString("N0")','@inv.RemainingAmount.ToString("N0")','@inv.DueDate.ToString("dd/MM/yyyy")','@(inv.Notes ?? "")')">
+                                        data-invoice-action="detail"
+                                        data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RoomCode, inv.TenantName, inv.Status, (long)inv.TotalAmount, (long)inv.PaidAmount, inv.RoomCharge.ToString("N0"), inv.ElectricityCharge.ToString("N0"), inv.WaterCharge.ToString("N0"), inv.ServiceCharge.ToString("N0"), inv.TotalAmount.ToString("N0"), inv.PaidAmount.ToString("N0"), inv.RemainingAmount.ToString("N0"), inv.DueDate.ToString("dd/MM/yyyy"), inv.Notes ?? "" })">
                                     Chi tiết
                                 </button>
                                 @if (inv.Status != "PAID")
                                 {
                                     <button class="btn btn-sm btn-outline-info me-1"
-                                            onclick="showQrModal('@inv.InvoiceCode', '@inv.RoomCode', '@inv.RemainingAmount.ToString("N0")', '@inv.VietQrImageUrl')">
+                                            data-invoice-action="qr"
+                                            data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.InvoiceCode, inv.RoomCode, inv.RemainingAmount.ToString("N0"), inv.VietQrImageUrl })">
                                         VietQR
                                     </button>
                                     @if (isManager)
                                     {
                                         <button class="btn btn-sm btn-success me-1"
-                                                onclick="showPayModal(@inv.Id, '@inv.InvoiceCode', @((long)inv.RemainingAmount))">
+                                                data-invoice-action="pay"
+                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, (long)inv.RemainingAmount })">
                                             Thu tiền
                                         </button>
                                         <button class="btn btn-sm btn-outline-primary me-1"
-                                                onclick="openEditInvoiceModal(@inv.Id, '@inv.InvoiceCode', @((long)inv.ServiceCharge), '@(inv.Notes ?? "")')">
+                                                data-invoice-action="edit"
+                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, (long)inv.ServiceCharge, inv.Notes ?? "" })">
                                             Sửa
                                         </button>
                                         @if (inv.PaidAmount == 0)
                                         {
-                                            <form method="post" asp-action="DeleteInvoice" class="d-inline" onsubmit="return confirm('Xóa hóa đơn @inv.InvoiceCode?');">
+                                            <form method="post" asp-action="DeleteInvoice" class="d-inline" onsubmit="return confirm('Xóa hóa đơn này?');">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@inv.Id" />
                                                 <button type="submit" class="btn btn-sm btn-outline-danger">Xóa</button>
@@ -379,6 +383,13 @@
 
 @section Scripts {
     <script>
+        document.querySelectorAll('[data-invoice-action]').forEach(button => {
+            button.addEventListener('click', () => {
+                const actions = { detail: showDetailModal, qr: showQrModal, pay: showPayModal, edit: openEditInvoiceModal };
+                const action = actions[button.dataset.invoiceAction];
+                if (action) action(...JSON.parse(button.dataset.args));
+            });
+        });
         function fillFromMeter(sel) {
               if (!sel.value) {
                   document.getElementById('invRoomId').value = '';
@@ -446,20 +457,23 @@
                     return;
                 }
 
-                tbody.innerHTML = list.map((p, idx) => {
-                    const methodBadge = p.paymentMethod === 'VIETQR'
-                        ? '<span class="badge bg-info text-dark">VietQR</span>'
-                        : '<span class="badge bg-secondary">Tiền mặt</span>';
+                tbody.replaceChildren();
+                list.forEach((p, idx) => {
                     const timeStr = new Date(p.paidAt).toLocaleString('vi-VN');
                     const amountStr = Number(p.amount).toLocaleString('vi-VN') + ' đ';
-                    return `<tr>
-                        <td class="text-center fw-semibold">${list.length - idx}</td>
-                        <td>${timeStr}</td>
-                        <td>${methodBadge}</td>
-                        <td class="text-end fw-bold text-success">+${amountStr}</td>
-                        <td>${p.notes || '-'}</td>
-                    </tr>`;
-                }).join('');
+                    const row = document.createElement('tr');
+                    const values = [list.length - idx, timeStr,
+                        p.paymentMethod === 'VIETQR' ? 'VietQR' : 'Tiền mặt',
+                        '+' + amountStr, p.notes || '-'];
+                    values.forEach((value, index) => {
+                        const cell = document.createElement('td');
+                        cell.textContent = String(value);
+                        if (index === 0) cell.className = 'text-center fw-semibold';
+                        if (index === 3) cell.className = 'text-end fw-bold text-success';
+                        row.appendChild(cell);
+                    });
+                    tbody.appendChild(row);
+                });
             } catch (err) {
                 tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger py-3">Không tải được lịch sử thanh toán.</td></tr>';
             }

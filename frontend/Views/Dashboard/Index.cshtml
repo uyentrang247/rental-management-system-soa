@@ -1,175 +1,94 @@
-@model RentalManagement.Frontend.Models.DashboardSummaryViewModel
+@model DashboardSummaryViewModel
+@if (ViewData["PartialData"] is true)
+{
+    <div class="alert alert-warning" role="alert">Một số dịch vụ chưa tải được dữ liệu. Các chỉ số 0 dưới đây có thể chưa đầy đủ. Vui lòng thử tải lại trang.</div>
+}
 @using Microsoft.AspNetCore.Http
 @inject IHttpContextAccessor HttpContextAccessor
 @{
     var role = HttpContextAccessor.HttpContext?.Session.GetString("Role");
     var fullName = HttpContextAccessor.HttpContext?.Session.GetString("FullName");
     var isAdmin = role == "ADMIN";
-    ViewData["Title"] = isAdmin ? "Tổng Quan Hệ Thống" : "Tổng Quan Kinh Doanh";
+    ViewData["Title"] = isAdmin ? "Tổng quan hệ thống" : "Tổng quan kinh doanh";
     var occupancyRate = Model.TotalRooms > 0
         ? Math.Round((double)Model.OccupiedRooms * 100 / Model.TotalRooms, 1)
         : 0;
+    var metrics = new[]
+    {
+        (Label: "Chi nhánh", Value: Model.TotalBranches, Icon: "bi-buildings", Detail: "Đang hoạt động"),
+        (Label: "Phòng trọ", Value: Model.TotalRooms, Icon: "bi-door-open",
+            Detail: $"Lấp đầy {occupancyRate}% · {Model.AvailableRooms} trống · {Model.MaintenanceRooms} đang sửa"),
+        (Label: "Hợp đồng hiệu lực", Value: Model.ActiveContracts, Icon: "bi-file-earmark-text",
+            Detail: $"{Model.WaitlistCount} khách chờ phòng"),
+        (Label: "Hóa đơn chưa thu", Value: Model.UnpaidInvoices, Icon: "bi-receipt",
+            Detail: $"{Model.OpenTickets} phiếu báo hỏng đang mở")
+    };
 }
 
 @if (ViewBag.ErrorMessage != null)
 {
-    <div class="alert alert-warning py-2 small">@ViewBag.ErrorMessage</div>
+    <div class="alert alert-warning" role="alert">@ViewBag.ErrorMessage</div>
 }
 
-<!-- Giới thiệu ngắn gọn hệ thống -->
-<div class="card border shadow-sm mb-4">
-    <div class="card-body px-4 py-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+<section class="portal-summary mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
-            <h5 class="fw-bold text-dark mb-1">
-                @(isAdmin ? "Quản Trị Hệ Thống Nhà Trọ" : "Bảng Điều Hành Nhà Trọ")
-            </h5>
-            <p class="text-muted small mb-0">
-                Xin chào <strong>@fullName</strong>. Hệ thống hỗ trợ quản lý chuỗi chi nhánh trọ, hợp đồng nhiều người ở, chốt điện nước – VietQR, dịch vụ tiện ích nội khu và đối soát lãi/lỗ hàng tháng.
-            </p>
+            <h1>@ViewData["Title"]</h1>
+            <p>Xin chào, <strong>@fullName</strong>.</p>
         </div>
-        <div class="text-nowrap">
-            <a asp-controller="Auth" asp-action="Users" class="btn btn-dark btn-sm">
-                Tài khoản (@Model.TotalUsers)
-            </a>
-        </div>
+        <a asp-controller="Rooms" asp-action="Index" class="btn btn-primary">
+            <i class="bi bi-door-open me-1" aria-hidden="true"></i> Xem phòng trọ
+        </a>
     </div>
-</div>
+</section>
 
-<!-- 4 chỉ số vận hành chính -->
-<div class="row g-3 mb-4">
-    <div class="col-sm-6 col-xl-3">
-        <div class="card border shadow-sm h-100">
-            <div class="card-body">
-                <div class="text-muted small mb-1">Chi nhánh / Dãy trọ</div>
-                <div class="fs-3 fw-bold text-dark">@Model.TotalBranches</div>
-                <div class="small text-muted mt-1">Đang hoạt động trên hệ thống</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-sm-6 col-xl-3">
-        <div class="card border shadow-sm h-100">
-            <div class="card-body">
-                <div class="text-muted small mb-1">Phòng trọ (Lấp đầy @occupancyRate%)</div>
-                <div class="fs-3 fw-bold text-dark">@Model.TotalRooms</div>
-                <div class="small text-muted mt-1">
-                    Đang thuê: @Model.OccupiedRooms · Trống: @Model.AvailableRooms · Sửa: @Model.MaintenanceRooms
+<section aria-labelledby="overviewHeading" class="mb-4">
+    <h2 id="overviewHeading" class="portal-section-title">Tình hình vận hành</h2>
+    <div class="row g-3">
+        @foreach (var metric in metrics)
+        {
+            <div class="col-sm-6 col-xl-3">
+                <div class="portal-metric">
+                    <span class="portal-metric-icon mb-2"><i class="bi @metric.Icon" aria-hidden="true"></i></span>
+                    <dl class="mb-0">
+                        <dt>@metric.Label</dt>
+                        <dd>@metric.Value</dd>
+                    </dl>
+                    <p>@metric.Detail</p>
                 </div>
             </div>
-        </div>
+        }
     </div>
-    <div class="col-sm-6 col-xl-3">
-        <div class="card border shadow-sm h-100">
-            <div class="card-body">
-                <div class="text-muted small mb-1">Hợp đồng hiệu lực</div>
-                <div class="fs-3 fw-bold text-dark">@Model.ActiveContracts</div>
-                <div class="small text-muted mt-1">Chờ phòng trống: @Model.WaitlistCount</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-sm-6 col-xl-3">
-        <div class="card border shadow-sm h-100">
-            <div class="card-body">
-                <div class="text-muted small mb-1">Hóa đơn chưa thu</div>
-                <div class="fs-3 fw-bold text-dark">@Model.UnpaidInvoices</div>
-                <div class="small text-muted mt-1">Sự cố đang mở: @Model.OpenTickets</div>
-            </div>
-        </div>
-    </div>
-</div>
+</section>
 
-<!-- Chức năng hệ thống & Quy trình -->
-<div class="row g-4">
-    <div class="col-lg-8">
-        <div class="card border shadow-sm h-100">
-            <div class="card-header bg-white fw-semibold py-3">
-                Chức Năng Chính Của Hệ Thống
-            </div>
-            <div class="card-body">
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <div class="border rounded p-3 h-100">
-                            <div class="fw-semibold text-dark mb-1">
-                                Chi nhánh &amp; Phòng trọ
-                            </div>
-                            <p class="small text-muted mb-2">
-                                Quản lý nhiều dãy trọ theo địa điểm, bản đồ gần trường, theo dõi phòng trống/đang thuê và danh sách chờ phòng.
-                            </p>
-                            <a href="/Rooms?tab=branches" class="small fw-medium text-dark text-decoration-none">Đi tới Chi nhánh &amp; Phòng →</a>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="border rounded p-3 h-100">
-                            <div class="fw-semibold text-dark mb-1">
-                                Khách thuê &amp; Hợp đồng
-                            </div>
-                            <p class="small text-muted mb-2">
-                                Quản lý hợp đồng nhiều người ở chung phòng, tự động cấp tài khoản khi kích hoạt và khóa khi thanh lý.
-                            </p>
-                            <a asp-controller="Contracts" asp-action="Index" class="small fw-medium text-dark text-decoration-none">Đi tới Hợp đồng →</a>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="border rounded p-3 h-100">
-                            <div class="fw-semibold text-dark mb-1">
-                                Điện nước &amp; Hóa đơn VietQR
-                            </div>
-                            <p class="small text-muted mb-2">
-                                Chốt số điện nước hàng kỳ, tạo hóa đơn kèm mã VietQR chuyển khoản, hỗ trợ trả từng phần và theo dõi nợ.
-                            </p>
-                            <a asp-controller="Billing" asp-action="Index" class="small fw-medium text-dark text-decoration-none">Đi tới Hóa đơn →</a>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="border rounded p-3 h-100">
-                            <div class="fw-semibold text-dark mb-1">
-                                Dịch vụ Nội khu &amp; Lãi/Lỗ
-                            </div>
-                            <p class="small text-muted mb-2">
-                                Cung cấp nước uống, wifi, dọn vệ sinh; ghi nhận chi phí EVN/nhà cung cấp để tính lợi nhuận thực tế.
-                            </p>
-                            <a asp-controller="Commerce" asp-action="Index" class="small fw-medium text-dark text-decoration-none">Đi tới Thương mại &amp; Báo cáo →</a>
-                        </div>
-                    </div>
-                </div>
+<div class="row g-3">
+    <section class="col-lg-7" aria-labelledby="quickHeading">
+        <div class="portal-dashboard-panel">
+            <h2 id="quickHeading" class="portal-section-title">Truy cập nhanh</h2>
+            <div class="row g-2">
+                <div class="col-sm-6"><a asp-controller="Rooms" asp-action="Index" asp-route-tab="branches" class="portal-quick-link"><i class="bi bi-buildings" aria-hidden="true"></i> Chi nhánh</a></div>
+                <div class="col-sm-6"><a asp-controller="Contracts" asp-action="Index" class="portal-quick-link"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> Hợp đồng</a></div>
+                <div class="col-sm-6"><a asp-controller="Billing" asp-action="Index" class="portal-quick-link"><i class="bi bi-receipt" aria-hidden="true"></i> Hóa đơn</a></div>
+                <div class="col-sm-6"><a asp-controller="Commerce" asp-action="Index" class="portal-quick-link"><i class="bi bi-basket" aria-hidden="true"></i> Tiện ích nội khu</a></div>
             </div>
         </div>
-    </div>
-
-    <div class="col-lg-4">
-        <div class="card border shadow-sm mb-3">
-            <div class="card-header bg-white fw-semibold py-3">
-                Tài Khoản Hệ Thống
+    </section>
+    <section class="col-lg-5" aria-labelledby="accountsHeading">
+        <div class="portal-dashboard-panel">
+            <div class="d-flex align-items-baseline justify-content-between gap-2">
+                <h2 id="accountsHeading" class="portal-section-title">@(isAdmin ? "Tài khoản hệ thống" : "Khách thuê của bạn")</h2>
+                @if (isAdmin) { <a asp-controller="Auth" asp-action="Users" class="link-success small">Xem tài khoản</a> }
+                else { <a asp-controller="Tenants" asp-action="Index" class="link-success small">Xem hồ sơ</a> }
             </div>
-            <ul class="list-group list-group-flush small">
-                <li class="list-group-item d-flex justify-content-between">
-                    <span class="text-muted">Tổng tài khoản</span>
-                    <strong>@Model.TotalUsers</strong>
-                </li>
-                <li class="list-group-item d-flex justify-content-between">
-                    <span class="text-muted">Đang hoạt động</span>
-                    <strong class="text-success">@Model.ActiveUsers</strong>
-                </li>
-                <li class="list-group-item d-flex justify-content-between">
-                    <span class="text-muted">Chủ trọ / Quản lý</span>
-                    <strong>@Model.LandlordCount</strong>
-                </li>
-                <li class="list-group-item d-flex justify-content-between">
-                    <span class="text-muted">Khách thuê</span>
-                    <strong>@Model.TenantCount</strong>
-                </li>
-            </ul>
+            <dl class="portal-account-stats mb-0">
+                @if (isAdmin)
+                {
+                <div><dt>Tổng tài khoản</dt><dd>@Model.TotalUsers</dd></div>
+                <div><dt>Đang hoạt động</dt><dd>@Model.ActiveUsers</dd></div>
+                <div><dt>Chủ trọ và quản lý</dt><dd>@Model.LandlordCount</dd></div>
+                }
+                <div><dt>@(isAdmin ? "Khách thuê" : "Hồ sơ khách thuê thuộc chuỗi")</dt><dd>@Model.TenantCount</dd></div>
+            </dl>
         </div>
-
-        <div class="card border shadow-sm">
-            <div class="card-header bg-white fw-semibold py-3">
-                Quy Trình Vận Hành
-            </div>
-            <div class="card-body small text-muted">
-                <div class="mb-2"><strong class="text-dark">1.</strong> Thiết lập chi nhánh và danh sách phòng.</div>
-                <div class="mb-2"><strong class="text-dark">2.</strong> Lập hợp đồng để hệ thống cấp tài khoản khách thuê.</div>
-                <div class="mb-2"><strong class="text-dark">3.</strong> Chốt điện nước, phát hành hóa đơn VietQR hàng tháng.</div>
-                <div><strong class="text-dark">4.</strong> Thu tiền, xử lý báo hỏng và đối soát lãi/lỗ.</div>
-            </div>
-        </div>
-    </div>
+    </section>
 </div>

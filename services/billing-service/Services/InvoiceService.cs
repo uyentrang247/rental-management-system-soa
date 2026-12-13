@@ -27,16 +27,21 @@ public class InvoiceService : IInvoiceService
     private readonly BillingDbContext _db;
     private readonly IVietQrService _vietQrService;
     private readonly IExternalServiceClient _externalClient;
+    private readonly BillingRoomAccess? _access;
 
-    public InvoiceService(BillingDbContext db, IVietQrService vietQrService, IExternalServiceClient externalClient)
+    public InvoiceService(BillingDbContext db, IVietQrService vietQrService, IExternalServiceClient externalClient, BillingRoomAccess? access = null)
     {
         _db = db;
         _vietQrService = vietQrService;
         _externalClient = externalClient;
+        _access = access;
     }
 
     public async Task<ApiResponse<InvoiceDto>> GenerateMonthlyInvoiceAsync(GenerateInvoiceRequest request)
     {
+        var allowed = _access is null ? null : await _access.RoomIdsAsync();
+        if (allowed is not null && !allowed.Contains(request.RoomId))
+            return ApiResponse<InvoiceDto>.Fail("Không có quyền truy cập phòng hoặc chưa xác minh được quyền.", 403);
         var existingInvoice = await _db.Invoices.AnyAsync(i =>
             !i.IsDeleted &&
             i.RoomId == request.RoomId &&
@@ -57,7 +62,9 @@ public class InvoiceService : IInvoiceService
 
         var snapshot = await _externalClient.GetRoomContractSnapshotAsync(request, meter.RoomCode);
         // UC-02: Chỉ lập hóa đơn cho phòng đang có hợp đồng ACTIVE (đang có người ở)
-        if (snapshot.ContractServiceReachable && !snapshot.HasActiveContract)
+        if (!snapshot.ContractServiceReachable)
+            return ApiResponse<InvoiceDto>.Fail("Chưa thể xác minh hợp đồng với dịch vụ Contract. Vui lòng thử lại, hóa đơn chưa được tạo.", 503);
+        if (!snapshot.HasActiveContract)
             return ApiResponse<InvoiceDto>.Fail($"Phòng {meter.RoomCode} hiện không có hợp đồng đang hiệu lực (ACTIVE), không thể lập hóa đơn.", 400);
 
         var elecUsed = meter.ElectricityNew - meter.ElectricityOld;
@@ -121,6 +128,9 @@ public class InvoiceService : IInvoiceService
             .OrderBy(m => m.RoomCode)
             .ToListAsync();
 
+        var allowed = _access is null ? null : await _access.RoomIdsAsync();
+        if (allowed is not null) meters = meters.Where(m => allowed.Contains(m.RoomId)).ToList();
+
         if (!meters.Any())
             return ApiResponse<BatchGenerateInvoiceResultDto>.Fail(
                 $"Chưa có phòng nào chốt chỉ số điện nước kỳ {request.BillingMonth}/{request.BillingYear}.", 400);
@@ -179,6 +189,8 @@ public class InvoiceService : IInvoiceService
 
     public async Task<ApiResponse<InvoiceDto>> UpdateInvoiceAsync(long id, UpdateInvoiceRequest request)
     {
+        var access = await GetInvoiceByIdAsync(id, null, UserRoles.Admin);
+        if (!access.Success) return access;
         var invoice = await _db.Invoices.FirstOrDefaultAsync(i => i.Id == id && !i.IsDeleted);
         if (invoice == null)
             return ApiResponse<InvoiceDto>.Fail("Không tìm thấy hóa đơn.", 404);
@@ -213,6 +225,8 @@ public class InvoiceService : IInvoiceService
 
     public async Task<ApiResponse<bool>> DeleteInvoiceAsync(long id)
     {
+        var access = await GetInvoiceByIdAsync(id, null, UserRoles.Admin);
+        if (!access.Success) return ApiResponse<bool>.Fail(access.Message, access.StatusCode);
         var invoice = await _db.Invoices.FirstOrDefaultAsync(i => i.Id == id && !i.IsDeleted);
         if (invoice == null)
             return ApiResponse<bool>.Fail("Không tìm thấy hóa đơn.", 404);
@@ -229,6 +243,9 @@ public class InvoiceService : IInvoiceService
     public async Task<ApiResponse<List<InvoiceDto>>> GetInvoicesAsync(long? currentUserId, string role, int? month = null, int? year = null, string? status = null)
     {
         var query = _db.Invoices.Where(i => !i.IsDeleted);
+
+        var allowed = _access is null ? null : await _access.RoomIdsAsync();
+        if (allowed is not null) query = query.Where(i => allowed.Contains(i.RoomId));
 
         if (role == UserRoles.Tenant && currentUserId.HasValue)
         {
@@ -253,6 +270,10 @@ public class InvoiceService : IInvoiceService
         var invoice = await _db.Invoices.FirstOrDefaultAsync(i => i.Id == id && !i.IsDeleted);
         if (invoice == null)
             return ApiResponse<InvoiceDto>.Fail("Không tìm thấy hóa đơn.", 404);
+
+        var allowed = _access is null ? null : await _access.RoomIdsAsync();
+        if (allowed is not null && !allowed.Contains(invoice.RoomId))
+            return ApiResponse<InvoiceDto>.Fail("Không có quyền truy cập hóa đơn hoặc chưa xác minh được quyền.", 403);
 
         if (role == UserRoles.Tenant && currentUserId.HasValue && invoice.TenantUserId != currentUserId.Value)
             return ApiResponse<InvoiceDto>.Fail("Bạn không có quyền xem hóa đơn này.", 403);

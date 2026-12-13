@@ -1,7 +1,8 @@
 @model RentalManagement.Frontend.Models.RoomDashboardViewModel
 @using System.Globalization
 @{
-    ViewData["Title"] = "Sơ Đồ Phòng Trọ & Danh Sách Chờ";
+    var canManage = Context.Session.GetString("Role") is "ADMIN" or "LANDLORD";
+    ViewData["Title"] = canManage ? "Sơ đồ phòng trọ & danh sách chờ" : "Xem phòng trọ";
     var viCulture = new CultureInfo("vi-VN");
     string FormatMoney(decimal amount) => string.Format(viCulture, "{0:N0} ₫", amount);
 
@@ -11,6 +12,14 @@
         "OCCUPIED" => "room-card-occupied",
         "MAINTENANCE" => "room-card-maintenance",
         _ => "room-card-inactive"
+    };
+
+    string GetPastelPillClass(string status) => status?.ToUpperInvariant() switch
+    {
+        "AVAILABLE" => "pill-available",
+        "OCCUPIED" => "pill-occupied",
+        "MAINTENANCE" => "pill-maintenance",
+        _ => "pill-inactive"
     };
 
     string GetStatusLabel(string status) => status?.ToUpperInvariant() switch
@@ -24,11 +33,11 @@
 
     string GetWaitlistBadgeClass(string status) => status?.ToUpperInvariant() switch
     {
-        "WAITING" => "bg-primary",
-        "CONTACTED" => "bg-info text-dark",
-        "CONVERTED" => "bg-success",
-        "CANCELLED" => "bg-secondary",
-        _ => "bg-dark"
+        "WAITING" => "pill-maintenance",
+        "CONTACTED" => "pill-inactive",
+        "CONVERTED" => "pill-available",
+        "CANCELLED" => "pill-occupied",
+        _ => "pill-inactive"
     };
 
     string GetWaitlistLabel(string status) => status?.ToUpperInvariant() switch
@@ -42,92 +51,209 @@
 }
 
 <style>
+    /* Card thống kê đầu trang */
     .stat-card {
-        border: 0;
+        border: 1px solid var(--portal-line);
         border-radius: 12px;
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
-        transition: transform 0.15s ease;
+        background-color: #ffffff;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
     .stat-card:hover {
         transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
     }
+
+    /* Thẻ phòng trọ chuẩn SaaS */
     .room-card {
+        background-color: #ffffff;
+        border: 1px solid var(--portal-line);
         border-radius: 12px;
-        border-width: 2px;
-        border-style: solid;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
         transition: transform 0.15s ease, box-shadow 0.15s ease;
         overflow: hidden;
+        position: relative;
     }
     .room-card:hover {
         transform: translateY(-3px);
-        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
     }
-    .room-card-available {
-        border-color: #198754;
-        background-color: #f4fbf7;
+
+    /* Dải màu Accent 3px trên đỉnh thẻ phòng */
+    .room-card::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
     }
-    .room-card-available .room-card-header {
-        background-color: #198754;
-        color: #fff;
+    .room-card-available::before { background-color: #10b981; }
+    .room-card-occupied::before { background-color: #f43f5e; }
+    .room-card-maintenance::before { background-color: #f59e0b; }
+    .room-card-inactive::before { background-color: #94a3b8; }
+
+    /* Header của thẻ phòng: Nền trắng sạch, chữ xám đen */
+    .room-card-header {
+        background-color: #ffffff;
+        border-bottom: 1px solid #f1f5f9;
+        padding: 12px 16px;
     }
-    .room-card-occupied {
-        border-color: #dc3545;
-        background-color: #fff5f6;
+    .room-card-header .room-code {
+        color: var(--portal-ink);
+        font-weight: 700;
+        font-size: 1.15rem;
     }
-    .room-card-occupied .room-card-header {
-        background-color: #dc3545;
-        color: #fff;
+    .room-card-header .room-sub {
+        color: var(--portal-muted);
+        font-size: 0.82rem;
     }
-    .room-card-maintenance {
-        border-color: #ffc107;
-        background-color: #fffcf0;
+
+    /* Badge trạng thái phong cách Pastel (Viên thuốc) */
+    .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 3px 10px;
+        border-radius: 9999px;
+        border-width: 1px;
+        border-style: solid;
+        white-space: nowrap;
     }
-    .room-card-maintenance .room-card-header {
-        background-color: #ffc107;
-        color: #212529;
-    }
-    .room-card-inactive {
-        border-color: #6c757d;
-        background-color: #f8f9fa;
-    }
-    .room-card-inactive .room-card-header {
-        background-color: #6c757d;
-        color: #fff;
-    }
-    .legend-dot {
-        display: inline-block;
-        width: 12px;
-        height: 12px;
+    .status-pill-dot {
+        width: 6px;
+        height: 6px;
         border-radius: 50%;
-        margin-right: 6px;
     }
+
+    /* Màu Badge Pastel mềm mại */
+    .pill-available {
+        background-color: #ecfdf5;
+        color: #065f46;
+        border-color: #a7f3d0;
+    }
+    .pill-available .status-pill-dot { background-color: #10b981; }
+
+    .pill-occupied {
+        background-color: #fff1f2;
+        color: #9f1239;
+        border-color: #fecdd3;
+    }
+    .pill-occupied .status-pill-dot { background-color: #f43f5e; }
+
+    .pill-maintenance {
+        background-color: #fffbeb;
+        color: #92400e;
+        border-color: #fde68a;
+    }
+    .pill-maintenance .status-pill-dot { background-color: #f59e0b; }
+
+    .pill-inactive {
+        background-color: var(--portal-bg);
+        color: var(--portal-muted);
+        border-color: var(--portal-line);
+    }
+    .pill-inactive .status-pill-dot { background-color: #94a3b8; }
+
+    /* Nút bấm phong cách ChatGPT / Minimalist */
+    .btn-chatgpt-primary {
+        background-color: var(--portal-ink);
+        color: #ffffff;
+        border: 1px solid var(--portal-ink);
+        border-radius: 8px;
+        font-weight: 500;
+        padding: 6px 14px;
+        transition: all 0.15s ease;
+    }
+    .btn-chatgpt-primary:hover {
+        background-color: var(--portal-primary-dark);
+        color: #ffffff;
+        border-color: var(--portal-primary-dark);
+    }
+
+    .btn-chatgpt-secondary {
+        background-color: #ffffff;
+        color: var(--portal-muted);
+        border: 1px solid var(--portal-line);
+        border-radius: 8px;
+        font-weight: 500;
+        padding: 6px 14px;
+        transition: all 0.15s ease;
+    }
+    .btn-chatgpt-secondary:hover {
+        background-color: var(--portal-bg);
+        color: var(--portal-ink);
+        border-color: #cbd5e1;
+    }
+
+    /* Nút đổi trạng thái nhanh (Quick action) */
     .quick-status-btn {
         font-size: 0.72rem;
-        padding: 0.2rem 0.45rem;
+        padding: 4px 8px;
+        border-radius: 6px;
+        background-color: var(--portal-bg);
+        color: var(--portal-muted);
+        border: 1px solid var(--portal-line);
+        transition: all 0.15s ease;
+        white-space: nowrap;
+    }
+    .quick-status-btn:hover,
+    .quick-status-btn.active {
+        background-color: var(--portal-ink);
+        color: #ffffff;
+        border-color: var(--portal-ink);
+    }
+
+    .text-slate-900 { color: var(--portal-ink); }
+    .text-slate-600 { color: var(--portal-muted); }
+    .text-slate-500 { color: var(--portal-muted); }
+
+    .saas-card {
+        background-color: #ffffff;
+        border: 1px solid var(--portal-line);
+        border-radius: 12px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .legend-dot {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        margin-right: 6px;
     }
 </style>
 
 <!-- Header -->
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
     <div>
-        <h3 class="fw-bold mb-1">Quản Lý Phòng Trọ &amp; Sơ Đồ Trực Quan</h3>
-        <p class="text-muted mb-0">Theo dõi chi nhánh, trạng thái phòng theo màu và danh sách khách xếp hàng chờ thuê.</p>
+        <h3 class="fw-bold mb-1 text-slate-900">@(canManage ? "Quản lý phòng trọ & sơ đồ trực quan" : "Xem phòng trọ")</h3>
+        <p class="text-slate-500 mb-0">@(canManage ? "Theo dõi chi nhánh, trạng thái phòng và danh sách chờ thuê." : "Xem thông tin phòng, chi nhánh và đăng ký chờ thuê.")</p>
     </div>
     <div class="d-flex gap-2">
-        <button type="button" class="btn btn-outline-primary" onclick="openBranchModal()">
+        <a href="/Rooms/Map" class="btn btn-outline-success">
+            <i class="bi bi-geo-alt-fill me-1"></i>Bản đồ tìm trọ
+        </a>
+        @if (canManage)
+        {
+        <button type="button" class="btn btn-chatgpt-secondary" onclick="openBranchModal()">
             + Thêm Chi Nhánh
         </button>
-        <button type="button" class="btn btn-primary" onclick="openRoomModal()">
+        <button type="button" class="btn btn-chatgpt-primary" onclick="openRoomModal()">
             + Thêm Phòng Mới
         </button>
+        }
     </div>
+
 </div>
 
 @if (!string.IsNullOrEmpty(Model.ErrorMessage))
 {
     <div class="alert alert-danger d-flex align-items-center" role="alert">
         <div>
-            <strong>Lỗi kết nối dịch vụ:</strong> @Model.ErrorMessage
+            <strong>Chưa tải được dữ liệu:</strong> @Model.ErrorMessage
         </div>
     </div>
 }
@@ -135,33 +261,41 @@
 <!-- Thống kê nhanh -->
 <div class="row g-3 mb-4">
     <div class="col-6 col-md-4 col-lg">
-        <div class="card stat-card bg-white p-3">
-            <div class="text-muted small fw-semibold">Tổng số phòng</div>
-            <div class="fs-3 fw-bold text-dark">@Model.Grid.TotalRooms</div>
+        <div class="card stat-card p-3">
+            <div class="text-slate-500 small fw-semibold">Tổng số phòng</div>
+            <div class="fs-3 fw-bold text-slate-900">@Model.Grid.TotalRooms</div>
         </div>
     </div>
     <div class="col-6 col-md-4 col-lg">
-        <div class="card stat-card border-start border-4 border-success bg-white p-3">
-            <div class="text-success small fw-semibold">Phòng trống (Xanh)</div>
-            <div class="fs-3 fw-bold text-success">@Model.Grid.AvailableCount</div>
+        <div class="card stat-card p-3">
+            <div class="small fw-semibold text-slate-600 d-flex align-items-center">
+                <span class="legend-dot" style="background-color:#10b981;"></span>Phòng trống
+            </div>
+            <div class="fs-3 fw-bold text-slate-900">@Model.Grid.AvailableCount</div>
         </div>
     </div>
     <div class="col-6 col-md-4 col-lg">
-        <div class="card stat-card border-start border-4 border-danger bg-white p-3">
-            <div class="text-danger small fw-semibold">Đang ở (Đỏ)</div>
-            <div class="fs-3 fw-bold text-danger">@Model.Grid.OccupiedCount</div>
+        <div class="card stat-card p-3">
+            <div class="small fw-semibold text-slate-600 d-flex align-items-center">
+                <span class="legend-dot" style="background-color:#f43f5e;"></span>Đang ở
+            </div>
+            <div class="fs-3 fw-bold text-slate-900">@Model.Grid.OccupiedCount</div>
         </div>
     </div>
     <div class="col-6 col-md-6 col-lg">
-        <div class="card stat-card border-start border-4 border-warning bg-white p-3">
-            <div class="text-warning small fw-semibold">Bảo trì (Vàng)</div>
-            <div class="fs-3 fw-bold text-warning">@Model.Grid.MaintenanceCount</div>
+        <div class="card stat-card p-3">
+            <div class="small fw-semibold text-slate-600 d-flex align-items-center">
+                <span class="legend-dot" style="background-color:#f59e0b;"></span>Bảo trì
+            </div>
+            <div class="fs-3 fw-bold text-slate-900">@Model.Grid.MaintenanceCount</div>
         </div>
     </div>
     <div class="col-6 col-md-6 col-lg">
-        <div class="card stat-card border-start border-4 border-primary bg-white p-3">
-            <div class="text-primary small fw-semibold">Khách đang chờ</div>
-            <div class="fs-3 fw-bold text-primary">@Model.Grid.TotalWaitingCount</div>
+        <div class="card stat-card p-3">
+            <div class="small fw-semibold text-slate-600 d-flex align-items-center">
+                <span class="legend-dot" style="background-color:var(--portal-ink);"></span>Khách đang chờ
+            </div>
+            <div class="fs-3 fw-bold text-slate-900">@Model.Grid.TotalWaitingCount</div>
         </div>
     </div>
 </div>
@@ -169,30 +303,34 @@
 <!-- Tabs điều hướng -->
 <ul class="nav nav-tabs mb-3" id="roomTabs" role="tablist">
     <li class="nav-item" role="presentation">
-        <button class="nav-link active fw-semibold" id="grid-tab" data-bs-toggle="tab" data-bs-target="#grid-pane" type="button" role="tab">
+        <button class="nav-link active fw-semibold text-slate-900" id="grid-tab" data-bs-toggle="tab" data-bs-target="#grid-pane" type="button" role="tab">
             Sơ Đồ Phòng Trọ (@Model.Grid.TotalRooms)
         </button>
     </li>
     <li class="nav-item" role="presentation">
-        <button class="nav-link fw-semibold" id="branches-tab" data-bs-toggle="tab" data-bs-target="#branches-pane" type="button" role="tab">
+        <button class="nav-link fw-semibold text-slate-600" id="branches-tab" data-bs-toggle="tab" data-bs-target="#branches-pane" type="button" role="tab">
             Chi Nhánh / Dãy Trọ (@Model.Branches.Count)
         </button>
     </li>
+    @if (canManage)
+    {
     <li class="nav-item" role="presentation">
-        <button class="nav-link fw-semibold" id="waitlist-tab" data-bs-toggle="tab" data-bs-target="#waitlist-pane" type="button" role="tab">
+        <button class="nav-link fw-semibold text-slate-600" id="waitlist-tab" data-bs-toggle="tab" data-bs-target="#waitlist-pane" type="button" role="tab">
             Danh Sách Chờ Thuê (@Model.Waitlists.Count)
         </button>
     </li>
+    }
+
 </ul>
 
 <div class="tab-content" id="roomTabsContent">
     <!-- TAB 1: SƠ ĐỒ PHÒNG TRỌ -->
     <div class="tab-pane fade show active" id="grid-pane" role="tabpanel">
         <!-- Bộ lọc -->
-        <form method="get" asp-action="Index" class="card border-0 shadow-sm p-3 mb-3">
+        <form method="get" asp-action="Index" class="saas-card p-3 mb-3">
             <div class="row g-2 align-items-end">
                 <div class="col-md-3">
-                    <label class="form-label small fw-semibold mb-1">Chi nhánh</label>
+                    <label class="form-label small fw-semibold text-slate-600 mb-1">Chi nhánh</label>
                     <select name="branchId" class="form-select form-select-sm">
                         <option value="">-- Tất cả chi nhánh --</option>
                         @foreach (var b in Model.Branches)
@@ -202,7 +340,7 @@
                     </select>
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small fw-semibold mb-1">Trạng thái</label>
+                    <label class="form-label small fw-semibold text-slate-600 mb-1">Trạng thái</label>
                     <select name="status" class="form-select form-select-sm">
                         <option value="">-- Tất cả --</option>
                         <option value="AVAILABLE" selected="@(Model.SelectedStatus == "AVAILABLE" ? "selected" : null)">Trống (Xanh)</option>
@@ -212,32 +350,32 @@
                     </select>
                 </div>
                 <div class="col-md-1">
-                    <label class="form-label small fw-semibold mb-1">Tầng</label>
+                    <label class="form-label small fw-semibold text-slate-600 mb-1">Tầng</label>
                     <input type="number" name="floor" value="@Model.SelectedFloor" min="0" class="form-control form-control-sm" placeholder="Tầng" />
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small fw-semibold mb-1">Giá từ (VNĐ)</label>
+                    <label class="form-label small fw-semibold text-slate-600 mb-1">Giá từ (VNĐ)</label>
                     <input type="number" name="minPrice" value="@Model.MinPrice" min="0" step="100000" class="form-control form-control-sm" placeholder="VD: 1500000" />
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small fw-semibold mb-1">Giá đến (VNĐ)</label>
+                    <label class="form-label small fw-semibold text-slate-600 mb-1">Giá đến (VNĐ)</label>
                     <input type="number" name="maxPrice" value="@Model.MaxPrice" min="0" step="100000" class="form-control form-control-sm" placeholder="VD: 3500000" />
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label small fw-semibold mb-1">Tìm kiếm</label>
+                    <label class="form-label small fw-semibold text-slate-600 mb-1">Tìm kiếm</label>
                     <input type="text" name="search" value="@Model.Search" class="form-control form-control-sm" placeholder="Mã phòng, tiện nghi..." />
                 </div>
             </div>
             <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-2">
-                <div class="small text-muted d-flex flex-wrap gap-3">
-                    <span><span class="legend-dot bg-success"></span><strong>Xanh:</strong> Trống (AVAILABLE)</span>
-                    <span><span class="legend-dot bg-danger"></span><strong>Đỏ:</strong> Đang ở (OCCUPIED)</span>
-                    <span><span class="legend-dot bg-warning"></span><strong>Vàng:</strong> Bảo trì (MAINTENANCE)</span>
-                    <span><span class="legend-dot bg-secondary"></span><strong>Xám:</strong> Ngừng khai thác</span>
+                <div class="small text-slate-500 d-flex flex-wrap gap-3">
+                    <span><span class="legend-dot" style="background-color:#10b981;"></span><strong>Xanh:</strong> Trống (AVAILABLE)</span>
+                    <span><span class="legend-dot" style="background-color:#f43f5e;"></span><strong>Đỏ:</strong> Đang ở (OCCUPIED)</span>
+                    <span><span class="legend-dot" style="background-color:#f59e0b;"></span><strong>Vàng:</strong> Bảo trì (MAINTENANCE)</span>
+                    <span><span class="legend-dot" style="background-color:#94a3b8;"></span><strong>Xám:</strong> Ngừng khai thác</span>
                 </div>
                 <div class="d-flex gap-2">
-                    <a asp-action="Index" class="btn btn-sm btn-outline-secondary">Đặt lại</a>
-                    <button type="submit" class="btn btn-sm btn-primary px-3">Lọc sơ đồ</button>
+                    <a asp-action="Index" class="btn btn-sm btn-chatgpt-secondary">Đặt lại</a>
+                    <button type="submit" class="btn btn-sm btn-chatgpt-primary px-3">Lọc sơ đồ</button>
                 </div>
             </div>
         </form>
@@ -245,10 +383,10 @@
         <!-- Lưới Sơ đồ phòng -->
         @if (Model.Grid.Rooms.Count == 0)
         {
-            <div class="text-center p-5 bg-light rounded border">
-                <h5 class="text-muted">Không tìm thấy phòng nào phù hợp điều kiện lọc</h5>
-                <p class="small text-muted mb-3">Thử xóa bộ lọc hoặc thêm phòng trọ mới.</p>
-                <button type="button" class="btn btn-primary btn-sm" onclick="openRoomModal()">+ Thêm phòng ngay</button>
+            <div class="text-center p-5 saas-card">
+                <h5 class="text-slate-600">Không tìm thấy phòng nào phù hợp điều kiện lọc</h5>
+                <p class="small text-slate-500 mb-3">Thử xóa bộ lọc hoặc thêm phòng trọ mới.</p>
+                <button type="button" class="btn btn-chatgpt-primary btn-sm" onclick="openRoomModal()">+ Thêm phòng ngay</button>
             </div>
         }
         else
@@ -258,82 +396,113 @@
                 {
                     <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
                         <div class="room-card h-100 d-flex flex-column @GetCardClass(room.Status)">
-                            <div class="room-card-header px-3 py-2 d-flex justify-content-between align-items-center">
+                            <div class="room-card-header d-flex justify-content-between align-items-center">
                                 <div>
-                                    <span class="fw-bold fs-5">@room.RoomCode</span>
-                                    <span class="small ms-1 opacity-75">• Tầng @room.Floor</span>
+                                    <span class="room-code">@room.RoomCode</span>
+                                    <span class="room-sub ms-1">• Tầng @room.Floor</span>
                                 </div>
-                                <span class="badge bg-light text-dark">@GetStatusLabel(room.Status)</span>
+                                <span class="status-pill @GetPastelPillClass(room.Status)">
+                                    <span class="status-pill-dot"></span>
+                                    @GetStatusLabel(room.Status)
+                                </span>
                             </div>
 
                             <div class="p-3 flex-grow-1 d-flex flex-column">
-                                <div class="small text-muted mb-1 text-truncate" title="@room.BranchName">
+                                <div class="small text-slate-500 mb-1 text-truncate" title="@room.BranchName">
                                     <strong>@room.BranchName</strong>
                                 </div>
-                                <div class="fw-semibold mb-2">@room.Name</div>
+                                <div class="fw-semibold text-slate-900 mb-2">@room.Name</div>
 
                                 <div class="d-flex justify-content-between align-items-baseline mb-2">
-                                    <span class="fs-5 fw-bold text-primary">@FormatMoney(room.BasePrice)</span>
-                                    <span class="small text-muted">/ tháng</span>
+                                    <span class="fs-5 fw-bold text-slate-900">@FormatMoney(room.BasePrice)</span>
+                                    <span class="small text-slate-500">/ tháng</span>
                                 </div>
 
-                                <div class="small text-secondary mb-2">
-                                    <div>Diện tích: <strong>@room.Area m²</strong> • Tối đa: <strong>@room.MaxOccupants người</strong></div>
-                                    <div>Loại: <strong>@room.RoomType</strong> • Cọc: <strong>@FormatMoney(room.DepositAmount)</strong></div>
+                                <div class="small text-slate-600 mb-2">
+                                    <div>Diện tích: <strong class="text-slate-900">@room.Area m²</strong> • Tối đa: <strong class="text-slate-900">@room.MaxOccupants người</strong></div>
+                                    <div>Loại: <strong class="text-slate-900">@room.RoomType</strong> • Cọc: <strong class="text-slate-900">@FormatMoney(room.DepositAmount)</strong></div>
                                     @if (!string.IsNullOrWhiteSpace(room.Amenities))
                                     {
-                                        <div class="text-truncate mt-1" title="@room.Amenities">Tiện nghi: @room.Amenities</div>
+                                        <div class="text-truncate mt-1 text-slate-500" title="@room.Amenities">Tiện nghi: @room.Amenities</div>
                                     }
                                 </div>
 
                                 <div class="d-flex flex-wrap gap-1 mb-2">
                                     @if (room.HasActiveContract)
                                     {
-                                        <span class="badge bg-dark">HĐ hiệu lực #@room.ActiveContractId</span>
+                                        <span class="status-pill pill-inactive">HĐ #@room.ActiveContractId</span>
+                                    }
+                                    @if (room.IsReserved && room.ReservedUntil.HasValue)
+                                    {
+                                        <span class="status-pill pill-maintenance" title="Giữ chỗ 24h">
+                                            Giữ chỗ đến @room.ReservedUntil.Value.ToLocalTime().ToString("HH:mm dd/MM")
+                                        </span>
                                     }
                                     @if (room.WaitingCount > 0)
                                     {
-                                        <span class="badge bg-primary">@room.WaitingCount khách chờ</span>
+                                        <span class="status-pill pill-maintenance">@room.WaitingCount khách chờ</span>
                                     }
                                 </div>
 
                                 <!-- Đổi trạng thái 1 click -->
                                 <div class="mt-auto pt-2 border-top">
-                                    <div class="small text-muted mb-1">Đổi trạng thái nhanh:</div>
-                                    <div class="btn-group w-100 mb-2" role="group">
+                                    @if (canManage)
+                                    {
+                                    <div class="small text-slate-500 mb-1">Đổi trạng thái nhanh:</div>
+                                    <div class="d-flex gap-1 mb-2">
                                         <button type="button"
-                                                class="btn quick-status-btn @(room.Status == "AVAILABLE" ? "btn-success" : "btn-outline-success")"
+                                                class="btn quick-status-btn flex-fill @(room.Status == "AVAILABLE" ? "active" : "")"
                                                 onclick="changeRoomStatus(@room.Id, 'AVAILABLE')">
                                             Trống
                                         </button>
                                         <button type="button"
-                                                class="btn quick-status-btn @(room.Status == "OCCUPIED" ? "btn-danger" : "btn-outline-danger")"
+                                                class="btn quick-status-btn flex-fill @(room.Status == "OCCUPIED" ? "active" : "")"
                                                 onclick="changeRoomStatus(@room.Id, 'OCCUPIED')">
                                             Đang ở
                                         </button>
                                         <button type="button"
-                                                class="btn quick-status-btn @(room.Status == "MAINTENANCE" ? "btn-warning" : "btn-outline-warning text-dark")"
+                                                class="btn quick-status-btn flex-fill @(room.Status == "MAINTENANCE" ? "active" : "")"
                                                 onclick="changeRoomStatus(@room.Id, 'MAINTENANCE')">
                                             Bảo trì
                                         </button>
                                     </div>
-
-                                    <div class="d-flex gap-1">
+                                    }
+                                    <div class="d-flex gap-1 flex-wrap">
+                                        @if (room.Status == "AVAILABLE" && !room.IsReserved)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-success text-nowrap"
+                                                    onclick="openIndexReserveModal(@room.Id, '@room.RoomCode', '@room.BranchName')">
+                                                Giữ chỗ 24h
+                                            </button>
+                                        }
+                                        else if (room.IsReserved && canManage)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-warning text-nowrap"
+                                                    onclick="releaseRoomReservation(@room.Id)">
+                                                Nhả giữ chỗ
+                                            </button>
+                                        }
                                         <button type="button"
-                                                class="btn btn-sm btn-outline-primary flex-grow-1"
-                                                onclick="openWaitlistModal(@room.Id, '@room.RoomCode', '@Html.Raw(room.BranchName.Replace("'", "\\'"))')">
+                                                class="btn btn-sm btn-chatgpt-secondary flex-grow-1 text-nowrap"
+                                                data-register-waitlist data-room-id="@room.Id" data-room-code="@room.RoomCode" data-branch-name="@room.BranchName">
                                             Đăng ký chờ
                                         </button>
+                                        @if (canManage)
+                                        {
                                         <button type="button"
-                                                class="btn btn-sm btn-outline-secondary"
+                                                class="btn btn-sm btn-chatgpt-secondary text-nowrap"
                                                 onclick='openEditRoomModal(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(room)))'>
                                             Sửa
                                         </button>
                                         <button type="button"
-                                                class="btn btn-sm btn-outline-danger"
+                                                class="btn btn-sm btn-chatgpt-secondary text-danger text-nowrap"
                                                 onclick="openDeleteRoomModal(@room.Id, '@room.RoomCode')">
                                             Xóa
                                         </button>
+
+                                        }
                                     </div>
                                 </div>
                             </div>
@@ -350,44 +519,49 @@
             @foreach (var branch in Model.Branches)
             {
                 <div class="col-md-6">
-                    <div class="card border-0 shadow-sm h-100">
+                    <div class="card saas-card h-100">
                         <div class="card-body">
                             <div class="d-flex justify-content-between align-items-start mb-2">
                                 <div>
-                                    <h5 class="fw-bold mb-1">@branch.Name</h5>
-                                    <div class="text-muted small">@branch.Address, @branch.District, @branch.City</div>
+                                    <h5 class="fw-bold text-slate-900 mb-1">@branch.Name</h5>
+                                    <div class="text-slate-500 small">@branch.Address, @branch.District, @branch.City</div>
                                 </div>
-                                <span class="badge @(branch.IsActive ? "bg-success" : "bg-secondary")">
+                                <span class="status-pill @(branch.IsActive ? "pill-available" : "pill-inactive")">
+                                    <span class="status-pill-dot"></span>
                                     @(branch.IsActive ? "Đang hoạt động" : "Tạm ngưng")
                                 </span>
                             </div>
 
                             @if (!string.IsNullOrWhiteSpace(branch.Landmark))
                             {
-                                <div class="small text-primary mb-2"><strong>Địa danh gần kề:</strong> @branch.Landmark</div>
+                                <div class="small text-slate-600 mb-2"><strong>Địa danh gần kề:</strong> @branch.Landmark</div>
                             }
 
                             @if (branch.Latitude.HasValue && branch.Longitude.HasValue)
                             {
-                                <div class="small text-muted mb-2">Tọa độ bản đồ: @branch.Latitude, @branch.Longitude</div>
+                                <div class="small text-slate-500 mb-2">Tọa độ bản đồ: @branch.Latitude, @branch.Longitude</div>
                             }
 
                             <div class="d-flex gap-2 flex-wrap mb-3">
-                                <span class="badge bg-light text-dark border">Tổng: @branch.TotalRooms phòng</span>
-                                <span class="badge bg-success">Trống: @branch.AvailableRooms</span>
-                                <span class="badge bg-danger">Đang ở: @branch.OccupiedRooms</span>
-                                <span class="badge bg-warning text-dark">Bảo trì: @branch.MaintenanceRooms</span>
+                                <span class="status-pill pill-inactive">Tổng: @branch.TotalRooms phòng</span>
+                                <span class="status-pill pill-available"><span class="status-pill-dot"></span>Trống: @branch.AvailableRooms</span>
+                                <span class="status-pill pill-occupied"><span class="status-pill-dot"></span>Đang ở: @branch.OccupiedRooms</span>
+                                <span class="status-pill pill-maintenance"><span class="status-pill-dot"></span>Bảo trì: @branch.MaintenanceRooms</span>
                             </div>
 
                             <div class="d-flex gap-2">
-                                <a asp-action="Index" asp-route-branchId="@branch.Id" class="btn btn-sm btn-primary">
+                                <a asp-action="Index" asp-route-branchId="@branch.Id" class="btn btn-sm btn-chatgpt-primary">
                                     Xem sơ đồ phòng
                                 </a>
+                                @if (canManage)
+                                {
                                 <button type="button"
-                                        class="btn btn-sm btn-outline-secondary"
+                                        class="btn btn-sm btn-chatgpt-secondary"
                                         onclick='openEditBranchModal(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(branch)))'>
                                     Chỉnh sửa
                                 </button>
+                                }
+
                             </div>
                         </div>
                     </div>
@@ -396,13 +570,21 @@
         </div>
     </div>
 
+    @if (canManage)
+    {
     <!-- TAB 3: DANH SÁCH CHỜ THUÊ (WAITLIST) -->
     <div class="tab-pane fade" id="waitlist-pane" role="tabpanel">
-        <div class="card border-0 shadow-sm">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="small text-slate-500">Ưu tiên xử lý theo thứ tự FIFO (#1 trước). Khi hết hạn giữ chỗ 24h, hệ thống tự ưu tiên người #1.</div>
+            <button type="button" class="btn btn-sm btn-chatgpt-primary" onclick="openQuickWaitlistModal()">
+                + Tạo nhanh khách chờ
+            </button>
+        </div>
+        <div class="card saas-card overflow-hidden">
             <div class="card-body p-0">
                 @if (Model.Waitlists.Count == 0)
                 {
-                    <div class="text-center p-5 text-muted">
+                    <div class="text-center p-5 text-slate-500">
                         Chưa có khách hàng nào đăng ký chờ thuê phòng.
                     </div>
                 }
@@ -426,29 +608,32 @@
                                 @foreach (var item in Model.Waitlists)
                                 {
                                     <tr>
-                                        <td><span class="badge bg-dark">#@item.PriorityOrder</span></td>
+                                        <td><span class="status-pill pill-inactive">#@item.PriorityOrder</span></td>
                                         <td>
-                                            <div class="fw-bold">@item.RoomCode</div>
-                                            <div class="small text-muted">@item.BranchName</div>
+                                            <div class="fw-bold text-slate-900">@item.RoomCode</div>
+                                            <div class="small text-slate-500">@item.BranchName</div>
                                         </td>
                                         <td>
-                                            <div class="fw-semibold">@item.FullName</div>
+                                            <div class="fw-semibold text-slate-900">@item.FullName</div>
                                             @if (!string.IsNullOrWhiteSpace(item.Email))
                                             {
-                                                <div class="small text-muted">@item.Email</div>
+                                                <div class="small text-slate-500">@item.Email</div>
                                             }
                                         </td>
-                                        <td>@item.PhoneNumber</td>
-                                        <td>@(item.DesiredMoveInDate?.ToString("dd/MM/yyyy") ?? "-")</td>
-                                        <td class="small">@(item.Note ?? "-")</td>
+                                        <td class="text-slate-600">@item.PhoneNumber</td>
+                                        <td class="text-slate-600">@(item.DesiredMoveInDate?.ToString("dd/MM/yyyy") ?? "-")</td>
+                                        <td class="small text-slate-600">@(item.Note ?? "-")</td>
                                         <td>
-                                            <span class="badge @GetWaitlistBadgeClass(item.Status)">@GetWaitlistLabel(item.Status)</span>
+                                            <span class="status-pill @GetWaitlistBadgeClass(item.Status)">
+                                                <span class="status-pill-dot"></span>
+                                                @GetWaitlistLabel(item.Status)
+                                            </span>
                                         </td>
-                                        <td class="text-end">
-                                            <div class="btn-group btn-group-sm">
-                                                <button type="button" class="btn btn-outline-info" onclick="updateWaitlistStatus(@item.Id, 'CONTACTED')">Đã gọi</button>
-                                                <button type="button" class="btn btn-outline-success" onclick="updateWaitlistStatus(@item.Id, 'CONVERTED')">Đã thuê</button>
-                                                <button type="button" class="btn btn-outline-secondary" onclick="updateWaitlistStatus(@item.Id, 'CANCELLED')">Hủy</button>
+                                        <td class="text-end text-nowrap">
+                                            <div class="d-inline-flex gap-1 flex-nowrap">
+                                                <button type="button" class="btn quick-status-btn" onclick="updateWaitlistStatus(@item.Id, 'CONTACTED')">Đã gọi</button>
+                                                <button type="button" class="btn quick-status-btn" onclick="updateWaitlistStatus(@item.Id, 'CONVERTED')">Đã thuê</button>
+                                                <button type="button" class="btn quick-status-btn" onclick="updateWaitlistStatus(@item.Id, 'CANCELLED')">Hủy</button>
                                             </div>
                                         </td>
                                     </tr>
@@ -460,8 +645,12 @@
             </div>
         </div>
     </div>
+    }
+
 </div>
 
+@if (canManage)
+{
 <!-- MODAL THÊM / SỬA CHI NHÁNH -->
 <div class="modal fade" id="branchModal" tabindex="-1">
     <div class="modal-dialog">
@@ -600,6 +789,48 @@
     </div>
 </div>
 
+
+}
+<!-- MODAL GIỮ CHỖ 24H -->
+<div class="modal fade" id="indexReserveModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Giữ Chỗ 24h Phòng <span id="idxResRoomLabel" class="text-success"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="indexReserveForm" onsubmit="submitIndexReserveForm(event)">
+                <div class="modal-body">
+                    <input type="hidden" id="idxResRoomId" />
+                    <div class="alert alert-success py-2 small">
+                        Phòng sẽ được giữ chỗ trong <strong>24 giờ</strong>. Quá 24h chưa ký hợp đồng, hệ thống tự nhả về Trống và ưu tiên #1 Waitlist.
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Họ và tên khách *</label>
+                        <input type="text" id="idxResFullName" class="form-control" required placeholder="VD: Nguyễn Văn A" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Số điện thoại (10 số) *</label>
+                        <input type="tel" id="idxResPhone" class="form-control" required placeholder="0912345678" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Email</label>
+                        <input type="email" id="idxResEmail" class="form-control" placeholder="email@example.com" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Ghi chú</label>
+                        <textarea id="idxResNote" class="form-control" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-success">Xác nhận giữ chỗ 24h</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- MODAL ĐĂNG KÝ DANH SÁCH CHỜ (WAITLIST) -->
 <div class="modal fade" id="waitlistModal" tabindex="-1">
     <div class="modal-dialog">
@@ -611,6 +842,15 @@
             <form id="waitlistForm" onsubmit="submitWaitlistForm(event)">
                 <div class="modal-body">
                     <input type="hidden" id="wlRoomId" />
+                    <div class="mb-2 d-none" id="wlRoomSelectGroup">
+                        <label class="form-label small fw-semibold">Chọn phòng đăng ký chờ *</label>
+                        <select id="wlRoomSelect" class="form-select">
+                            @foreach (var r in Model.Grid.Rooms.Where(x => x.Status != "INACTIVE"))
+                            {
+                                <option value="@r.Id">@r.RoomCode - @r.BranchName (@GetStatusLabel(r.Status))</option>
+                            }
+                        </select>
+                    </div>
                     <div class="alert alert-info py-2 small">
                         Khi phòng trống, chủ trọ sẽ ưu tiên liên hệ theo thứ tự đăng ký trong danh sách chờ.
                     </div>
@@ -644,6 +884,8 @@
     </div>
 </div>
 
+@if (canManage)
+{
 <!-- MODAL XÁC NHẬN XÓA PHÒNG -->
 <div class="modal fade" id="deleteRoomModal" tabindex="-1">
     <div class="modal-dialog modal-sm">
@@ -664,6 +906,8 @@
     </div>
 </div>
 
+
+}
 <!-- TOAST CONTAINER -->
 <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1090;">
     <div id="appToast" class="toast align-items-center border-0" role="alert">
@@ -677,10 +921,11 @@
 @section Scripts {
     <script>
         document.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('[data-register-waitlist]').forEach(button => button.addEventListener('click', () => openWaitlistModal(Number(button.dataset.roomId), button.dataset.roomCode, button.dataset.branchName)));
             const tab = new URLSearchParams(window.location.search).get('tab');
             if (tab === 'branches') {
                 bootstrap.Tab.getOrCreateInstance(document.getElementById('branches-tab')).show();
-            } else if (tab === 'waitlist') {
+            } else if (tab === 'waitlist' && document.getElementById('waitlist-tab')) {
                 bootstrap.Tab.getOrCreateInstance(document.getElementById('waitlist-tab')).show();
             }
         });
@@ -846,17 +1091,73 @@
             }
         }
 
+        // --- GIỮ CHỖ 24H ---
+        function openIndexReserveModal(roomId, roomCode, branchName) {
+            document.getElementById('indexReserveForm').reset();
+            document.getElementById('idxResRoomId').value = roomId;
+            document.getElementById('idxResRoomLabel').textContent = `${roomCode} (${branchName})`;
+            new bootstrap.Modal(document.getElementById('indexReserveModal')).show();
+        }
+
+        async function submitIndexReserveForm(e) {
+            e.preventDefault();
+            const roomId = document.getElementById('idxResRoomId').value;
+            const payload = {
+                fullName: document.getElementById('idxResFullName').value.trim(),
+                phoneNumber: document.getElementById('idxResPhone').value.trim(),
+                email: document.getElementById('idxResEmail').value.trim() || null,
+                note: document.getElementById('idxResNote').value.trim() || null
+            };
+            const res = await fetch(`/Rooms/Reserve/${roomId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast(data.message, true);
+                setTimeout(() => location.reload(), 700);
+            } else {
+                showToast(data.message || 'Không thể giữ chỗ phòng này.', false);
+            }
+        }
+
+        async function releaseRoomReservation(roomId) {
+            const res = await fetch(`/Rooms/ReleaseReservation/${roomId}`, { method: 'POST' });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast(data.message, true);
+                setTimeout(() => location.reload(), 600);
+            } else {
+                showToast(data.message || 'Không thể giải phóng giữ chỗ.', false);
+            }
+        }
+
         // --- WAITLIST ---
         function openWaitlistModal(roomId, roomCode, branchName) {
             document.getElementById('waitlistForm').reset();
             document.getElementById('wlRoomId').value = roomId;
+            document.getElementById('wlRoomSelectGroup').classList.add('d-none');
             document.getElementById('wlRoomLabel').textContent = `${roomCode} (${branchName})`;
+            new bootstrap.Modal(document.getElementById('waitlistModal')).show();
+        }
+
+        function openQuickWaitlistModal() {
+            document.getElementById('waitlistForm').reset();
+            document.getElementById('wlRoomId').value = '';
+            document.getElementById('wlRoomSelectGroup').classList.remove('d-none');
+            document.getElementById('wlRoomLabel').textContent = '(Tạo nhanh)';
             new bootstrap.Modal(document.getElementById('waitlistModal')).show();
         }
 
         async function submitWaitlistForm(e) {
             e.preventDefault();
-            const roomId = document.getElementById('wlRoomId').value;
+            const fixedRoomId = document.getElementById('wlRoomId').value;
+            const roomId = fixedRoomId || document.getElementById('wlRoomSelect').value;
+            if (!roomId) {
+                showToast('Vui lòng chọn phòng để đăng ký chờ.', false);
+                return;
+            }
             const moveIn = document.getElementById('wlMoveInDate').value;
             const payload = {
                 fullName: document.getElementById('wlFullName').value.trim(),

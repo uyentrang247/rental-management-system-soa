@@ -7,7 +7,7 @@ using Microsoft.Extensions.Hosting;
 var builder = WebApplication.CreateBuilder(args);
 
 // 1. Đăng ký MVC Controllers & Views
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews(options => options.Filters.Add<BackendFailureFilter>());
 
 // 2. Cấu hình Session lưu trữ phiên đăng nhập JWT
 builder.Services.AddDistributedMemoryCache();
@@ -20,7 +20,10 @@ builder.Services.AddSession(options =>
 
 // 3. Đăng ký HttpContextAccessor và API Gateway Client
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddHttpClient<BackendApiClient>();
+builder.Services.AddHttpClient<BackendApiClient>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(120);
+});
 
 var app = builder.Build();
 
@@ -38,6 +41,6 @@ app.UseAuthorization();
 
 app.MapControllerRoute(
     name: "default",
-    pattern: "{controller=Auth}/{action=Login}/{id?}");
+    pattern: "{controller=Dashboard}/{action=Index}/{id?}");
 
 app.Run();

@@ -1,0 +1,44 @@
+const fs = require('fs');
+const assert = require('node:assert/strict');
+const path = require('path');
+const os = require('os');
+const { chromium } = require(process.env.RENTAL_UI_PLAYWRIGHT_MODULE);
+(async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    page.setDefaultTimeout(20000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const base = process.env.RENTAL_UI_BASE_URL;
+    const id = process.env.RENTAL_SOA_OPERATION_ID;
+    const source = fs.readFileSync('services/auth-service/Program.cs', 'utf8');
+    const password = source.match(/Username\s*=\s*"admin"[\s\S]*?HashPassword\("([^"]+)"/)[1];
+    await page.goto(new URL('/Auth/Login', base).href);
+    await page.locator('[name="Username"]').fill('admin');
+    await page.locator('[name="Password"]').fill(password);
+    await Promise.all([page.waitForURL(url => !url.pathname.includes('/Auth/Login'), { waitUntil: 'domcontentloaded' }), page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()]);
+    let response = await page.goto(new URL('/SoaMonitor?status=FAILED&contractId=1', base).href);
+    assert.equal(response.status(), 200);
+    assert.equal(await page.getByRole('link', { name: 'Giao dịch SOA & Phục hồi', exact: true }).count(), 1);
+    assert.equal(await page.locator('.soa-table tbody tr').count(), 1);
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rental-soa-list.png'), fullPage: true });
+    await page.getByRole('link', { name: `Xem giao dịch ${id}`, exact: true }).click();
+    assert.equal(await page.locator('.soa-timeline li').count(), 4);
+    assert.equal(await page.locator('.soa-recovery').count(), 1);
+    assert.match(await page.locator('.soa-timeline').innerText(), /Room/);
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rental-soa-failure.png'), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'SOA details overflow on mobile');
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rental-soa-mobile.png'), fullPage: true });
+    await page.selectOption('#soaTarget', 'DRAFT');
+    page.once('dialog', dialog => dialog.accept());
+    await Promise.all([page.waitForURL(url => url.pathname.includes('/SoaMonitor/Details/') && !url.pathname.endsWith(id)), page.getByRole('button', { name: 'Xác nhận phục hồi', exact: true }).click()]);
+    assert.equal((await page.locator('.soa-heading .soa-state').innerText()).trim(), 'Thành công');
+    assert.equal(await page.locator('.soa-recovery').count(), 0);
+    assert.deepEqual(errors, []);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.screenshot({ path: path.join(os.tmpdir(), 'rental-soa-recovered.png'), fullPage: true });
+    console.log('RECOVERY_ID=' + new URL(page.url()).pathname.split('/').pop());
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error.message); process.exitCode = 1; });

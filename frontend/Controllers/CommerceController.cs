@@ -8,19 +8,36 @@ namespace RentalManagement.Frontend.Controllers;
 
 public class CommerceController(BackendApiClient api) : Controller
 {
-    public async Task<IActionResult> Index(long? contractId, string? tab)
+    public async Task<IActionResult> Index(long? contractId, string? tab, int productPage = 1, int orderPage = 1, string? status = null)
     {
         if (string.IsNullOrEmpty(HttpContext.Session.GetString("AccessToken")))
             return RedirectToAction("Login", "Auth");
+        if (tab == "tickets") return RedirectToAction("Index", "Maintenance");
+        if (tab == "profit") return RedirectToAction("Index", "Profit");
+        if (!string.IsNullOrEmpty(tab)) return NotFound();
 
         var role = HttpContext.Session.GetString("Role");
+        if (role == "ADMIN")
+        {
+            if (productPage is < 1 or > 100000 || orderPage is < 1 or > 100000) return BadRequest();
+            var result = await SendAsync<CommerceMonitorPage>(() => api.GetAsync($"/api/commerce/monitor?productPage={productPage}&orderPage={orderPage}"));
+            var monitor = result.Data ?? new CommerceMonitorPage { ProductPage = productPage, OrderPage = orderPage };
+            if (!result.Success || result.Data is null) monitor.Error = string.IsNullOrWhiteSpace(result.Message)
+                ? "Chưa tải được dữ liệu giám sát. Vui lòng thử lại." : result.Message;
+            return View("Monitor", monitor);
+        }
         var page = new CommercePage { IsLandlord = role == "LANDLORD" };
-        if (!string.IsNullOrEmpty(tab) || role is not ("LANDLORD" or "TENANT"))
-            return View(page);
+        if (role is not ("LANDLORD" or "TENANT")) return RedirectToAction("AccessDenied", "Auth");
 
         if (page.IsLandlord)
         {
             page.Products = await LoadAsync<CommerceProduct>("/api/commerce/products", page);
+            if (orderPage is < 1 or > 100000 || status is not (null or "" or "PAID" or "UNPAID")) return BadRequest();
+            page.OrderPage = orderPage;
+            page.Status = status;
+            var orders = await SendAsync<CommerceOrderPage>(() => api.GetAsync($"/api/commerce/orders/paged?page={orderPage}&status={status}"));
+            if (!orders.Success || orders.Data is null) page.Error = string.IsNullOrWhiteSpace(orders.Message) ? "Chưa tải được đơn dịch vụ." : orders.Message;
+            else { page.Orders = orders.Data.Items; page.OrderTotal = orders.Data.TotalCount; }
         }
         else
         {
@@ -31,6 +48,15 @@ public class CommerceController(BackendApiClient api) : Controller
         }
 
         return View(page);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Collect(long id, int orderPage = 1, string? status = null)
+    {
+        if (HttpContext.Session.GetString("Role") != "LANDLORD") return RedirectToAction("AccessDenied", "Auth");
+        var result = await SendAsync<bool>(() => api.PostAsync($"/api/commerce/orders/{id}/collect", new { }));
+        TempData[result.Success ? "CommerceSuccess" : "CommerceError"] = result.Success ? "Đã xác nhận thu tiền dịch vụ." : result.Message;
+        return RedirectToAction(nameof(Index), new { orderPage = Math.Clamp(orderPage, 1, 100000), status = status is "PAID" or "UNPAID" ? status : null });
     }
 
     [HttpPost, ValidateAntiForgeryToken]

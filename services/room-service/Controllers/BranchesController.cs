@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using RentalManagement.Common;
 using RentalManagement.Services.Room.Common;
 using RentalManagement.Services.Room.Models.DTOs;
@@ -10,6 +11,7 @@ namespace RentalManagement.Services.Room.Controllers;
 
 [ApiController]
 [Route("api/branches")]
+[Authorize(Roles = "ADMIN,LANDLORD,TENANT")]
 public class BranchesController : ControllerBase
 {
     private readonly IBranchService _branchService;
@@ -17,6 +19,31 @@ public class BranchesController : ControllerBase
     public BranchesController(IBranchService branchService)
     {
         _branchService = branchService;
+    }
+
+    /// <summary>
+    /// Lấy danh sách chi nhánh công khai trên bản đồ (không yêu cầu đăng nhập).
+    /// </summary>
+    [HttpGet("map")]
+    [AllowAnonymous]
+    public async Task<ActionResult<ApiResponse<List<BranchMapDto>>>> GetMapBranches()
+    {
+        var result = await _branchService.GetMapBranchesAsync();
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
+    /// Tìm chi nhánh gần trường ĐH / tọa độ trong bán kính radiusKm (công thức Haversine).
+    /// </summary>
+    [HttpGet("nearby")]
+    [AllowAnonymous]
+    public async Task<ActionResult<ApiResponse<List<BranchMapDto>>>> GetNearbyBranches(
+        [FromQuery] double lat,
+        [FromQuery] double lng,
+        [FromQuery] double radiusKm = 3)
+    {
+        var result = await _branchService.GetNearbyBranchesAsync(lat, lng, radiusKm);
+        return StatusCode(result.StatusCode, result);
     }
 
     /// <summary>
@@ -47,6 +74,7 @@ public class BranchesController : ControllerBase
     /// Tạo mới chi nhánh / dãy trọ (ADMIN, LANDLORD).
     /// </summary>
     [HttpPost]
+    [Authorize(Roles = "ADMIN,LANDLORD")]
     public async Task<ActionResult<ApiResponse<BranchResponseDto>>> CreateBranch([FromBody] CreateBranchDto dto)
     {
         var user = UserContext.FromHttpContext(HttpContext);
@@ -58,6 +86,7 @@ public class BranchesController : ControllerBase
     /// Cập nhật thông tin chi nhánh (chỉ chủ sở hữu hoặc ADMIN).
     /// </summary>
     [HttpPut("{id:long}")]
+    [Authorize(Roles = "ADMIN,LANDLORD")]
     public async Task<ActionResult<ApiResponse<BranchResponseDto>>> UpdateBranch(long id, [FromBody] UpdateBranchDto dto)
     {
         var user = UserContext.FromHttpContext(HttpContext);
@@ -69,6 +98,7 @@ public class BranchesController : ControllerBase
     /// Xóa mềm chi nhánh nếu không còn phòng đang có khách thuê.
     /// </summary>
     [HttpDelete("{id:long}")]
+    [Authorize(Roles = "ADMIN,LANDLORD")]
     public async Task<ActionResult<ApiResponse<bool>>> DeleteBranch(long id)
     {
         var user = UserContext.FromHttpContext(HttpContext);

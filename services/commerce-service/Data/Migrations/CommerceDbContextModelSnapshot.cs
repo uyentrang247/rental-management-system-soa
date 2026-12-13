@@ -23,6 +23,12 @@ namespace RentalManagement.Services.Commerce.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("BilledAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("BilledInvoiceId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("ContractId")
                         .HasColumnType("INTEGER");
 
@@ -68,6 +74,8 @@ namespace RentalManagement.Services.Commerce.Data.Migrations
 
                     b.HasIndex("TenantUserId");
 
+                    b.HasIndex("ContractId", "LandlordId");
+
                     b.ToTable("MaintenanceTickets");
                 });
 
@@ -89,6 +97,15 @@ namespace RentalManagement.Services.Commerce.Data.Migrations
                     b.Property<long>("LandlordId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PaymentStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("UNPAID");
+
                     b.Property<int>("Quantity")
                         .HasColumnType("INTEGER");
 
@@ -99,6 +116,9 @@ namespace RentalManagement.Services.Commerce.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<decimal>("TotalAmount")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("UnitCost")
                         .HasColumnType("TEXT");
 
                     b.Property<decimal>("UnitPrice")
@@ -115,6 +135,54 @@ namespace RentalManagement.Services.Commerce.Data.Migrations
                     b.HasIndex("UtilityProductId");
 
                     b.ToTable("ServiceOrders");
+                });
+
+            modelBuilder.Entity("RentalManagement.Services.Commerce.Models.Entities.SupplierExpense", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("LandlordId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("PaidOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SupplierName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LandlordId", "Year", "Month");
+
+                    b.ToTable("SupplierExpenses");
                 });
 
             modelBuilder.Entity("RentalManagement.Services.Commerce.Models.Entities.UtilityProduct", b =>

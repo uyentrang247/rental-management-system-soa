@@ -1,5 +1,7 @@
 using System;
 using System.Text;
+using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +14,11 @@ using RentalManagement.Services.Billing.Data;
 using RentalManagement.Services.Billing.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddHttpClient("AccountVerification", client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:AuthService"] ?? "http://localhost:5001");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 
 // 1. Kết nối CSDL SQLite độc lập (billing.db)
 builder.Services.AddDbContext<BillingDbContext>(options =>
@@ -37,14 +44,30 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddAuthorization();
 
 // 3. Đăng ký HttpClient gọi liên dịch vụ SOA sang Room (:5002) và Contract (:5003)
-builder.Services.AddHttpClient("RoomService", c => c.BaseAddress = new Uri("http://localhost:5002"));
-builder.Services.AddHttpClient("ContractService", c => c.BaseAddress = new Uri("http://localhost:5003"));
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddHttpClient("RoomService", (services, client) =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:RoomService"] ?? "http://localhost:5002");
+    var authorization = services.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Headers.Authorization.ToString();
+    if (AuthenticationHeaderValue.TryParse(authorization, out var header) &&
+        string.Equals(header.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase))
+        client.DefaultRequestHeaders.Authorization = header;
+});
+builder.Services.AddHttpClient("ContractService", (services, client) =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:ContractService"] ?? "http://localhost:5003");
+    var authorization = services.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Headers.Authorization.ToString();
+    if (AuthenticationHeaderValue.TryParse(authorization, out var header) &&
+        string.Equals(header.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase))
+        client.DefaultRequestHeaders.Authorization = header;
+});
 
 // 4. Đăng ký các Services nghiệp vụ Billing
 builder.Services.AddScoped<IExternalServiceClient, ExternalServiceClient>();
 builder.Services.AddScoped<IVietQrService, VietQrService>();
 builder.Services.AddScoped<IMeterService, MeterService>();
 builder.Services.AddScoped<IInvoiceService, InvoiceService>();
+builder.Services.AddScoped<BillingRoomAccess>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 
 // 5. Controllers & Swagger UI
@@ -108,6 +131,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors("AllowAll");
 app.UseAuthentication();
+app.UseMiddleware<RentalManagement.Security.ActiveAccountMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 
