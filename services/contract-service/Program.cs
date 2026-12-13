@@ -165,6 +165,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ContractDbContext>();
     db.Database.EnsureCreated();
+    await ContractRoomReservation.EnsureIndexAsync(db);
 
     if (db.TenantProfiles.Count() < 5)
     {

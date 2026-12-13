@@ -28,14 +28,14 @@ public class SettlementCompensationTests
         var remote = new Mock<IExternalServiceClient>();
         remote.Setup(x => x.HasUnpaidInvoicesAsync(1)).ReturnsAsync(false);
         remote.Setup(x => x.IsFinalPeriodSettledAsync(contract.Id, 1, It.IsAny<TerminateContractDto>())).ReturnsAsync(true);
-        remote.Setup(x => x.UpdateRoomStatusAsync(1, It.IsAny<string>())).ReturnsAsync(true);
+        remote.Setup(x => x.UpdateRoomStatusAsync(1, It.IsAny<string>(), It.IsAny<long>())).ReturnsAsync(true);
         remote.Setup(x => x.DeactivateTenantAccountAsync(77)).ReturnsAsync(true);
         remote.Setup(x => x.ReactivateTenantAccountAsync(77)).ReturnsAsync(true);
         var result = await new ContractOrchestrationService(db, remote.Object).TerminateContractAsync(contract.Id, new());
         Assert.False(result.Success);
         Assert.Equal(503, result.StatusCode);
         remote.Verify(x => x.ReactivateTenantAccountAsync(77), Times.Once);
-        remote.Verify(x => x.UpdateRoomStatusAsync(1, "OCCUPIED"), Times.Once);
+        remote.Verify(x => x.UpdateRoomStatusAsync(1, "OCCUPIED", It.IsAny<long>()), Times.Once);
         db.ChangeTracker.Clear();
         Assert.Equal("ACTIVE", (await db.TenancyContracts.FindAsync(contract.Id))!.Status);
         Assert.Empty(db.HandoverRecords);

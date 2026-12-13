@@ -33,23 +33,29 @@ public class DashboardController : Controller
             return RedirectToAction(nameof(TenantHome));
         }
 
+        if (role is not ("ADMIN" or "LANDLORD")) return RedirectToAction("AccessDenied", "Auth");
+
         var summary = new DashboardSummaryViewModel();
 
-        // 1. Thống kê tài khoản từ AuthService (:5001)
+        // Admin: tài khoản hệ thống từ Auth; chủ trọ: hồ sơ thuộc quyền từ Contract.
         try
         {
-            var authResp = await _apiClient.GetAsync("/api/dashboard/summary");
-            authResp.EnsureSuccessStatusCode();
-            if (authResp.IsSuccessStatusCode)
+            if (role == "LANDLORD")
             {
+                var tenants = await _apiClient.GetFromJsonAsync<ApiResponse<List<TenantViewModel>>>("/api/tenants");
+                if (tenants?.Data is null || !tenants.Success) throw new InvalidOperationException("Tenant statistics unavailable");
+                summary.TenantCount = tenants.Data.Count;
+            }
+            else
+            {
+                using var authResp = await _apiClient.GetAsync("/api/dashboard/summary");
+                authResp.EnsureSuccessStatusCode();
                 var apiResult = await authResp.Content.ReadFromJsonAsync<ApiResponse<DashboardSummaryViewModel>>();
-                if (apiResult?.Data != null)
-                {
-                    summary.TotalUsers = apiResult.Data.TotalUsers;
-                    summary.ActiveUsers = apiResult.Data.ActiveUsers;
-                    summary.LandlordCount = apiResult.Data.LandlordCount;
-                    summary.TenantCount = apiResult.Data.TenantCount;
-                }
+                if (apiResult?.Data is null || !apiResult.Success) throw new InvalidOperationException("Account statistics unavailable");
+                summary.TotalUsers = apiResult.Data.TotalUsers;
+                summary.ActiveUsers = apiResult.Data.ActiveUsers;
+                summary.LandlordCount = apiResult.Data.LandlordCount;
+                summary.TenantCount = apiResult.Data.TenantCount;
             }
         }
         catch

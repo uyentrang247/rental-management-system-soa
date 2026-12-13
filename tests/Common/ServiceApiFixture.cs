@@ -85,7 +85,11 @@ public class ServiceApiFixture(string serviceDirectory, string assemblyName) : I
                 if (process.HasExited) throw new InvalidOperationException("Service test host exited during startup.");
                 try
                 {
-                    using var response = await Client.GetAsync(serviceDirectory == "frontend" ? "/Auth/Login" : "/api/health");
+                    using var readiness = new HttpRequestMessage(HttpMethod.Get,
+                        serviceDirectory == "frontend" ? "/Auth/Login" : "/api/health");
+                    // Public health can succeed before JWT/Auth verification is ready.
+                    if (serviceDirectory != "frontend") readiness.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token());
+                    using var response = await Client.SendAsync(readiness);
                     if (response.IsSuccessStatusCode) return;
                 }
                 catch (HttpRequestException) { }

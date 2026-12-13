@@ -8,7 +8,7 @@ namespace RentalManagement.Services.Auth.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
+[Authorize(Roles = UserRoles.Admin)]
 public class DashboardController : ControllerBase
 {
     private readonly IDashboardService _dashboardService;

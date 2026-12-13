@@ -1,7 +1,8 @@
 @model RentalManagement.Frontend.Models.RoomDashboardViewModel
 @using System.Globalization
 @{
-    ViewData["Title"] = "Sơ Đồ Phòng Trọ & Danh Sách Chờ";
+    var canManage = Context.Session.GetString("Role") is "ADMIN" or "LANDLORD";
+    ViewData["Title"] = canManage ? "Sơ đồ phòng trọ & danh sách chờ" : "Xem phòng trọ";
     var viCulture = new CultureInfo("vi-VN");
     string FormatMoney(decimal amount) => string.Format(viCulture, "{0:N0} ₫", amount);
 
@@ -228,9 +229,11 @@
 <!-- Header -->
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
     <div>
-        <h3 class="fw-bold mb-1 text-slate-900">Quản Lý Phòng Trọ &amp; Sơ Đồ Trực Quan</h3>
-        <p class="text-slate-500 mb-0">Theo dõi chi nhánh, trạng thái phòng theo màu và danh sách khách xếp hàng chờ thuê.</p>
+        <h3 class="fw-bold mb-1 text-slate-900">@(canManage ? "Quản lý phòng trọ & sơ đồ trực quan" : "Xem phòng trọ")</h3>
+        <p class="text-slate-500 mb-0">@(canManage ? "Theo dõi chi nhánh, trạng thái phòng và danh sách chờ thuê." : "Xem thông tin phòng, chi nhánh và đăng ký chờ thuê.")</p>
     </div>
+    @if (canManage)
+    {
     <div class="d-flex gap-2">
         <button type="button" class="btn btn-chatgpt-secondary" onclick="openBranchModal()">
             + Thêm Chi Nhánh
@@ -239,13 +242,15 @@
             + Thêm Phòng Mới
         </button>
     </div>
+    }
+
 </div>
 
 @if (!string.IsNullOrEmpty(Model.ErrorMessage))
 {
     <div class="alert alert-danger d-flex align-items-center" role="alert">
         <div>
-            <strong>Lỗi kết nối dịch vụ:</strong> @Model.ErrorMessage
+            <strong>Chưa tải được dữ liệu:</strong> @Model.ErrorMessage
         </div>
     </div>
 }
@@ -304,11 +309,15 @@
             Chi Nhánh / Dãy Trọ (@Model.Branches.Count)
         </button>
     </li>
+    @if (canManage)
+    {
     <li class="nav-item" role="presentation">
         <button class="nav-link fw-semibold text-slate-600" id="waitlist-tab" data-bs-toggle="tab" data-bs-target="#waitlist-pane" type="button" role="tab">
             Danh Sách Chờ Thuê (@Model.Waitlists.Count)
         </button>
     </li>
+    }
+
 </ul>
 
 <div class="tab-content" id="roomTabsContent">
@@ -428,6 +437,8 @@
 
                                 <!-- Đổi trạng thái 1 click -->
                                 <div class="mt-auto pt-2 border-top">
+                                    @if (canManage)
+                                    {
                                     <div class="small text-slate-500 mb-1">Đổi trạng thái nhanh:</div>
                                     <div class="d-flex gap-1 mb-2">
                                         <button type="button"
@@ -446,13 +457,15 @@
                                             Bảo trì
                                         </button>
                                     </div>
-
+                                    }
                                     <div class="d-flex gap-1">
                                         <button type="button"
                                                 class="btn btn-sm btn-chatgpt-secondary flex-grow-1 text-nowrap"
-                                                onclick="openWaitlistModal(@room.Id, '@room.RoomCode', '@Html.Raw(room.BranchName.Replace("'", "\\'"))')">
+                                                data-register-waitlist data-room-id="@room.Id" data-room-code="@room.RoomCode" data-branch-name="@room.BranchName">
                                             Đăng ký chờ
                                         </button>
+                                        @if (canManage)
+                                        {
                                         <button type="button"
                                                 class="btn btn-sm btn-chatgpt-secondary text-nowrap"
                                                 onclick='openEditRoomModal(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(room)))'>
@@ -463,6 +476,8 @@
                                                 onclick="openDeleteRoomModal(@room.Id, '@room.RoomCode')">
                                             Xóa
                                         </button>
+
+                                        }
                                     </div>
                                 </div>
                             </div>
@@ -513,11 +528,15 @@
                                 <a asp-action="Index" asp-route-branchId="@branch.Id" class="btn btn-sm btn-chatgpt-primary">
                                     Xem sơ đồ phòng
                                 </a>
+                                @if (canManage)
+                                {
                                 <button type="button"
                                         class="btn btn-sm btn-chatgpt-secondary"
                                         onclick='openEditBranchModal(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(branch)))'>
                                     Chỉnh sửa
                                 </button>
+                                }
+
                             </div>
                         </div>
                     </div>
@@ -526,6 +545,8 @@
         </div>
     </div>
 
+    @if (canManage)
+    {
     <!-- TAB 3: DANH SÁCH CHỜ THUÊ (WAITLIST) -->
     <div class="tab-pane fade" id="waitlist-pane" role="tabpanel">
         <div class="card saas-card overflow-hidden">
@@ -593,8 +614,12 @@
             </div>
         </div>
     </div>
+    }
+
 </div>
 
+@if (canManage)
+{
 <!-- MODAL THÊM / SỬA CHI NHÁNH -->
 <div class="modal fade" id="branchModal" tabindex="-1">
     <div class="modal-dialog">
@@ -733,6 +758,8 @@
     </div>
 </div>
 
+
+}
 <!-- MODAL ĐĂNG KÝ DANH SÁCH CHỜ (WAITLIST) -->
 <div class="modal fade" id="waitlistModal" tabindex="-1">
     <div class="modal-dialog">
@@ -777,6 +804,8 @@
     </div>
 </div>
 
+@if (canManage)
+{
 <!-- MODAL XÁC NHẬN XÓA PHÒNG -->
 <div class="modal fade" id="deleteRoomModal" tabindex="-1">
     <div class="modal-dialog modal-sm">
@@ -797,6 +826,8 @@
     </div>
 </div>
 
+
+}
 <!-- TOAST CONTAINER -->
 <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1090;">
     <div id="appToast" class="toast align-items-center border-0" role="alert">
@@ -810,10 +841,11 @@
 @section Scripts {
     <script>
         document.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('[data-register-waitlist]').forEach(button => button.addEventListener('click', () => openWaitlistModal(Number(button.dataset.roomId), button.dataset.roomCode, button.dataset.branchName)));
             const tab = new URLSearchParams(window.location.search).get('tab');
             if (tab === 'branches') {
                 bootstrap.Tab.getOrCreateInstance(document.getElementById('branches-tab')).show();
-            } else if (tab === 'waitlist') {
+            } else if (tab === 'waitlist' && document.getElementById('waitlist-tab')) {
                 bootstrap.Tab.getOrCreateInstance(document.getElementById('waitlist-tab')).show();
             }
         });

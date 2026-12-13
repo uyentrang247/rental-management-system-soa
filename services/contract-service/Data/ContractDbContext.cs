@@ -34,6 +34,11 @@ public class ContractDbContext : DbContext
             .IsUnique();
 
         modelBuilder.Entity<TenancyContract>()
+            .HasIndex(x => x.RoomId).IsUnique()
+            .HasDatabaseName("IX_TenancyContracts_ReservedRoom")
+            .HasFilter(ContractRoomReservation.Filter);
+
+        modelBuilder.Entity<TenancyContract>()
             .HasOne(c => c.Tenant)
             .WithMany(t => t.Contracts)
             .HasForeignKey(c => c.TenantId)

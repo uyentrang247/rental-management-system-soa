@@ -295,29 +295,39 @@ public class RoomService : IRoomService
 
         var targetStatus = RoomStatuses.Normalize(dto.Status);
 
-        // BR-01: Phòng đang có hợp đồng hiệu lực thì không được tự ý chuyển thành AVAILABLE hoặc INACTIVE
-        if (room.ActiveContractId.HasValue &&
-            (targetStatus == RoomStatuses.Available || targetStatus == RoomStatuses.Inactive) &&
-            !dto.ReleaseActiveContract)
+        var query = _db.Rooms.Where(r => r.Id == id);
+        int updated;
+        if (targetStatus == RoomStatuses.Occupied)
         {
-            return ApiResponse<RoomResponseDto>.Fail(
-                $"Phòng {room.RoomCode} đang có hợp đồng hiệu lực (#{room.ActiveContractId}), không được tự ý chuyển sang trạng thái {targetStatus}. Vui lòng thanh lý hợp đồng trước.",
-                409);
+            if (dto.ActiveContractId is not > 0 || dto.ReleaseActiveContract)
+                return ApiResponse<RoomResponseDto>.Fail("Nhận phòng cần mã hợp đồng hợp lệ.", 400);
+            // Compare-and-set in SQLite: competing contracts cannot overwrite a lease.
+            updated = await query.Where(r =>
+                    (r.Status == RoomStatuses.Available && r.ActiveContractId == null) ||
+                    (r.Status == RoomStatuses.Occupied && r.ActiveContractId == dto.ActiveContractId))
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, targetStatus)
+                    .SetProperty(r => r.ActiveContractId, dto.ActiveContractId)
+                    .SetProperty(r => r.UpdatedAt, DateTime.UtcNow));
         }
-
-        if (dto.ReleaseActiveContract)
+        else if (dto.ReleaseActiveContract)
         {
-            room.ActiveContractId = null;
+            if (targetStatus != RoomStatuses.Available || dto.ActiveContractId is not > 0)
+                return ApiResponse<RoomResponseDto>.Fail("Trả phòng cần mã hợp đồng và trạng thái AVAILABLE.", 400);
+            updated = await query.Where(r => r.ActiveContractId == dto.ActiveContractId ||
+                    (r.ActiveContractId == null && r.Status == RoomStatuses.Available))
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, targetStatus)
+                    .SetProperty(r => r.ActiveContractId, (long?)null)
+                    .SetProperty(r => r.UpdatedAt, DateTime.UtcNow));
         }
-        else if (targetStatus == RoomStatuses.Occupied && dto.ActiveContractId.HasValue)
+        else
         {
-            room.ActiveContractId = dto.ActiveContractId.Value;
+            updated = await query.Where(r => r.ActiveContractId == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, targetStatus)
+                    .SetProperty(r => r.UpdatedAt, DateTime.UtcNow));
         }
-
-        room.Status = targetStatus;
-        room.UpdatedAt = DateTime.UtcNow;
-
-        await _db.SaveChangesAsync();
+        if (updated == 0)
+            return ApiResponse<RoomResponseDto>.Fail("Phòng đã đổi trạng thái hoặc đang thuộc hợp đồng khác. Vui lòng đối soát hợp đồng trước.", 409);
+        await _db.Entry(room).ReloadAsync();
 
         return ApiResponse<RoomResponseDto>.Ok(
             MapRoomToDto(room),

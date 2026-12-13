@@ -27,6 +27,7 @@ public class SoaJournal(SoaJournalDb db, IHttpContextAccessor? accessor = null)
             step.Status = succeeded(result) ? "SUCCEEDED" : "FAILED";
             return result;
         }
+        catch (RentalManagement.Services.Contract.Services.UnknownRemoteOutcomeException) { step.Status = "UNKNOWN"; throw; }
         catch { step.Status = "FAILED"; throw; }
         finally
         {

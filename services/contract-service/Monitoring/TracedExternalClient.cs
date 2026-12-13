@@ -5,10 +5,12 @@ namespace RentalManagement.Services.Contract.Monitoring;
 
 public class TracedExternalClient(ExternalServiceClient inner, SoaJournal journal) : IExternalServiceClient
 {
+    public Task<long?> FindTenantAccountAsync(string phoneNumber) =>
+        journal.StepAsync("Auth", "Đối soát tài khoản đã cấp", () => inner.FindTenantAccountAsync(phoneNumber), r => r is > 0);
     public Task<(bool IsAvailable, int MaxOccupants, string RoomCode)> CheckRoomAvailabilityAsync(long roomId) =>
         journal.StepAsync("Room", "Kiểm tra phòng", () => inner.CheckRoomAvailabilityAsync(roomId), r => r.IsAvailable);
-    public Task<bool> UpdateRoomStatusAsync(long roomId, string status) =>
-        journal.StepAsync("Room", $"Đổi trạng thái phòng → {status}", () => inner.UpdateRoomStatusAsync(roomId, status), r => r);
+    public Task<bool> UpdateRoomStatusAsync(long roomId, string status, long contractId) =>
+        journal.StepAsync("Room", $"Đổi trạng thái phòng → {status}", () => inner.UpdateRoomStatusAsync(roomId, status, contractId), r => r);
     public Task<ProvisionTenantResponse?> ProvisionTenantAccountAsync(ProvisionTenantRequest request) =>
         journal.StepAsync("Auth", "Cấp hoặc kích hoạt tài khoản", () => inner.ProvisionTenantAccountAsync(request), r => r is not null);
     public Task<bool> DeactivateTenantAccountAsync(long userId) =>

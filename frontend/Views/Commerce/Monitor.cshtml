@@ -1,0 +1,60 @@
+@model CommerceMonitorPage
+@{ ViewData["Title"] = "Giám sát dịch vụ nội khu"; }
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div><h1 class="h3 mb-2">Giám sát dịch vụ nội khu</h1><p class="text-muted mb-0">Theo dõi danh mục, tồn kho và đơn dịch vụ giữa các chủ trọ.</p></div>
+    <a class="btn btn-outline-primary" asp-action="Index" asp-route-productPage="@Model.ProductPage" asp-route-orderPage="@Model.OrderPage">Tải lại</a>
+</div>
+@if (Model.Error is string error)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+    return;
+}
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3"><section class="card card-body h-100"><h2 class="h6 text-muted">Mặt hàng dịch vụ</h2><strong class="fs-3" id="monitorProductCount">@Model.ProductCount</strong></section></div>
+    <div class="col-6 col-lg-3"><section class="card card-body h-100"><h2 class="h6 text-muted">Đơn dịch vụ</h2><strong class="fs-3" id="monitorOrderCount">@Model.OrderCount</strong></section></div>
+    <div class="col-6 col-lg-3"><section class="card card-body h-100"><h2 class="h6 text-muted">Chủ trọ có hoạt động</h2><strong class="fs-3">@Model.OwnerCount</strong></section></div>
+    <div class="col-6 col-lg-3"><section class="card card-body h-100"><h2 class="h6 text-muted">Báo hỏng chưa hoàn tất</h2><strong class="fs-3">@Model.PendingTicketCount</strong><a class="mt-2" asp-controller="Maintenance" asp-action="Index">Xem phiếu báo hỏng</a></section></div>
+</div>
+<section class="card card-body mb-4">
+    <h2 class="h5">Danh mục dịch vụ</h2>
+    @if (Model.Products.Count == 0) { <p class="text-muted mb-0">Không có mặt hàng trong trang này.</p> }
+    else
+    {
+        <div class="table-responsive"><table class="table align-middle" id="monitorProducts">
+            <thead><tr><th>Mặt hàng</th><th>Chủ trọ</th><th class="text-end">Giá bán</th><th class="text-end">Tồn kho</th></tr></thead>
+            <tbody>@foreach (var product in Model.Products)
+            {
+                <tr><td class="text-break">@product.Name</td><td class="text-nowrap">#@product.LandlordId</td><td class="text-end text-nowrap">@product.UnitPrice.ToString("N0") đ</td><td class="text-end @(product.StockQuantity == 0 ? "text-danger fw-semibold" : "")">@product.StockQuantity</td></tr>
+            }</tbody>
+        </table></div>
+    }
+    <nav class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2" aria-label="Phân trang danh mục">
+        <span class="text-muted small">Trang @Model.ProductPage, tổng @Model.ProductCount mặt hàng</span>
+        <div class="d-flex gap-2">
+            @if (Model.ProductPage > 1) { <a class="btn btn-sm btn-outline-primary" asp-action="Index" asp-route-productPage="@(Model.ProductPage-1)" asp-route-orderPage="@Model.OrderPage">Danh mục trước</a> }
+            @if (Model.ProductPage * Model.PageSize < Model.ProductCount) { <a class="btn btn-sm btn-outline-primary" asp-action="Index" asp-route-productPage="@(Model.ProductPage+1)" asp-route-orderPage="@Model.OrderPage">Danh mục sau</a> }
+        </div>
+    </nav>
+</section>
+<section class="card card-body">
+    <h2 class="h5">Đơn dịch vụ gần đây</h2>
+    @if (Model.Orders.Count == 0) { <p class="text-muted mb-0">Không có đơn dịch vụ trong trang này.</p> }
+    else
+    {
+        <p class="text-muted small d-md-none">Cuộn ngang bảng để xem đầy đủ thông tin đơn.</p>
+        <div class="table-responsive"><table class="table align-middle" id="monitorOrders" style="min-width:780px">
+            <thead><tr><th>Đơn</th><th>Dịch vụ</th><th>Chủ trọ</th><th>Phòng</th><th class="text-end">Số lượng</th><th>Trạng thái thu</th><th>Ngày đặt</th></tr></thead>
+            <tbody>@foreach (var order in Model.Orders)
+            {
+                <tr><td>#@order.Id</td><td class="text-break" style="min-width:180px">@order.ProductName</td><td>#@order.LandlordId</td><td>#@order.RoomId</td><td class="text-end">@order.Quantity</td><td class="text-nowrap"><span class="badge @(order.PaymentStatus == "PAID" ? "bg-success" : "bg-secondary")">@(order.PaymentStatus == "PAID" ? "Đã thu" : "Chưa thu")</span></td><td class="text-nowrap">@order.CreatedAt.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td></tr>
+            }</tbody>
+        </table></div>
+    }
+    <nav class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2" aria-label="Phân trang đơn dịch vụ">
+        <span class="text-muted small">Trang @Model.OrderPage, tổng @Model.OrderCount đơn</span>
+        <div class="d-flex gap-2">
+            @if (Model.OrderPage > 1) { <a class="btn btn-sm btn-outline-primary" asp-action="Index" asp-route-productPage="@Model.ProductPage" asp-route-orderPage="@(Model.OrderPage-1)">Đơn trước</a> }
+            @if (Model.OrderPage * Model.PageSize < Model.OrderCount) { <a class="btn btn-sm btn-outline-primary" asp-action="Index" asp-route-productPage="@Model.ProductPage" asp-route-orderPage="@(Model.OrderPage+1)">Đơn sau</a> }
+        </div>
+    </nav>
+</section>

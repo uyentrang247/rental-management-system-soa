@@ -24,7 +24,7 @@ const { chromium } = require(process.env.RENTAL_UI_PLAYWRIGHT_MODULE);
     assert.equal(await page.locator('.soa-table tbody tr').count(), 1);
     await page.screenshot({ path: path.join(os.tmpdir(), 'rental-soa-list.png'), fullPage: true });
     await page.getByRole('link', { name: `Xem giao dịch ${id}`, exact: true }).click();
-    assert.equal(await page.locator('.soa-timeline li').count(), 5);
+    assert.equal(await page.locator('.soa-timeline li').count(), 4);
     assert.equal(await page.locator('.soa-recovery').count(), 1);
     assert.match(await page.locator('.soa-timeline').innerText(), /Room/);
     await page.screenshot({ path: path.join(os.tmpdir(), 'rental-soa-failure.png'), fullPage: true });

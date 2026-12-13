@@ -31,8 +31,8 @@ public class ContractModuleTests
         var external = new Mock<IExternalServiceClient>();
         external.Setup(x => x.HasUnpaidInvoicesAsync(104)).ReturnsAsync(false);
         external.Setup(x => x.IsFinalPeriodSettledAsync(It.IsAny<long>(), 104, It.IsAny<TerminateContractDto>())).ReturnsAsync(true);
-        external.Setup(x => x.UpdateRoomStatusAsync(104, "AVAILABLE")).ReturnsAsync(roomUpdated);
-        external.Setup(x => x.UpdateRoomStatusAsync(104, "OCCUPIED")).ReturnsAsync(compensationSucceeds);
+        external.Setup(x => x.UpdateRoomStatusAsync(104, "AVAILABLE", It.IsAny<long>())).ReturnsAsync(roomUpdated);
+        external.Setup(x => x.UpdateRoomStatusAsync(104, "OCCUPIED", It.IsAny<long>())).ReturnsAsync(compensationSucceeds);
         external.Setup(x => x.DeactivateTenantAccountAsync(77)).ReturnsAsync(accountUpdated);
         var result = await new ContractOrchestrationService(db, external.Object)
             .TerminateContractAsync(contract.Id, new TerminateContractDto());
@@ -40,7 +40,7 @@ public class ContractModuleTests
         db.ChangeTracker.Clear();
         Assert.Equal(compensationSucceeds ? "ACTIVE" : "RECOVERY_REQUIRED", (await db.TenancyContracts.FindAsync(contract.Id))!.Status);
         Assert.Empty(db.HandoverRecords);
-        if (roomUpdated) external.Verify(x => x.UpdateRoomStatusAsync(104, "OCCUPIED"), Times.Once);
+        if (roomUpdated) external.Verify(x => x.UpdateRoomStatusAsync(104, "OCCUPIED", It.IsAny<long>()), Times.Once);
         else external.Verify(x => x.DeactivateTenantAccountAsync(77), Times.Never);
     }
     // --- TEST SUITE 1: QUẢN LÝ KHÁCH THUÊ ---
@@ -187,7 +187,7 @@ public class ContractModuleTests
         var mockExternal = new Mock<IExternalServiceClient>();
         mockExternal.Setup(x => x.ProvisionTenantAccountAsync(It.IsAny<ProvisionTenantRequest>()))
             .ReturnsAsync(new ProvisionTenantResponse { UserId = 88, Username = "0909888777" });
-        mockExternal.Setup(x => x.UpdateRoomStatusAsync(102, "OCCUPIED"))
+        mockExternal.Setup(x => x.UpdateRoomStatusAsync(102, "OCCUPIED", It.IsAny<long>()))
             .ReturnsAsync(true);
 
         var service = new ContractOrchestrationService(db, mockExternal.Object);
@@ -264,7 +264,7 @@ public class ContractModuleTests
         var mockExternal = new Mock<IExternalServiceClient>();
         mockExternal.Setup(x => x.HasUnpaidInvoicesAsync(104)).ReturnsAsync(false);
         mockExternal.Setup(x => x.IsFinalPeriodSettledAsync(It.IsAny<long>(), 104, It.IsAny<TerminateContractDto>())).ReturnsAsync(true);
-        mockExternal.Setup(x => x.UpdateRoomStatusAsync(104, "AVAILABLE")).ReturnsAsync(true);
+        mockExternal.Setup(x => x.UpdateRoomStatusAsync(104, "AVAILABLE", It.IsAny<long>())).ReturnsAsync(true);
         mockExternal.Setup(x => x.DeactivateTenantAccountAsync(77)).ReturnsAsync(true);
 
         var service = new ContractOrchestrationService(db, mockExternal.Object);
@@ -280,7 +280,7 @@ public class ContractModuleTests
         var endedContract = await db.TenancyContracts.FindAsync(contract.Id);
         Assert.Equal("ENDED", endedContract!.Status);
         Assert.Equal(2500000, endedContract.DepositRefundAmount); // Cọc 3tr - 500k = Hoàn 2.5tr
-        mockExternal.Verify(x => x.UpdateRoomStatusAsync(104, "AVAILABLE"), Times.Once);
+        mockExternal.Verify(x => x.UpdateRoomStatusAsync(104, "AVAILABLE", It.IsAny<long>()), Times.Once);
         mockExternal.Verify(x => x.DeactivateTenantAccountAsync(77), Times.Once);
     }
 }

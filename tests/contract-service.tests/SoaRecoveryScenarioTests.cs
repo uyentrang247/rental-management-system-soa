@@ -26,9 +26,9 @@ public class SoaRecoveryScenarioTests(FaultedContractFixture api) : IClassFixtur
         Assert.Equal("RECOVERY_REQUIRED", data.GetProperty("contractStatus").GetString());
         Assert.True(data.GetProperty("canRecover").GetBoolean());
         var steps = data.GetProperty("operation").GetProperty("steps").EnumerateArray().ToArray();
-        Assert.Equal(new[] { "Auth", "Room", "Auth" }, steps.Select(s => s.GetProperty("service").GetString()));
-        Assert.Equal(new[] { "SUCCEEDED", "FAILED", "FAILED" }, steps.Select(s => s.GetProperty("status").GetString()));
-        Assert.Equal(new[] { 200, 503, 503 }, steps.Select(s => s.GetProperty("httpStatus").GetInt32()));
+        Assert.Equal(new[] { "Auth", "Room" }, steps.Select(s => s.GetProperty("service").GetString()));
+        Assert.Equal(new[] { "SUCCEEDED", "UNKNOWN" }, steps.Select(s => s.GetProperty("status").GetString()));
+        Assert.Equal(new[] { 200, 503 }, steps.Select(s => s.GetProperty("httpStatus").GetInt32()));
         Assert.All(api.Correlations, correlation => Assert.Equal(failedId, correlation));
         api.FailRoom = false;
         api.FailAccountLock = false;

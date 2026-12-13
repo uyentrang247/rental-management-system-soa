@@ -68,7 +68,7 @@ public class RentalLifecycleTests
                 });
                 var repository = new DirectoryInfo(AppContext.BaseDirectory);
                 while (repository is not null && !File.Exists(Path.Combine(repository.FullName, "RentalSystem.slnx"))) repository = repository.Parent;
-                foreach (var scriptName in new[] { "ui-smoke.cjs", "pnl-smoke.cjs" })
+                foreach (var scriptName in new[] { "ui-smoke.cjs", "pnl-smoke.cjs", "contract-details-smoke.cjs" })
                 {
                     var script = Path.Combine(repository!.FullName, "tests", scriptName);
                     var start = new System.Diagnostics.ProcessStartInfo("node") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
@@ -103,6 +103,9 @@ public class RentalLifecycleTests
                 endDate = DateTime.UtcNow.Date.AddMonths(6), monthlyRent = 2000000, depositAmount = 2000000 });
             var id = draft.GetProperty("id").GetInt64();
             await Call(contracts, $"/api/contracts/{id}/activate", new { });
+            Assert.Equal(id, (await Call(room, $"/api/rooms/{roomId}")).GetProperty("activeContractId").GetInt64());
+            using var manualRelease = await room.SendAsync(HttpMethod.Patch, $"/api/rooms/{roomId}/status", token, new { status = "AVAILABLE" });
+            Assert.Equal(HttpStatusCode.Conflict, manualRelease.StatusCode);
             var activeContract = await Call(contracts, $"/api/contracts/{id}");
             var tenantToken = room.Token("TENANT", activeContract.GetProperty("tenant").GetProperty("userId").GetInt64().ToString());
             using var activeAccess = await room.SendAsync(HttpMethod.Get, "/api/rooms", tenantToken);
@@ -140,6 +143,7 @@ public class RentalLifecycleTests
                 finalElectricReading = 10, finalWaterReading = 2 });
             Assert.Equal("ENDED", (await Call(contracts, $"/api/contracts/{id}")).GetProperty("status").GetString());
             Assert.Equal("AVAILABLE", (await Call(room, $"/api/rooms/{roomId}")).GetProperty("status").GetString());
+            Assert.Equal(JsonValueKind.Null, (await Call(room, $"/api/rooms/{roomId}")).GetProperty("activeContractId").ValueKind);
             var accounts = await Call(auth, "/api/auth/users");
             var account = accounts.EnumerateArray().Single(user => user.GetProperty("phone").GetString() == "0909988776");
             Assert.False(account.GetProperty("isActive").GetBoolean());
