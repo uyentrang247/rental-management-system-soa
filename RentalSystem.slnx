@@ -11,10 +11,7 @@
     <Project Path="frontend/RentalManagement.Frontend.csproj" />
   </Folder>
   <Folder Name="/tests/">
-<<<<<<< HEAD
-=======
     <Project Path="tests/rag-service.tests/RentalManagement.Services.Rag.Tests.csproj" />
->>>>>>> 004085bcdaad5c87edaf11284b2d91727eed8ab5
     <Project Path="tests/room-service.tests/RentalManagement.Services.Room.Tests.csproj" />
     <Project Path="tests/contract-service.tests/RentalManagement.Services.Contract.Tests.csproj" />
     <Project Path="tests/billing-service.tests/RentalManagement.Services.Billing.Tests.csproj" />
