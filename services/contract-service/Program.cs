@@ -111,6 +111,7 @@ builder.Services.AddScoped<ExternalServiceClient>();
 builder.Services.AddScoped<IExternalServiceClient, TracedExternalClient>();
 builder.Services.AddScoped<ITenantSubService, TenantSubService>();
 builder.Services.AddScoped<IContractMemberSubService, ContractMemberSubService>();
+builder.Services.AddScoped<IHandoverSubService, HandoverSubService>();
 builder.Services.AddScoped<IContractOrchestrationService, ContractOrchestrationService>();
 
 // 2. Cấu hình Controllers & Swagger UI
@@ -253,6 +254,7 @@ using (var scope = app.Services.CreateScope())
         {
             new()
             {
+                Id = 1001, // khớp ActiveContractId trong seed room-service
                 ContractCode = "HD-202611-101",
                 LandlordId = 2,
                 BranchId = 1,
@@ -270,6 +272,7 @@ using (var scope = app.Services.CreateScope())
             },
             new()
             {
+                Id = 1003, // khớp ActiveContractId trong seed room-service
                 ContractCode = "HD-202611-102",
                 LandlordId = 2,
                 BranchId = 2,
@@ -287,6 +290,7 @@ using (var scope = app.Services.CreateScope())
             },
             new()
             {
+                Id = 1004, // khớp ActiveContractId trong seed room-service
                 ContractCode = "HD-202611-103",
                 LandlordId = 4,
                 BranchId = 3,
@@ -304,6 +308,7 @@ using (var scope = app.Services.CreateScope())
             },
             new()
             {
+                Id = 1006, // HĐ nháp, phòng P101 còn trống nên room-service không giữ mã HĐ
                 ContractCode = "HD-202611-104",
                 LandlordId = 2,
                 BranchId = 1,
@@ -321,6 +326,7 @@ using (var scope = app.Services.CreateScope())
             },
             new()
             {
+                Id = 1005, // khớp ActiveContractId trong seed room-service
                 ContractCode = "HD-202611-105",
                 LandlordId = 7,
                 BranchId = 4,

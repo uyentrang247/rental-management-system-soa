@@ -28,14 +28,21 @@ public class ContractsController : Controller
         _apiClient = apiClient;
     }
 
-    public async Task<IActionResult> Index(string? status, int page = 1)
+    // Sprint 2 - 3.3: Lọc theo nhóm trạng thái & tìm kiếm (mã HĐ, phòng, tên/SĐT/CCCD khách)
+    public async Task<IActionResult> Index(string? status, string? search, int page = 1)
     {
-        var endpoint = string.IsNullOrWhiteSpace(status)
-            ? "/api/contracts"
-            : $"/api/contracts?status={status}";
+        // Chỉ chấp nhận các bộ lọc có sẵn trên giao diện; giá trị lạ coi như "Tất cả"
+        var filter = ContractStatusTabs.Find(status);
+        status = filter?.Value;
+        search = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
+        if (search?.Length > 100) search = search[..100];
 
+        var query = new List<string>();
+        if (filter != null) query.Add("status=" + Uri.EscapeDataString(filter.ApiStatuses));
+        if (search != null) query.Add("search=" + Uri.EscapeDataString(search));
         page = Math.Clamp(page, 1, 100000);
-        endpoint += (endpoint.Contains('?') ? "&" : "?") + $"page={page}&pageSize=20";
+        query.Add($"page={page}&pageSize=20");
+        var endpoint = "/api/contracts?" + string.Join("&", query);
         using var response = await _apiClient.GetAsync(endpoint);
         if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized) return RedirectToAction("Login", "Auth");
         if (response.StatusCode == System.Net.HttpStatusCode.Forbidden) return RedirectToAction("AccessDenied", "Auth");
@@ -44,6 +51,7 @@ public class ContractsController : Controller
         ViewBag.Page = page;
         ViewBag.HasNext = response.Headers.TryGetValues("X-Has-Next", out var values) && values.Contains("true");
         ViewBag.Status = status;
+        ViewBag.Search = search;
         return View(result?.Data ?? new List<ContractViewModel>());
     }
 
@@ -91,7 +99,92 @@ public class ContractsController : Controller
 
         var membersRes = await _apiClient.GetFromJsonAsync<ApiResponse<List<ContractMemberViewModel>>>($"/api/contracts/{id}/members");
         contractRes.Data.Members = membersRes?.Data ?? new List<ContractMemberViewModel>();
+        var handoversRes = await _apiClient.GetFromJsonAsync<ApiResponse<List<HandoverRecordViewModel>>>($"/api/contracts/{id}/handovers");
+        contractRes.Data.Handovers = handoversRes?.Data ?? new List<HandoverRecordViewModel>();
+        if (contractRes.Data.Status is "ACTIVE" or "ENDED")
+        {
+            // Bảng hoàn cọc: TENANT chỉ xem đúng HĐ của mình (backend tự kiểm tra quyền)
+            var settlementRes = await _apiClient.GetFromJsonAsync<ApiResponse<SettlementPreviewViewModel>>($"/api/contracts/{id}/settlement");
+            ViewBag.Settlement = settlementRes?.Data;
+        }
         return View(contractRes.Data);
+    }
+
+    // Sprint 2 - 3.2: Màn hình thanh lý hợp đồng & tự động cấn trừ tiền cọc (chỉ LANDLORD)
+    [HttpGet]
+    public async Task<IActionResult> Terminate(int id)
+    {
+        if (HttpContext.Session.GetString("Role") != "LANDLORD")
+            return RedirectToAction("AccessDenied", "Auth");
+
+        var contractRes = await _apiClient.GetFromJsonAsync<ApiResponse<ContractViewModel>>($"/api/contracts/{id}");
+        if (contractRes?.Data == null)
+        {
+            TempData["Error"] = "Không tìm thấy hợp đồng.";
+            return RedirectToAction(nameof(Index));
+        }
+        if (contractRes.Data.Status != "ACTIVE")
+        {
+            // Giữ thông báo lỗi của lần thanh lý vừa thất bại (VD: chuyển sang cần đối soát) nếu có
+            TempData["Error"] = TempData["Error"] ?? "Chỉ thanh lý được hợp đồng đang hiệu lực.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        var settlementRes = await _apiClient.GetFromJsonAsync<ApiResponse<SettlementPreviewViewModel>>($"/api/contracts/{id}/settlement");
+        var settlement = settlementRes?.Data ?? new SettlementPreviewViewModel { DepositAmount = contractRes.Data.DepositAmount, DebtAvailable = false };
+        var today = DateTime.UtcNow.AddHours(7).Date;
+        return View(new TerminateContractPageViewModel
+        {
+            Contract = contractRes.Data,
+            Settlement = settlement,
+            Request = new TerminateContractRequest
+            {
+                // Điền sẵn từ biên bản trả phòng (3.1) nếu chủ trọ đã lập
+                ActualEndDate = settlement.ActualEndDate?.Date ?? today,
+                FinalElectricReading = settlement.FinalElectricReading ?? 0,
+                FinalWaterReading = settlement.FinalWaterReading ?? 0,
+                DamageCompensation = settlement.DamageCompensation
+            }
+        });
+    }
+
+    // Sprint 2 - 3.1: Lập mới (handoverId = null) hoặc cập nhật biên bản bàn giao tài sản
+    [HttpPost]
+    public async Task<IActionResult> SaveHandover(int contractId, long? handoverId, UpsertHandoverRequest request)
+    {
+        if (HttpContext.Session.GetString("Role") is not ("ADMIN" or "LANDLORD"))
+            return RedirectToAction("AccessDenied", "Auth");
+
+        // Bỏ các dòng thiết bị để trống tên (người dùng không điền)
+        request.Assets = request.Assets.Where(a => !string.IsNullOrWhiteSpace(a.Name)).ToList();
+        ModelState.Clear();
+        if (!TryValidateModel(request))
+        {
+            TempData["Error"] = "Thông tin biên bản bàn giao không hợp lệ. Vui lòng kiểm tra lại.";
+            return RedirectToAction(nameof(Details), null, new { id = contractId }, "handoverRecords");
+        }
+
+        using var response = handoverId is > 0
+            ? await _apiClient.PutAsync($"/api/contracts/{contractId}/handovers/{handoverId}", request)
+            : await _apiClient.PostAsync($"/api/contracts/{contractId}/handovers", request);
+
+        string? message = null;
+        var success = false;
+        if (response.Content.Headers.ContentLength != 0)
+        {
+            try
+            {
+                var apiRes = await response.Content.ReadFromJsonAsync<ApiResponse<HandoverRecordViewModel>>();
+                message = apiRes?.Message;
+                success = response.IsSuccessStatusCode && apiRes?.Success == true;
+            }
+            catch (System.Text.Json.JsonException) { }
+        }
+        if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
+            message = "Bạn không có quyền lập/sửa biên bản của hợp đồng này.";
+
+        TempData[success ? "Success" : "Error"] = message ?? (success ? "Đã lưu biên bản bàn giao." : "Lưu biên bản bàn giao thất bại.");
+        return RedirectToAction(nameof(Details), null, new { id = contractId }, "handoverRecords");
     }
 
     [HttpPost]
@@ -142,23 +235,25 @@ public class ContractsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Terminate(int id, TerminateContractRequest request)
     {
-        if (HttpContext.Session.GetString("Role") is not ("ADMIN" or "LANDLORD"))
+        // Sprint 2 - 3.2: Chỉ LANDLORD sở hữu HĐ được thanh lý (ADMIN chỉ xem & phục hồi)
+        if (HttpContext.Session.GetString("Role") != "LANDLORD")
             return RedirectToAction("AccessDenied", "Auth");
         if (!ModelState.IsValid)
         {
             TempData["Error"] = "Thông tin thanh lý không hợp lệ. Vui lòng kiểm tra lại.";
-            return RedirectToAction(nameof(Details), new { id });
+            return RedirectToAction(nameof(Terminate), new { id });
         }
-        var response = await _apiClient.PostAsync($"/api/contracts/{id}/terminate", request);
+        using var response = await _apiClient.PostAsync($"/api/contracts/{id}/terminate", request);
         if (!response.IsSuccessStatusCode && response.Content.Headers.ContentLength == 0)
         {
             TempData["Error"] = "Không thể thanh lý. Vui lòng kiểm tra quyền truy cập và đăng nhập lại.";
-            return RedirectToAction(nameof(Details), new { id });
+            return RedirectToAction(nameof(Terminate), new { id });
         }
         var apiRes = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        var success = response.IsSuccessStatusCode && apiRes?.Success == true;
 
-        TempData[response.IsSuccessStatusCode && apiRes?.Success == true ? "Success" : "Error"] =
-            apiRes?.Message ?? "Thanh lý hợp đồng thất bại.";
-        return RedirectToAction(nameof(Details), new { id });
+        TempData[success ? "Success" : "Error"] = apiRes?.Message ?? "Thanh lý hợp đồng thất bại.";
+        // Thành công: về trang chi tiết xem bảng hoàn cọc đã chốt. Thất bại: ở lại màn hình thanh lý để sửa số liệu
+        return success ? RedirectToAction(nameof(Details), new { id }) : RedirectToAction(nameof(Terminate), new { id });
     }
 }
