@@ -207,6 +207,26 @@ using (var scope = app.Services.CreateScope())
             Phone = "0988333444",
             Role = UserRoles.Tenant,
             IsActive = true
+        },
+        new User
+        {
+            Username = "chutro3",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
+            FullName = "Lê Minh Quang (Khu Trọ Cao Cấp Hoa Sen)",
+            Email = "chutro3@rentalsystem.local",
+            Phone = "0935777888",
+            Role = UserRoles.Landlord,
+            IsActive = true
+        },
+        new User
+        {
+            Username = "khachthue4",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("123456"),
+            FullName = "Đỗ Hoàng Nam",
+            Email = "hoangnam.do@rentalsystem.local",
+            Phone = "0935666777",
+            Role = UserRoles.Tenant,
+            IsActive = true
         }
     };
 

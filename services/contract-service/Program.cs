@@ -231,8 +231,19 @@ using (var scope = app.Services.CreateScope())
             Hometown = "Hoài Nhơn, Bình Định",
             CreatedAt = DateTime.UtcNow.AddDays(-3)
         };
+        var t7 = new TenantProfile
+        {
+            UserId = 8, // khachthue4 - Khu Trọ Cao Cấp Hoa Sen (CS Xuân Diệu)
+            FullName = "Đỗ Hoàng Nam",
+            PhoneNumber = "0935666777",
+            LandlordId = 7,
+            IdentityCard = "052096008899",
+            Email = "hoangnam.do@rentalsystem.local",
+            Hometown = "Pleiku, Gia Lai",
+            CreatedAt = DateTime.UtcNow.AddDays(-5)
+        };
 
-        db.TenantProfiles.AddRange(t1, t2, t3, t4, t5, t6);
+        db.TenantProfiles.AddRange(t1, t2, t3, t4, t5, t6, t7);
         db.SaveChanges();
     }
     if (db.TenancyContracts.Count() < 4)
@@ -306,6 +317,23 @@ using (var scope = app.Services.CreateScope())
                 BillingCycleDay = 5,
                 Status = "DRAFT",
                 CreatedAt = DateTime.UtcNow.AddDays(-2)
+            },
+            new()
+            {
+                ContractCode = "HD-202611-105",
+                LandlordId = 7,
+                BranchId = 4,
+                RoomId = 12,
+                RoomCode = "HS301",
+                RoomMaxOccupants = 2,
+                TenantId = db.TenantProfiles.OrderBy(x => x.Id).Skip(6).First().Id,
+                StartDate = DateTime.UtcNow.AddDays(-5),
+                EndDate = DateTime.UtcNow.AddMonths(12),
+                MonthlyRent = 4200000m,
+                DepositAmount = 8400000m,
+                BillingCycleDay = 10,
+                Status = "ACTIVE",
+                CreatedAt = DateTime.UtcNow.AddDays(-5)
             }
         };
         db.TenancyContracts.AddRange(contracts);

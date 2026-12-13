@@ -87,7 +87,7 @@
     function addMessage(text, outgoing = false) {
         const item = document.createElement("p");
         item.className = outgoing ? "tenant-chat-bubble tenant-chat-bubble--out" : "tenant-chat-bubble";
-        item.textContent = text;
+        item.textContent = outgoing ? text : text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/\*(.+?)\*/g, "$1");
         messages.append(item);
         scrollToLatest();
     }
@@ -112,6 +112,25 @@
         scrollToLatest();
     }
 
+    const resetBtn = document.getElementById("tenantQuestionsReset");
+    if (resetBtn) {
+        resetBtn.addEventListener("click", () => {
+            currentSessionId = (crypto.randomUUID ? crypto.randomUUID().replaceAll("-", "") : String(Date.now()));
+            sessionStorage.setItem("ragSessionId", currentSessionId);
+            messages.innerHTML = "";
+            addMessage("Xin chào! Bạn cần hỏi về nội quy, giá điện nước, tiền cọc, báo hỏng hay thanh toán VietQR?");
+            status.textContent = "";
+            input.focus();
+        });
+    }
+
+    input.addEventListener("keydown", event => {
+        if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+            event.preventDefault();
+            form.requestSubmit();
+        }
+    });
+
     launcher.hidden = false;
     launcher.addEventListener("click", open);
     toggle.addEventListener("click", () => setCollapsed(!content.hidden));
@@ -120,7 +139,26 @@
         if (event.key === "Escape") dialog.close();
     });
     dialog.addEventListener("close", () => {
-        launcher.hidden = false;
+        const resetBtn = document.getElementById("tenantQuestionsReset");
+    if (resetBtn) {
+        resetBtn.addEventListener("click", () => {
+            currentSessionId = (crypto.randomUUID ? crypto.randomUUID().replaceAll("-", "") : String(Date.now()));
+            sessionStorage.setItem("ragSessionId", currentSessionId);
+            messages.innerHTML = "";
+            addMessage("Xin chào! Bạn cần hỏi về nội quy, giá điện nước, tiền cọc, báo hỏng hay thanh toán VietQR?");
+            status.textContent = "";
+            input.focus();
+        });
+    }
+
+    input.addEventListener("keydown", event => {
+        if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+            event.preventDefault();
+            form.requestSubmit();
+        }
+    });
+
+    launcher.hidden = false;
         launcher.focus();
     });
 

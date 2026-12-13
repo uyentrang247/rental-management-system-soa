@@ -168,7 +168,7 @@ public static class QueryRouter
         if (PrivateDataPatterns.Any(p => ContainsPhrase(norm, p)))
         {
             var hint = norm.Contains("no") || norm.Contains("so tien") || norm.Contains("so du")
-                ? "Mình chưa có đủ thông tin số dư cá nhân trong tài liệu nội quy. Để xem chính xác số tiền hóa đơn hoặc công nợ của phòng bạn, vui lòng mở mục **Hóa đơn & Quét mã VietQR** trên menu."
+                ? "Mình chưa có đủ thông tin số dư cá nhân trong tài liệu nội quy. Để xem chính xác số tiền hóa đơn hoặc công nợ của phòng bạn, vui lòng mở mục Hóa đơn & Quét mã VietQR trên menu."
                 : "Mình chưa có đủ thông tin trong tài liệu để trả lời câu hỏi bảo mật/cá nhân này. Vui lòng liên hệ trực tiếp quản lý khu trọ để được hỗ trợ.";
             return new RouteDecision("OUT_OF_SCOPE_PERSONAL", trimmed, hint, ["Cách xem hóa đơn và quét mã VietQR?", "Số hotline quản lý khu trọ?"]);
         }
