@@ -18,7 +18,7 @@ public class SoaOperationView
     public string StatusText => StateLabel(Status);
     public static string StateLabel(string state) => state switch
     {
-        "RUNNING" => "Chưa kết thúc", "SUCCEEDED" => "Thành công", "FAILED" => "Không thành công", _ => state
+        "RUNNING" => "Chưa kết thúc", "SUCCEEDED" => "Thành công", "FAILED" => "Không thành công", "UNKNOWN" => "Chưa xác định kết quả", _ => state
     };
     public static string StateClass(string state) => state switch
     { "SUCCEEDED" => "soa-success", "FAILED" => "soa-failed", _ => "soa-running" };

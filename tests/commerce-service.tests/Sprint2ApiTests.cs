@@ -16,6 +16,57 @@ namespace RentalManagement.Services.Commerce.Tests;
 public class Sprint2ApiTests(Sprint2Fixture api) : IClassFixture<Sprint2Fixture>
 {
     [Fact]
+    public async Task OwnerOrderPagesAreCompleteAndIsolated()
+    {
+        var ids = new List<long>();
+        for (var page = 1; page <= 2; page++)
+        {
+            using var response = await api.SendAsync(HttpMethod.Get, $"/api/commerce/orders/paged?page={page}&pageSize=1", api.Token("LANDLORD"));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var data = json.RootElement.GetProperty("data");
+            Assert.Equal(2, data.GetProperty("totalCount").GetInt32());
+            ids.Add(data.GetProperty("items")[0].GetProperty("id").GetInt64());
+        }
+        Assert.Equal(new long[] { 2, 1 }, ids);
+        using var invalid = await api.SendAsync(HttpMethod.Get, "/api/commerce/orders/paged?page=0", api.Token("LANDLORD"));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using var other = await api.SendAsync(HttpMethod.Get, "/api/commerce/orders/paged", api.Token("LANDLORD", "2"));
+        using var otherJson = JsonDocument.Parse(await other.Content.ReadAsStringAsync());
+        Assert.Equal(3, otherJson.RootElement.GetProperty("data").GetProperty("items")[0].GetProperty("id").GetInt64());
+    }
+
+    [Theory]
+    [InlineData("productPage=0")]
+    [InlineData("orderPage=-1")]
+    [InlineData("pageSize=51")]
+    public async Task MonitorRejectsInvalidPagination(string query)
+    {
+        using var response = await api.SendAsync(HttpMethod.Get, "/api/commerce/monitor?" + query, api.Token());
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+    [Theory]
+    [InlineData("ADMIN", 200)]
+    [InlineData("LANDLORD", 403)]
+    [InlineData("TENANT", 403)]
+    public async Task CommerceMonitorIsAdminOnlyAndDoesNotExposePrivateFinancialFields(string role, int expected)
+    {
+        using var response = await api.SendAsync(HttpMethod.Get, "/api/commerce/monitor?pageSize=1", api.Token(role));
+        Assert.Equal(expected, (int)response.StatusCode);
+        if (expected != 200) return;
+        var text = await response.Content.ReadAsStringAsync();
+        foreach (var field in new[] { "costPrice", "unitCost", "totalAmount", "netProfit", "supplierExpenses", "repairCost", "tenantCharge" })
+            Assert.DoesNotContain('"' + field + '"', text);
+        using var json = JsonDocument.Parse(text); var data = json.RootElement.GetProperty("data");
+        Assert.Equal(1, data.GetProperty("productCount").GetInt32());
+        Assert.Equal(3, data.GetProperty("orderCount").GetInt32());
+        Assert.Single(data.GetProperty("orders").EnumerateArray());
+        var firstId = data.GetProperty("orders")[0].GetProperty("id").GetInt64();
+        using var next = await api.SendAsync(HttpMethod.Get, "/api/commerce/monitor?pageSize=1&orderPage=2", api.Token(role));
+        using var nextJson = JsonDocument.Parse(await next.Content.ReadAsStringAsync());
+        Assert.NotEqual(firstId, nextJson.RootElement.GetProperty("data").GetProperty("orders")[0].GetProperty("id").GetInt64());
+    }
+    [Fact]
     public async Task PaidCollectionIsOwnerScopedConcurrentAndDoesNotRewriteReceiptTime()
     {
         var token = api.Token("LANDLORD");

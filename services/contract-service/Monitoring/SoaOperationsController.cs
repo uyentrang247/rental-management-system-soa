@@ -23,7 +23,7 @@ public class SoaOperationsController(SoaJournalDb journal, ContractDbContext con
         var items = await query.OrderByDescending(o => o.StartedAt).ThenByDescending(o => o.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).Select(o => new
             { o.Id, o.ContractId, o.ActorId, o.Kind, o.Status, o.StartedAt, o.FinishedAt, o.DurationMs, o.HttpStatus,
-                StepCount = o.Steps.Count, FailedSteps = o.Steps.Count(s => s.Status == "FAILED") }).ToListAsync();
+                StepCount = o.Steps.Count, FailedSteps = o.Steps.Count(s => s.Status == "FAILED" || s.Status == "UNKNOWN") }).ToListAsync();
         return Ok(ApiResponse<object>.Ok(new { items, total, page, pageSize }));
     }
 

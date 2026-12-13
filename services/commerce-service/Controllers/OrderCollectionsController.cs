@@ -21,6 +21,20 @@ public class OrderCollectionsController(CommerceDbContext db) : ControllerBase
         return Ok(ApiResponse<object>.Ok(orders));
     }
 
+    [HttpGet("paged")]
+    public async Task<IActionResult> Paged(CancellationToken cancellationToken, int page = 1, int pageSize = 20, string? status = null)
+    {
+        if (page is < 1 or > 100000 || pageSize is < 1 or > 50 || status is not (null or "" or "PAID" or "UNPAID"))
+            return BadRequest();
+        var query = db.ServiceOrders.AsNoTracking().Where(o => o.LandlordId == Owner && !o.IsDeleted);
+        if (!string.IsNullOrEmpty(status)) query = query.Where(o => o.PaymentStatus == status);
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query.OrderByDescending(o => o.Id).Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(o => new { o.Id, o.RoomId, o.ContractId, o.Quantity, o.TotalAmount, o.PaymentStatus, o.PaidAt, HasCostSnapshot = o.UnitCost != null })
+            .ToListAsync(cancellationToken);
+        return Ok(ApiResponse<object>.Ok(new { items, totalCount, page, pageSize }));
+    }
+
     [HttpPost("{id:long}/collect")]
     public async Task<IActionResult> Collect(long id, CancellationToken cancellationToken)
     {

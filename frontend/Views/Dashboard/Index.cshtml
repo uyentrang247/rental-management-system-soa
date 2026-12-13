@@ -76,14 +76,18 @@
     <section class="col-lg-5" aria-labelledby="accountsHeading">
         <div class="portal-dashboard-panel">
             <div class="d-flex align-items-baseline justify-content-between gap-2">
-                <h2 id="accountsHeading" class="portal-section-title">Tài khoản</h2>
-                <a asp-controller="Auth" asp-action="Users" class="link-success small">Xem tài khoản</a>
+                <h2 id="accountsHeading" class="portal-section-title">@(isAdmin ? "Tài khoản hệ thống" : "Khách thuê của bạn")</h2>
+                @if (isAdmin) { <a asp-controller="Auth" asp-action="Users" class="link-success small">Xem tài khoản</a> }
+                else { <a asp-controller="Tenants" asp-action="Index" class="link-success small">Xem hồ sơ</a> }
             </div>
             <dl class="portal-account-stats mb-0">
+                @if (isAdmin)
+                {
                 <div><dt>Tổng tài khoản</dt><dd>@Model.TotalUsers</dd></div>
                 <div><dt>Đang hoạt động</dt><dd>@Model.ActiveUsers</dd></div>
                 <div><dt>Chủ trọ và quản lý</dt><dd>@Model.LandlordCount</dd></div>
-                <div><dt>Khách thuê</dt><dd>@Model.TenantCount</dd></div>
+                }
+                <div><dt>@(isAdmin ? "Khách thuê" : "Hồ sơ khách thuê thuộc chuỗi")</dt><dd>@Model.TenantCount</dd></div>
             </dl>
         </div>
     </section>

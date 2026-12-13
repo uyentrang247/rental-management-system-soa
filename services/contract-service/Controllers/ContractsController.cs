@@ -132,11 +132,30 @@ public class ContractsController : ControllerBase
         var contract = await _db.TenancyContracts.Include(c => c.Tenant).FirstOrDefaultAsync(c => c.Id == id);
         if (contract is null) return NotFound();
         if (contract.Status is not ("ACTIVATING" or "TERMINATING" or "RECOVERY_REQUIRED")) return Conflict();
-        if (target == "ACTIVE" && contract.Tenant?.UserId is null) return Conflict(ApiResponse<object>.Fail("Chưa có tài khoản khách thuê để phục hồi về ACTIVE.", 409));
-        var room = await _external.UpdateRoomStatusAsync(contract.RoomId, target == "ACTIVE" ? "OCCUPIED" : "AVAILABLE");
-        var account = contract.Tenant?.UserId is not long userId || (target == "ACTIVE"
-            ? await _external.ReactivateTenantAccountAsync(userId) : await _external.DeactivateTenantAccountAsync(userId));
-        if (!room || !account) return StatusCode(503, ApiResponse<object>.Fail("Chưa phục hồi được Room/Auth. Giữ trạng thái cần đối soát.", 503));
+        if (contract.Tenant is null) return Conflict();
+        if (contract.Tenant.UserId is null)
+        {
+            var resolved = await _external.FindTenantAccountAsync(contract.Tenant.PhoneNumber);
+            if (resolved is not > 0) return Conflict(ApiResponse<object>.Fail("Chưa xác minh được duy nhất tài khoản khách thuê từ Auth. Giữ trạng thái cần đối soát.", 409));
+            contract.Tenant.UserId = resolved;
+            await _db.SaveChangesAsync();
+        }
+        try
+        {
+            var room = await _external.UpdateRoomStatusAsync(contract.RoomId, target == "ACTIVE" ? "OCCUPIED" : "AVAILABLE", contract.Id);
+            if (!room) return StatusCode(503, ApiResponse<object>.Fail("Phòng chưa khớp hợp đồng. Không thay đổi tài khoản, cần đối soát trước khi tiếp tục.", 503));
+            var account = target == "ACTIVE"
+                ? await _external.ReactivateTenantAccountAsync(contract.Tenant.UserId.Value)
+                : await _external.DeactivateTenantAccountAsync(contract.Tenant.UserId.Value);
+            if (!account) return StatusCode(503, ApiResponse<object>.Fail("Chưa phục hồi được Auth. Giữ trạng thái cần đối soát.", 503));
+        }
+        catch (UnknownRemoteOutcomeException)
+        {
+            contract.Status = "RECOVERY_REQUIRED";
+            contract.TerminationNote = "Phản hồi phục hồi Room/Auth chưa xác định. Cần đối soát, không coi là đã hoàn tất.";
+            await _db.SaveChangesAsync();
+            return StatusCode(503, ApiResponse<object>.Fail(contract.TerminationNote, 503));
+        }
         contract.Status = target;
         contract.TerminationNote = $"Quản trị viên {UserId} phục hồi về {target} lúc {DateTime.UtcNow:O}.";
         contract.UpdatedAt = DateTime.UtcNow;

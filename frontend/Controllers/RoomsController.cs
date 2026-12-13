@@ -33,6 +33,9 @@ public class RoomsController : Controller
         decimal? maxPrice = null,
         string? search = null)
     {
+        if (string.IsNullOrEmpty(HttpContext.Session.GetString("AccessToken"))) return RedirectToAction("Login", "Auth");
+        var role = HttpContext.Session.GetString("Role");
+        if (role is not ("ADMIN" or "LANDLORD" or "TENANT")) return RedirectToAction("AccessDenied", "Auth");
         ViewData["Title"] = "Sơ Đồ Phòng Trọ & Chi Nhánh";
 
         var vm = new RoomDashboardViewModel
@@ -71,23 +74,30 @@ public class RoomsController : Controller
                 vm.Grid = roomsResp.Data;
             }
 
-            var waitlistEndpoint = branchId.HasValue && branchId.Value > 0
-                ? $"/api/rooms/waitlist?branchId={branchId.Value}"
-                : "/api/rooms/waitlist";
-
-            var waitlistResp = await _apiClient.GetFromJsonAsync<ApiResponseDto<List<WaitlistItemViewModel>>>(waitlistEndpoint);
-            if (waitlistResp?.Success == true && waitlistResp.Data != null)
+            if (role is "ADMIN" or "LANDLORD")
             {
-                vm.Waitlists = waitlistResp.Data;
+                var waitlistEndpoint = branchId.HasValue && branchId.Value > 0
+                    ? $"/api/rooms/waitlist?branchId={branchId.Value}"
+                    : "/api/rooms/waitlist";
+
+                var waitlistResp = await _apiClient.GetFromJsonAsync<ApiResponseDto<List<WaitlistItemViewModel>>>(waitlistEndpoint);
+                if (waitlistResp?.Success == true && waitlistResp.Data != null)
+                {
+                    vm.Waitlists = waitlistResp.Data;
+                }
             }
         }
+        catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        { return RedirectToAction("Login", "Auth"); }
+        catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        { return RedirectToAction("AccessDenied", "Auth"); }
         catch (HttpRequestException)
         {
-            vm.ErrorMessage = "Không thể kết nối tới Room Service (http://localhost:5002). Vui lòng khởi chạy services/room-service trước.";
+            vm.ErrorMessage = "Chưa tải được dữ liệu phòng trọ. Vui lòng thử lại sau.";
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            vm.ErrorMessage = $"Đã xảy ra lỗi khi tải dữ liệu phòng trọ: {ex.Message}";
+            vm.ErrorMessage = "Chưa tải được dữ liệu phòng trọ. Vui lòng thử lại sau.";
         }
 
         return View(vm);

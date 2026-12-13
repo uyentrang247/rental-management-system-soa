@@ -12,5 +12,16 @@ public class CommercePage
     public List<CommerceContract> Contracts { get; set; } = [];
     public List<CommerceProduct> Products { get; set; } = [];
     public List<CommerceOrder> Orders { get; set; } = [];
+    public int OrderPage { get; set; } = 1;
+    public int OrderTotal { get; set; }
+    public string? Status { get; set; }
     public string? Error { get; set; }
+}
+
+public class CommerceOrderPage
+{
+    public List<CommerceOrder> Items { get; set; } = [];
+    public int TotalCount { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
 }

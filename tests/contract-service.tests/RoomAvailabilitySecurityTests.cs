@@ -7,6 +7,48 @@ namespace RentalManagement.Services.Contract.Tests;
 public class RoomAvailabilitySecurityTests
 {
     [Theory]
+    [InlineData(1, "TENANT", 101)]
+    [InlineData(2, "TENANT", 0)]
+    [InlineData(1, "LANDLORD", 0)]
+    [InlineData(0, "TENANT", 0)]
+    public async Task RecoveryLinksOnlyOneMatchingTenantAccount(int matches, string role, long expected)
+    {
+        using var client = new HttpClient(new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { success = true, data = Enumerable.Range(0, matches).Select(i => new { id = 101+i, phone = "0900000001", role }) })
+        }))) { BaseAddress = new("http://auth.test") };
+        var resolved = await new ExternalServiceClient(new Factory(client)).FindTenantAccountAsync("0900000001");
+        Assert.Equal(expected == 0 ? (long?)null : expected, resolved);
+    }
+    [Theory]
+    [InlineData("OCCUPIED", false)]
+    [InlineData("AVAILABLE", true)]
+    public async Task RoomMutationCarriesLeaseIdentity(string status, bool release)
+    {
+        using var client = new HttpClient(new StubHandler(async request =>
+        {
+            var payload = await request.Content!.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+            Assert.Equal(77, payload.GetProperty("activeContractId").GetInt64());
+            Assert.Equal(release, payload.GetProperty("releaseActiveContract").GetBoolean());
+            Assert.Equal(status, payload.GetProperty("status").GetString());
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        })) { BaseAddress = new("http://room.test") };
+        Assert.True(await new ExternalServiceClient(new Factory(client)).UpdateRoomStatusAsync(5, status, 77));
+    }
+
+    [Theory]
+    [InlineData(408)]
+    [InlineData(500)]
+    [InlineData(503)]
+    public async Task RemoteServerFailuresAreUnknownNotRejected(int status)
+    {
+        using var client = new HttpClient(new StubHandler(_ => Task.FromResult(new HttpResponseMessage((HttpStatusCode)status)))) { BaseAddress = new("http://remote.test") };
+        var service = new ExternalServiceClient(new Factory(client));
+        await Assert.ThrowsAsync<UnknownRemoteOutcomeException>(() => service.UpdateRoomStatusAsync(5, "OCCUPIED", 77));
+        await Assert.ThrowsAsync<UnknownRemoteOutcomeException>(() => service.DeactivateTenantAccountAsync(99));
+        await Assert.ThrowsAsync<UnknownRemoteOutcomeException>(() => service.ReactivateTenantAccountAsync(99));
+    }
+    [Theory]
     [InlineData(true, 77, true)]
     [InlineData(false, 77, false)]
     [InlineData(true, 0, false)]
@@ -16,10 +58,12 @@ public class RoomAvailabilitySecurityTests
         {
             Content = JsonContent.Create(new { success, data = new { user = new { id = userId, username = "test" }, initialPassword = "test-only" } })
         }))) { BaseAddress = new Uri("http://auth.test") };
-        var account = await new ExternalServiceClient(new Factory(client)).ProvisionTenantAccountAsync(
-            new RentalManagement.Services.Contract.Models.DTOs.ProvisionTenantRequest
-                { TenantId = 1, FullName = "Test", PhoneNumber = "0900000001" });
-        Assert.Equal(accepted, account is not null);
+        var service = new ExternalServiceClient(new Factory(client));
+        var request = new RentalManagement.Services.Contract.Models.DTOs.ProvisionTenantRequest
+            { TenantId = 1, FullName = "Test", PhoneNumber = "0900000001" };
+        if (success && userId <= 0)
+            await Assert.ThrowsAsync<UnknownRemoteOutcomeException>(() => service.ProvisionTenantAccountAsync(request));
+        else Assert.Equal(accepted, await service.ProvisionTenantAccountAsync(request) is not null);
     }
     [Theory]
     [InlineData(401)]
@@ -28,10 +72,10 @@ public class RoomAvailabilitySecurityTests
     {
         using var client = new HttpClient(new StubHandler(_ => Task.FromResult(new HttpResponseMessage((HttpStatusCode)status))))
             { BaseAddress = new Uri("http://auth.test") };
-        var account = await new ExternalServiceClient(new Factory(client)).ProvisionTenantAccountAsync(
-            new RentalManagement.Services.Contract.Models.DTOs.ProvisionTenantRequest
-                { TenantId = 1, FullName = "Test", PhoneNumber = "0900000001" });
-        Assert.Null(account);
+        var service = new ExternalServiceClient(new Factory(client));
+        var request = new RentalManagement.Services.Contract.Models.DTOs.ProvisionTenantRequest { TenantId = 1, FullName = "Test", PhoneNumber = "0900000001" };
+        if (status >= 500) await Assert.ThrowsAsync<UnknownRemoteOutcomeException>(() => service.ProvisionTenantAccountAsync(request));
+        else Assert.Null(await service.ProvisionTenantAccountAsync(request));
     }
     [Fact]
     public async Task Deactivate_UsesAuthStatusEndpointAndInactivePayload()
@@ -52,8 +96,8 @@ public class RoomAvailabilitySecurityTests
         using var client = new HttpClient(new StubHandler(_ => throw new HttpRequestException("offline")))
             { BaseAddress = new Uri("http://offline.test") };
         var service = new ExternalServiceClient(new Factory(client));
-        Assert.False(await service.UpdateRoomStatusAsync(99, "AVAILABLE"));
-        Assert.False(await service.DeactivateTenantAccountAsync(99));
+        await Assert.ThrowsAsync<UnknownRemoteOutcomeException>(() => service.UpdateRoomStatusAsync(99, "AVAILABLE", 10));
+        await Assert.ThrowsAsync<UnknownRemoteOutcomeException>(() => service.DeactivateTenantAccountAsync(99));
     }
     [Theory]
     [InlineData(401)]
