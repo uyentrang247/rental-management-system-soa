@@ -57,7 +57,21 @@ public static class RoomDbSeeder
             IsActive = true
         };
 
-        db.Branches.AddRange(branch1, branch2, branch3);
+        var branch4 = new Branch
+        {
+            Name = "Khu trọ Cao cấp Hoa Sen - Cơ sở Xuân Diệu",
+            Address = "120 Xuân Diệu, Phường Hải Cảng",
+            District = "Quy Nhơn",
+            City = "Bình Định",
+            Latitude = 13.7705,
+            Longitude = 109.2351,
+            Landmark = "Mặt tiền biển Xuân Diệu, gần Cảng Quy Nhơn",
+            Description = "Căn hộ mini & sleepbox cao cấp, nhận diện khuôn mặt 24/7, bếp chung tầng 5.",
+            LandlordId = 7,
+            IsActive = true
+        };
+
+        db.Branches.AddRange(branch1, branch2, branch3, branch4);
         db.SaveChanges();
 
         var rooms = new List<RoomEntity>
@@ -138,6 +152,20 @@ public static class RoomDbSeeder
                 Area = 28, BasePrice = 2900000, DepositAmount = 2900000, MaxOccupants = 3,
                 RoomType = "Studio", Amenities = "Máy lạnh, Tủ lạnh, Ban công, Wifi, WC riêng",
                 Status = RoomStatuses.Available, Description = "Phòng rộng rãi đón gió biển Ghềnh Ráng."
+            },
+            new()
+            {
+                BranchId = branch4.Id, RoomCode = "HS301", Name = "Căn hộ HS301 - View Biển Xuân Diệu", Floor = 3,
+                Area = 32, BasePrice = 4200000, DepositAmount = 8400000, MaxOccupants = 2,
+                RoomType = "Cao cấp", Amenities = "Máy lạnh, Tủ lạnh, Khóa khuôn mặt 24/7, Bếp chung tầng 5, Thang máy",
+                Status = RoomStatuses.Occupied, ActiveContractId = 1005, Description = "Đang có khách thuê Đỗ Hoàng Nam ở."
+            },
+            new()
+            {
+                BranchId = branch4.Id, RoomCode = "HS302", Name = "Căn hộ HS302 - Full Nội Thất", Floor = 3,
+                Area = 30, BasePrice = 4000000, DepositAmount = 8000000, MaxOccupants = 2,
+                RoomType = "Cao cấp", Amenities = "Máy lạnh, Tủ lạnh, Máy nước nóng, Khóa khuôn mặt 24/7, Thang máy",
+                Status = RoomStatuses.Available, Description = "Căn hộ mới bàn giao, miễn phí nước sinh hoạt."
             }
         };
 

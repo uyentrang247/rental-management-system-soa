@@ -150,5 +150,22 @@ public class DocumentIngestionService(
                 strategy: ChunkingStrategy.StructureAware,
                 cancellationToken: cancellationToken);
         }
+
+        var policyHoaSen = Path.Combine(knowledgeDir, "noi-quy-hoa-sen-xuan-dieu.md");
+        if (File.Exists(policyHoaSen))
+        {
+            await IngestTextAsync(
+                landlordId: 7,
+                branchId: 4,
+                title: "Nội quy & Chính sách Khu trọ Cao cấp Hoa Sen - Cơ sở Xuân Diệu (2026)",
+                category: "NOI_QUY",
+                fileName: "noi-quy-hoa-sen-xuan-dieu.md",
+                content: await File.ReadAllTextAsync(policyHoaSen, cancellationToken),
+                accessScope: "LANDLORD_BRANCH",
+                createdBy: "chutro3",
+                effectiveDate: "2026-01-01",
+                strategy: ChunkingStrategy.StructureAware,
+                cancellationToken: cancellationToken);
+        }
     }
 }
