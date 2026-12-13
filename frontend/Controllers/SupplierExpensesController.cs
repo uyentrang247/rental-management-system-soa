@@ -12,6 +12,42 @@ public class SupplierExpensesController(BackendApiClient api) : Controller
     private const string Endpoint = "/api/commerce/supplier-expenses";
 
     [HttpGet]
+    public async Task<IActionResult> Edit(long id)
+    {
+        if (string.IsNullOrEmpty(HttpContext.Session.GetString("AccessToken"))) return RedirectToAction("Login", "Auth");
+        if (HttpContext.Session.GetString("Role") != "LANDLORD") return RedirectToAction("AccessDenied", "Auth");
+        using var response = await api.GetAsync($"{Endpoint}/{id}");
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return NotFound();
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ApiResponse<SupplierExpenseView>>();
+        return result?.Data is not null ? View(result.Data) : NotFound();
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(long id, string period, string category, string supplierName, string paidOn, long amount, string? note)
+    {
+        if (HttpContext.Session.GetString("Role") != "LANDLORD") return RedirectToAction("AccessDenied", "Auth");
+        if (!ModelState.IsValid || !TryParsePeriod(period, out var selected) ||
+            !DateOnly.TryParseExact(paidOn, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        {
+            TempData["ExpenseError"] = "Vui lòng kiểm tra kỳ, ngày chi và số tiền nhập.";
+            return RedirectToAction(nameof(Edit), new { id });
+        }
+        var result = await SendAsync<SupplierExpenseView>(() => api.PutAsync($"{Endpoint}/{id}", new { year = selected.Year, month = selected.Month, category, supplierName, paidOn = date, amount, note }));
+        TempData[result.Success ? "ExpenseSuccess" : "ExpenseError"] = result.Success ? "Đã cập nhật khoản chi." : result.Message;
+        return result.Success ? RedirectToAction(nameof(Index), new { period }) : RedirectToAction(nameof(Edit), new { id });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Delete(long id, string period)
+    {
+        if (HttpContext.Session.GetString("Role") != "LANDLORD") return RedirectToAction("AccessDenied", "Auth");
+        var result = await SendAsync<bool>(() => api.DeleteAsync($"{Endpoint}/{id}"));
+        TempData[result.Success ? "ExpenseSuccess" : "ExpenseError"] = result.Success ? "Đã xóa khoản chi." : result.Message;
+        return RedirectToAction(nameof(Index), new { period });
+    }
+
+    [HttpGet]
     public async Task<IActionResult> Index(string? period)
     {
         if (string.IsNullOrEmpty(HttpContext.Session.GetString("AccessToken")))

@@ -66,7 +66,7 @@
         <div class="table-responsive">
             <table class="table align-middle">
                 <thead>
-                    <tr><th>Ngày thực trả</th><th>Loại</th><th>Nhà cung cấp</th><th>Ghi chú</th><th class="text-end">Số tiền</th></tr>
+                    <tr><th>Ngày thực trả</th><th>Loại</th><th>Nhà cung cấp</th><th>Ghi chú</th><th class="text-end">Số tiền</th><th>Thao tác</th></tr>
                 </thead>
                 <tbody>
                     @foreach (var item in Model.Items)
@@ -77,6 +77,13 @@
                             <td class="text-break">@item.SupplierName</td>
                             <td class="text-break">@item.Note</td>
                             <td class="text-end text-nowrap">@item.Amount.ToString("N0") đ</td>
+                            <td><div class="d-flex gap-2">
+                                <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@item.Id">Sửa</a>
+                                <form method="post" asp-action="Delete" onsubmit="return confirm('Xóa khoản chi này? Báo cáo lãi/lỗ sẽ được cập nhật.');">
+                                    <input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="period" value="@period" />
+                                    <button class="btn btn-sm btn-outline-danger">Xóa</button>
+                                </form>
+                            </div></td>
                         </tr>
                     }
                 </tbody>

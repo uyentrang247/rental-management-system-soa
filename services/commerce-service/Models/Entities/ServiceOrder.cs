@@ -12,4 +12,7 @@ public class ServiceOrder : BaseEntity
     public int Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal TotalAmount { get; set; }
+    public decimal? UnitCost { get; set; }
+    public string PaymentStatus { get; set; } = "UNPAID";
+    public DateTime? PaidAt { get; set; }
 }

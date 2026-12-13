@@ -24,6 +24,7 @@ public class CommerceController(BackendApiClient api) : Controller
         if (page.IsLandlord)
         {
             page.Products = await LoadAsync<CommerceProduct>("/api/commerce/products", page);
+            page.Orders = await LoadAsync<CommerceOrder>("/api/commerce/orders", page);
         }
         else
         {
@@ -34,6 +35,15 @@ public class CommerceController(BackendApiClient api) : Controller
         }
 
         return View(page);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Collect(long id)
+    {
+        if (HttpContext.Session.GetString("Role") != "LANDLORD") return RedirectToAction("AccessDenied", "Auth");
+        var result = await SendAsync<bool>(() => api.PostAsync($"/api/commerce/orders/{id}/collect", new { }));
+        TempData[result.Success ? "CommerceSuccess" : "CommerceError"] = result.Success ? "Đã xác nhận thu tiền dịch vụ." : result.Message;
+        return RedirectToAction(nameof(Index));
     }
 
     [HttpPost, ValidateAntiForgeryToken]
