@@ -8,13 +8,15 @@
             <h2 id="tenantQuestionsTitle">Hỏi đáp</h2>
             <span>Trợ lý khách thuê</span>
         </div>
+        <button type="button" id="tenantQuestionsReset" class="tenant-chat-control"
+                aria-label="Cuộc trò chuyện mới" title="Cuộc trò chuyện mới"><i class="bi bi-arrow-counterclockwise" style="font-size: 0.95rem;" aria-hidden="true"></i></button>
         <button type="button" id="tenantQuestionsToggle" class="tenant-chat-control"
                 aria-label="Thu gọn" aria-expanded="true" aria-controls="tenantQuestionsContent">−</button>
         <button type="button" id="tenantQuestionsClose" class="tenant-chat-control" aria-label="Đóng">×</button>
     </header>
     <div id="tenantQuestionsContent" class="tenant-chat-content">
         <div id="tenantQuestionsMessages" class="tenant-chat-messages" role="log" aria-label="Tin nhắn">
-            <p class="tenant-chat-bubble">Bạn cần hướng dẫn báo hỏng, đặt tiện ích hay xem hóa đơn?</p>
+            <p class="tenant-chat-bubble">Xin chào! Bạn cần hỏi về nội quy, giá điện nước, tiền cọc, báo hỏng hay thanh toán VietQR?</p>
         </div>
         <p id="tenantQuestionsStatus" class="tenant-chat-status" role="status"></p>
         <form method="post" asp-controller="TenantQuestions" asp-action="Index" class="tenant-chat-compose">
@@ -24,7 +26,7 @@
             <button type="submit" class="tenant-chat-send" aria-label="Gửi câu hỏi">
                 <i class="bi bi-send-fill" aria-hidden="true"></i>
             </button>
-            <small id="tenantChatHint">Tối đa 500 ký tự. Tránh nhập thông tin cá nhân.</small>
+            <small id="tenantChatHint">Enter để gửi · Shift+Enter xuống dòng · Tối đa 500 ký tự.</small>
         </form>
     </div>
 </dialog>

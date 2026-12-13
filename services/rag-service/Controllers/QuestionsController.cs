@@ -95,11 +95,11 @@ public class QuestionsController : ControllerBase
                     ?? _store.GetDocuments(scope.LandlordId)
                         .FirstOrDefault(d => d.Status == "ACTIVE" && d.LandlordId == scope.LandlordId);
                 var policyName = branchDoc?.Title ?? $"Chi nhánh #{scope.BranchId}";
-                tenancyReply = $"Bạn hiện đang có hợp đồng hiệu lực **{scope.ContractCode ?? $"#{scope.ContractId}"}** tại phòng **{scope.RoomCode}** (áp dụng tài liệu: *{policyName}*). Mọi câu hỏi về giá điện nước, giờ đóng cổng hay nội quy mình sẽ tự động tra cứu đúng theo cơ sở này cho bạn.";
+                tenancyReply = $"Bạn hiện đang có hợp đồng hiệu lực {scope.ContractCode ?? $"#{scope.ContractId}"} tại phòng {scope.RoomCode} (áp dụng tài liệu: {policyName}). Mọi câu hỏi về giá điện nước, giờ đóng cổng hay nội quy mình sẽ tự động tra cứu đúng theo cơ sở này cho bạn.";
             }
             else
             {
-                tenancyReply = "Hiện tài khoản của bạn chưa có hợp đồng thuê phòng nào đang hiệu lực (ACTIVE). Bạn có thể vào mục **Tìm phòng trống khác** để xem các nhà trọ và chi nhánh đang mở thuê, hoặc liên hệ chủ trọ để kích hoạt hợp đồng.";
+                tenancyReply = "Hiện tài khoản của bạn chưa có hợp đồng thuê phòng nào đang hiệu lực (ACTIVE). Bạn có thể vào mục Tìm phòng trống khác để xem các nhà trọ và chi nhánh đang mở thuê, hoặc liên hệ chủ trọ để kích hoạt hợp đồng.";
             }
 
             var msgId = _store.SaveChatMessage(
