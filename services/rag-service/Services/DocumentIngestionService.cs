@@ -105,12 +105,12 @@ public class DocumentIngestionService(
         {
             await IngestTextAsync(
                 landlordId: 2,
-                branchId: 1,
-                title: "Nội quy & Chính sách Nhà trọ Ánh Dương - Cơ sở An Dương Vương (2026)",
+                branchId: null,
+                title: "Nội quy & Chính sách Chuỗi Nhà trọ Ánh Dương (Mặc định toàn chuỗi 2026)",
                 category: "NOI_QUY",
                 fileName: "noi-quy-nha-tro-mau.md",
                 content: await File.ReadAllTextAsync(policyAnhDuongAdv, cancellationToken),
-                accessScope: "LANDLORD_BRANCH",
+                accessScope: "LANDLORD_ALL",
                 createdBy: "chutro",
                 effectiveDate: "2026-01-01",
                 strategy: ChunkingStrategy.StructureAware,
@@ -139,12 +139,12 @@ public class DocumentIngestionService(
         {
             await IngestTextAsync(
                 landlordId: 4,
-                branchId: 3,
-                title: "Nội quy & Chính sách Nhà trọ Bình Minh - Cơ sở Ghềnh Ráng (2026)",
+                branchId: null,
+                title: "Nội quy & Chính sách Nhà trọ Bình Minh (Toàn chuỗi 2026)",
                 category: "NOI_QUY",
                 fileName: "noi-quy-binh-minh-ghenh-rang.md",
                 content: await File.ReadAllTextAsync(policyBinhMinh, cancellationToken),
-                accessScope: "LANDLORD_BRANCH",
+                accessScope: "LANDLORD_ALL",
                 createdBy: "chutro2",
                 effectiveDate: "2026-01-01",
                 strategy: ChunkingStrategy.StructureAware,
@@ -156,12 +156,12 @@ public class DocumentIngestionService(
         {
             await IngestTextAsync(
                 landlordId: 7,
-                branchId: 4,
-                title: "Nội quy & Chính sách Khu trọ Cao cấp Hoa Sen - Cơ sở Xuân Diệu (2026)",
+                branchId: null,
+                title: "Nội quy & Chính sách Khu trọ Cao cấp Hoa Sen (Toàn chuỗi 2026)",
                 category: "NOI_QUY",
                 fileName: "noi-quy-hoa-sen-xuan-dieu.md",
                 content: await File.ReadAllTextAsync(policyHoaSen, cancellationToken),
-                accessScope: "LANDLORD_BRANCH",
+                accessScope: "LANDLORD_ALL",
                 createdBy: "chutro3",
                 effectiveDate: "2026-01-01",
                 strategy: ChunkingStrategy.StructureAware,

@@ -415,7 +415,27 @@ public class RagVectorStore
         using var cmd = conn.CreateCommand();
         if (landlordId.HasValue)
         {
-            cmd.CommandText = """
+            bool hasBranchOverride = false;
+            if (branchId.HasValue)
+            {
+                using var checkCmd = conn.CreateCommand();
+                checkCmd.CommandText = """
+                    SELECT 1 FROM KnowledgeDocuments
+                    WHERE Status = 'ACTIVE' AND LandlordId = $landlordId AND BranchId = $branchId
+                    LIMIT 1;
+                    """;
+                checkCmd.Parameters.AddWithValue("$landlordId", landlordId.Value);
+                checkCmd.Parameters.AddWithValue("$branchId", branchId.Value);
+                hasBranchOverride = checkCmd.ExecuteScalar() is not null;
+            }
+
+            // Nếu chi nhánh đã có tài liệu nội quy riêng -> ưu tiên ghi đè riêng chi nhánh đó (tránh lẫn giá/giờ với bản chung toàn chuỗi).
+            // Nếu chi nhánh mới chưa có tài liệu riêng (VD các chi nhánh từ tools/DemoData) -> tự động kế thừa bản toàn chuỗi (BranchId IS NULL).
+            var landlordClause = hasBranchOverride
+                ? "(c.LandlordId = $landlordId AND c.BranchId = $branchId)"
+                : "(c.LandlordId = $landlordId AND c.BranchId IS NULL)";
+
+            cmd.CommandText = $"""
                 SELECT c.Id, c.ChunkKey, c.DocumentId, c.LandlordId, c.BranchId, c.Category,
                        c.DocumentTitle, c.FileName, c.HeadingPath, c.ArticleNumber, c.PageNumber,
                        c.ChunkIndex, c.Content, c.NormalizedContent, c.ParentContent, c.TokenCount,
@@ -425,11 +445,12 @@ public class RagVectorStore
                 WHERE c.IsActive = 1 AND d.Status = 'ACTIVE'
                   AND (
                       d.AccessScope = 'SYSTEM_PUBLIC'
-                      OR (c.LandlordId = $landlordId AND (c.BranchId IS NULL OR c.BranchId = $branchId))
+                      OR {landlordClause}
                   );
                 """;
             cmd.Parameters.AddWithValue("$landlordId", landlordId.Value);
-            cmd.Parameters.AddWithValue("$branchId", (object?)branchId ?? -1L);
+            if (hasBranchOverride)
+                cmd.Parameters.AddWithValue("$branchId", branchId!.Value);
         }
         else
         {
