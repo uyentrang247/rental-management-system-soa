@@ -27,7 +27,8 @@ public class OrderService(CommerceDbContext db)
                 ? ApiResponse<OrderReceipt>.Fail("Không đủ hàng trong kho.", 409)
                 : ApiResponse<OrderReceipt>.Fail("Không tìm thấy mặt hàng.", 404);
 
-        var price = await products.Select(product => product.UnitPrice).SingleAsync(cancellationToken);
+        var snapshot = await products.Select(product => new { product.UnitPrice, product.CostPrice }).SingleAsync(cancellationToken);
+        var price = snapshot.UnitPrice;
         var order = new ServiceOrder
         {
             TenantUserId = userId,
@@ -37,6 +38,7 @@ public class OrderService(CommerceDbContext db)
             UtilityProductId = request.ProductId,
             Quantity = request.Quantity,
             UnitPrice = price,
+            UnitCost = snapshot.CostPrice,
             TotalAmount = price * request.Quantity
         };
         db.ServiceOrders.Add(order);

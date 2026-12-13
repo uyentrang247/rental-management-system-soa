@@ -107,3 +107,28 @@ else if (Model.Error is null)
 {
     <p class="text-muted">Cần có hợp đồng thuê đang hiệu lực để đặt tiện ích.</p>
 }
+@if (Model.IsLandlord)
+{
+    <section class="card card-body mt-4">
+        <h3 class="h5">Thu tiền dịch vụ</h3>
+        <p class="text-muted">Xác nhận sau khi đã nhận đủ tiền. Chỉ đơn đã thu mới được tính vào báo cáo lãi/lỗ. Hiển thị tối đa 200 đơn gần nhất.</p>
+        @if (Model.Orders.Count == 0) { <p class="mb-0">Chưa có đơn dịch vụ.</p> }
+        else
+        {
+            <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Đơn</th><th>Phòng</th><th>Số tiền</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+            @foreach (var order in Model.Orders)
+            {
+                <tr><td>#@order.Id</td><td>#@order.RoomId</td><td class="text-nowrap">@order.TotalAmount.ToString("N0") đ</td>
+                <td>@(order.PaymentStatus == "PAID" ? "Đã thu" : "Chưa thu")</td><td>
+                @if (order.PaymentStatus != "PAID" && order.HasCostSnapshot)
+                {
+                    <form method="post" asp-action="Collect" onsubmit="return confirm('Xác nhận đã nhận đủ tiền dịch vụ?');"><input type="hidden" name="id" value="@order.Id" /><button class="btn btn-sm btn-outline-primary">Xác nhận đã thu</button></form>
+                }
+                else if (!order.HasCostSnapshot) { <span class="text-muted">Đơn cũ cần đối soát giá vốn</span> }
+                else if (order.PaidAt.HasValue) { <span class="text-muted">@order.PaidAt.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm")</span> }
+                </td></tr>
+            }
+            </tbody></table></div>
+        }
+    </section>
+}

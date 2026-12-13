@@ -64,6 +64,14 @@ builder.Services.AddAuthorization();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<MaintenanceService>();
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddHttpClient<BillingIncomeClient>((services, client) =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:BillingService"] ?? "http://localhost:5004");
+    client.Timeout = TimeSpan.FromSeconds(8);
+    var authorization = services.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Headers.Authorization.ToString();
+    if (AuthenticationHeaderValue.TryParse(authorization, out var header) && header.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase))
+        client.DefaultRequestHeaders.Authorization = header;
+});
 builder.Services.AddHttpClient<ContractLookupClient>((services, client) =>
 {
     client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:ContractService"] ?? "http://localhost:5003");

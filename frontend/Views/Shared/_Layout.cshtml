@@ -107,7 +107,7 @@
                 <li class="nav-item">
                     <a class="nav-link @(currentController == "Commerce" ? "active" : "")"
                        asp-controller="Commerce" asp-action="Index">
-                        Dịch vụ & Đối soát Lãi/Lỗ
+                        Giám sát dịch vụ nội khu
                     </a>
                 </li>
                 <li class="nav-item">
@@ -187,9 +187,9 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link @(currentController == "Commerce" && currentTab == "profit" ? "active" : "")"
+                    <a class="nav-link @(currentController == "Profit" ? "active" : "")"
                        href="/Profit/Index">
-                        Đối soát Lãi / Lỗ
+                        Báo cáo lãi/lỗ
                     </a>
                 </li>
 

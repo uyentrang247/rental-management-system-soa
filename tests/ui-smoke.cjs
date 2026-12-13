@@ -35,7 +35,7 @@ const source = fs.readFileSync('services/auth-service/Program.cs', 'utf8');
         if (username === 'chutro') {
           response = await page.goto(new URL('/Profit/Index', base).href);
           assert.equal(response.status(), 200);
-          assert.equal(await page.getByRole('heading', { name: 'Đối soát thương mại', exact: true }).count(), 1);
+          assert.equal(await page.getByRole('heading', { name: 'Báo cáo lãi/lỗ', exact: true }).count(), 1);
           assert.equal(await page.getByRole('alert').count(), 0);
         }
         if (username === 'admin') {

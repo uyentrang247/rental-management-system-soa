@@ -1,23 +1,75 @@
 @model ProfitPage
-@{ ViewData["Title"] = "Đối soát thương mại"; }
-<h1 class="h3">Đối soát thương mại</h1>
-<p class="text-muted">Giá trị đơn đặt và chi nhà cung cấp theo kỳ. Chưa bao gồm tiền thuê phòng, giá vốn, chi sửa chữa và trạng thái thu tiền, nên chưa phải lợi nhuận thực thu.</p>
-<form method="get" class="d-flex gap-3 align-items-end mb-4">
-    <label>Năm<input class="form-control" name="year" type="number" min="2020" max="2100" value="@Model.Year" required /></label>
-    <label>Tháng<input class="form-control" name="month" type="number" min="1" max="12" value="@Model.Month" required /></label>
-    <button class="btn btn-primary">Xem báo cáo</button>
-</form>
-@if (Model.Error is string error)
-{
-    <div class="alert alert-danger" role="alert">@error</div>
+@using System.Globalization
+@{
+    ViewData["Title"] = "Báo cáo lãi/lỗ";
+    var selected = Model.Selected;
+    var invariant = CultureInfo.InvariantCulture;
+    var hasLoss = Model.Months.Any(m => m.NetProfit < 0);
+    var chartHeight = hasLoss ? 370 : 235;
+    var labelY = hasLoss ? 350 : 210;
+    var scale = Math.Max(1m, Model.Months.SelectMany(m => new[] { m.TotalRevenue, m.TotalExpenses, Math.Abs(m.NetProfit) }).DefaultIfEmpty().Max());
 }
-else
-{
-    <div class="row g-3">
-        <div class="col-md-4"><div class="card card-body"><h2 class="h6">Giá trị @Model.OrderCount đơn đặt</h2><strong>@Model.OrderValue.ToString("N0") đ</strong></div></div>
-        <div class="col-md-4"><div class="card card-body"><h2 class="h6">Chi nhà cung cấp</h2><strong>@Model.SupplierExpenses.ToString("N0") đ</strong></div></div>
-        <div class="col-md-4"><div class="card card-body"><h2 class="h6">Chênh lệch tạm tính</h2><strong>@Model.Difference.ToString("N0") đ</strong></div></div>
+<link rel="stylesheet" href="~/css/profit.css" asp-append-version="true" />
+<div class="pnl-page">
+    <div class="pnl-heading">
+        <div><h1>Báo cáo lãi/lỗ</h1><p>Tiền đã thu và chi phí của nhà trọ, theo tháng tại Việt Nam.</p></div>
+        <a class="btn btn-outline-primary" asp-controller="SupplierExpenses" asp-action="Index">Quản lý khoản chi</a>
     </div>
-    @if (Model.OrderCount == 0 && Model.SupplierExpenses == 0)
-    { <p class="mt-3 text-muted">Chưa có dữ liệu trong kỳ này.</p> }
-}
+    <form method="get" class="pnl-filter">
+        <label for="pnlYear">Năm<input class="form-control" id="pnlYear" name="year" type="number" min="2020" max="2100" value="@Model.Year" required /></label>
+        <label for="pnlMonth">Tháng<select class="form-select" id="pnlMonth" name="month">@for (var m = 1; m <= 12; m++) { <option value="@m" selected="@(m == Model.Month)">Tháng @m</option> }</select></label>
+        <button class="btn btn-primary">Xem báo cáo</button>
+    </form>
+    @if (Model.Error is string error)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+    else
+    {
+        <h2 class="h5 mb-3">Tháng @Model.Month.ToString("D2")/@Model.Year</h2>
+        <div class="pnl-totals">
+            <section><h3>Tiền phòng, điện, nước đã thu</h3><strong id="pnlBilling">@selected.BillingRevenue.ToString("N0") đ</strong><p>Hóa đơn thanh toán đủ</p></section>
+            <section><h3>Dịch vụ đã thu</h3><strong id="pnlServices">@selected.OrderValue.ToString("N0") đ</strong><p>@selected.OrderCount đơn đã xác nhận thu</p></section>
+            <section><h3>Tổng chi phí</h3><strong id="pnlExpenses">@selected.TotalExpenses.ToString("N0") đ</strong><p>Giá vốn, nhà cung cấp, sửa chữa</p></section>
+            <section class="pnl-net @(selected.NetProfit < 0 ? "pnl-loss" : "")"><h3>Lãi/lỗ ròng</h3><strong id="pnlNet">@selected.NetProfit.ToString("N0") đ</strong><p>@(selected.NetProfit < 0 ? "Chi phí vượt doanh thu" : "Doanh thu trừ tổng chi phí")</p></section>
+        </div>
+        @if (selected.TotalRevenue == 0 && selected.TotalExpenses == 0)
+        { <p class="pnl-empty">Tháng này chưa ghi nhận khoản thu hoặc chi. Đơn chưa thu tiền không được tính vào doanh thu.</p> }
+        <section class="pnl-chart-panel">
+            <h2 class="h5">Thu, chi và lãi/lỗ năm @Model.Year</h2>
+            <p class="text-muted">Chọn một tháng trên biểu đồ để xem chi tiết. Chiều cao được so sánh trên cùng một thang đo.</p>
+            <div class="pnl-legend"><span><i class="pnl-revenue"></i>Thu</span><span><i class="pnl-spend"></i>Chi</span><span><i class="pnl-profit"></i>Lãi</span><span><i class="pnl-negative"></i>Lỗ</span></div>
+            <div class="pnl-chart-scroll">
+                <svg class="pnl-chart" viewBox="0 0 840 @chartHeight" role="img" aria-labelledby="pnlChartTitle">
+                    <title id="pnlChartTitle">So sánh thu, chi, lãi/lỗ 12 tháng năm @Model.Year. Bảng số liệu nằm ngay bên dưới.</title>
+                    <line x1="0" y1="177" x2="840" y2="177" stroke="#a7c4c0" />
+                    @foreach (var item in Model.Months)
+                    {
+                        var x = (item.Month - 1) * 70 + 12;
+                        var revenueHeight = 150m * item.TotalRevenue / scale;
+                        var expenseHeight = 150m * item.TotalExpenses / scale;
+                        var profitHeight = 150m * Math.Abs(item.NetProfit) / scale;
+                        <a href="@Url.Action("Index", new { year = Model.Year, month = item.Month })" aria-label="Xem tháng @item.Month">
+                            <title>Tháng @item.Month: thu @item.TotalRevenue.ToString("N0") đ, chi @item.TotalExpenses.ToString("N0") đ, lãi/lỗ @item.NetProfit.ToString("N0") đ</title>
+                            <rect x="@(x-5)" y="8" width="65" height="@(chartHeight - 23)" rx="5" fill="@(item.Month == Model.Month ? "#e3f3ee" : "transparent")" />
+                            <rect class="pnl-revenue" x="@x" y="@((177m-revenueHeight).ToString(invariant))" width="13" height="@revenueHeight.ToString(invariant)" rx="2" />
+                            <rect class="pnl-spend" x="@(x+17)" y="@((177m-expenseHeight).ToString(invariant))" width="13" height="@expenseHeight.ToString(invariant)" rx="2" />
+                            <rect class="@(item.NetProfit < 0 ? "pnl-negative" : "pnl-profit")" x="@(x+34)" y="@((item.NetProfit < 0 ? 178m : 177m-profitHeight).ToString(invariant))" width="13" height="@profitHeight.ToString(invariant)" rx="2" />
+                            <text x="@(x+23)" y="@labelY" text-anchor="middle">@($"T{item.Month}")</text>
+                        </a>
+                    }
+                </svg>
+            </div>
+            <details class="mt-3"><summary>Xem bảng số liệu 12 tháng</summary><div class="table-responsive mt-3"><table class="table text-end">
+                <thead><tr><th>Tháng</th><th>Tổng thu (đ)</th><th>Tổng chi (đ)</th><th>Lãi/lỗ (đ)</th></tr></thead>
+                <tbody>@foreach(var item in Model.Months) { <tr><td><a asp-action="Index" asp-route-year="@Model.Year" asp-route-month="@item.Month">@item.Month</a></td><td>@item.TotalRevenue.ToString("N0")</td><td>@item.TotalExpenses.ToString("N0")</td><td>@item.NetProfit.ToString("N0")</td></tr> }</tbody>
+            </table></div></details>
+        </section>
+        <section class="pnl-breakdown">
+            <h2 class="h5">Đối soát chi phí tháng @Model.Month</h2>
+            <dl><div><dt>Giá vốn dịch vụ đã thu</dt><dd>@selected.CostOfGoods.ToString("N0") đ</dd></div><div><dt>Điện, nước, rác và nhà cung cấp</dt><dd>@selected.SupplierExpenses.ToString("N0") đ</dd></div><div><dt>Sửa chữa chủ trọ chịu</dt><dd>@selected.MaintenanceExpenses.ToString("N0") đ</dd></div></dl>
+            <p class="text-muted">Thu tính theo ngày thanh toán đủ, không theo kỳ hóa đơn. Chi nhà cung cấp theo ngày thực trả. Giá vốn giữ nguyên tại lúc đặt hàng; phần sửa chữa chủ trọ chịu bằng tổng sửa chữa trừ phần khách chịu, ghi nhận khi hoàn tất sửa chữa.</p>
+            <p class="text-muted mb-0">Báo cáo chưa bao gồm thuế, khấu hao và lương. Phí dịch vụ hoặc sửa chữa trong hóa đơn Billing không cộng lại vào doanh thu phòng, điện, nước.</p>
+        </section>
+    }
+</div>

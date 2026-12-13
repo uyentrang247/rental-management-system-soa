@@ -17,6 +17,36 @@ public class SupplierExpensesController(CommerceDbContext db) : ControllerBase
 {
     private long LandlordId => long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
+    [HttpGet("{id:long}")]
+    public async Task<IActionResult> Details(long id, CancellationToken cancellationToken)
+    {
+        var item = await db.SupplierExpenses.AsNoTracking().SingleOrDefaultAsync(e => e.Id == id && e.LandlordId == LandlordId && !e.IsDeleted, cancellationToken);
+        return item is null ? NotFound() : Ok(ApiResponse<SupplierExpenseDto>.Ok(new(item.Id, item.Year, item.Month, item.Category, item.SupplierName, item.PaidOn, item.Amount, item.Note)));
+    }
+
+    [HttpPut("{id:long}")]
+    public async Task<IActionResult> Update(long id, CreateSupplierExpense request, CancellationToken cancellationToken)
+    {
+        if (request.PaidOn is not DateOnly paidOn || paidOn == DateOnly.MinValue)
+            return BadRequest(ApiResponse<SupplierExpenseDto>.Fail("Ngày chi không hợp lệ."));
+        var name = request.SupplierName.Trim();
+        var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+        var count = await db.SupplierExpenses.Where(e => e.Id == id && e.LandlordId == LandlordId && !e.IsDeleted)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.Year, request.Year).SetProperty(e => e.Month, request.Month)
+                .SetProperty(e => e.Category, request.Category).SetProperty(e => e.SupplierName, name)
+                .SetProperty(e => e.PaidOn, paidOn).SetProperty(e => e.Amount, request.Amount)
+                .SetProperty(e => e.Note, note).SetProperty(e => e.UpdatedAt, DateTime.UtcNow), cancellationToken);
+        return count == 0 ? NotFound() : Ok(ApiResponse<SupplierExpenseDto>.Ok(new(id, request.Year, request.Month, request.Category, name, paidOn, request.Amount, note)));
+    }
+
+    [HttpDelete("{id:long}")]
+    public async Task<IActionResult> Delete(long id, CancellationToken cancellationToken)
+    {
+        var count = await db.SupplierExpenses.Where(e => e.Id == id && e.LandlordId == LandlordId && !e.IsDeleted)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.IsDeleted, true).SetProperty(e => e.UpdatedAt, DateTime.UtcNow), cancellationToken);
+        return count == 0 ? NotFound() : Ok(ApiResponse<bool>.Ok(true));
+    }
+
     [HttpPost]
     public async Task<ActionResult<ApiResponse<SupplierExpenseDto>>> Create(
         CreateSupplierExpense request, CancellationToken cancellationToken)

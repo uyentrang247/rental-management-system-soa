@@ -1,0 +1,19 @@
+@model SupplierExpenseView
+@{ ViewData["Title"] = "Sửa khoản chi"; var period = $"{Model.Year:D4}-{Model.Month:D2}"; }
+<div style="max-width:760px">
+    <a asp-action="Index" asp-route-period="@period">Về danh sách khoản chi</a>
+    <h1 class="h3 mt-3 mb-4">Sửa khoản chi #@Model.Id</h1>
+    @if (TempData["ExpenseError"] is string error) { <div class="alert alert-danger" role="alert">@error</div> }
+    <form method="post" asp-action="Edit" class="card card-body">
+        <input type="hidden" name="id" value="@Model.Id" />
+        <div class="row g-3">
+            <label class="col-sm-6">Kỳ chi phí<input class="form-control" name="period" type="month" value="@period" required /></label>
+            <label class="col-sm-6">Loại chi phí<select class="form-select" name="category"><option value="ELECTRICITY" selected="@(Model.Category == "ELECTRICITY")">Điện EVN</option><option value="WATER" selected="@(Model.Category == "WATER")">Nước</option><option value="OTHER" selected="@(Model.Category == "OTHER")">Khác</option></select></label>
+            <label class="col-12">Nhà cung cấp<input class="form-control" name="supplierName" value="@Model.SupplierName" maxlength="200" required /></label>
+            <label class="col-sm-6">Ngày thực trả<input class="form-control" name="paidOn" type="date" value="@Model.PaidOn.ToString("yyyy-MM-dd")" required /></label>
+            <label class="col-sm-6">Số tiền (đ)<input class="form-control" name="amount" type="number" min="1" step="1" value="@Model.Amount" required /></label>
+            <label class="col-12">Ghi chú<input class="form-control" name="note" value="@Model.Note" maxlength="500" /></label>
+            <div class="col-12 d-flex gap-2"><button class="btn btn-primary">Lưu thay đổi</button><a class="btn btn-outline-secondary" asp-action="Index" asp-route-period="@period">Hủy</a></div>
+        </div>
+    </form>
+</div>

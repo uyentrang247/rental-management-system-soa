@@ -125,8 +125,7 @@ public class MaintenanceTicketTests : IDisposable
         var product = new UtilityProduct { Name = "Nước bình", StockQuantity = 3 };
         db.UtilityProducts.Add(product);
         await db.SaveChangesAsync();
-        db.ServiceOrders.Add(new ServiceOrder { UtilityProductId = product.Id, Quantity = 2 });
-        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO ServiceOrders (UtilityProductId,TenantUserId,LandlordId,ContractId,RoomId,Quantity,UnitPrice,TotalAmount,CreatedAt,IsDeleted) VALUES ({product.Id},0,0,0,0,2,'0','0','2026-11-01',0)");
 
         await db.Database.MigrateAsync();
         Assert.Equal(3, (await db.UtilityProducts.SingleAsync()).StockQuantity);

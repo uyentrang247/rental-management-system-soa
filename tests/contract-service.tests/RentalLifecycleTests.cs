@@ -47,6 +47,7 @@ public class RentalLifecycleTests
             var commerce = await Start("commerce-service", "Commerce", new()
             {
                 ["ServiceUrls:AuthService"] = auth.Client.BaseAddress!.ToString(),
+                ["ServiceUrls:BillingService"] = billing.Client.BaseAddress!.ToString(),
                 ["ServiceUrls:ContractService"] = contractUrl
             });
             var rag = await Start("rag-service", "Rag", new()
@@ -67,18 +68,21 @@ public class RentalLifecycleTests
                 });
                 var repository = new DirectoryInfo(AppContext.BaseDirectory);
                 while (repository is not null && !File.Exists(Path.Combine(repository.FullName, "RentalSystem.slnx"))) repository = repository.Parent;
-                var script = Path.Combine(repository!.FullName, "tests", "ui-smoke.cjs");
-                var start = new System.Diagnostics.ProcessStartInfo("node") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-                start.ArgumentList.Add(script);
-                start.Environment["RENTAL_UI_BASE_URL"] = frontend.Client.BaseAddress!.ToString();
-                start.WorkingDirectory = repository.FullName;
-                using var browserTest = System.Diagnostics.Process.Start(start)!;
-                var browserOutput = browserTest.StandardOutput.ReadToEndAsync();
-                var browserError = browserTest.StandardError.ReadToEndAsync();
-                using var browserTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-                try { await browserTest.WaitForExitAsync(browserTimeout.Token); }
-                catch (OperationCanceledException) { browserTest.Kill(entireProcessTree: true); throw new TimeoutException("Browser smoke test exceeded two minutes."); }
-                Assert.True(browserTest.ExitCode == 0, await browserOutput + await browserError);
+                foreach (var scriptName in new[] { "ui-smoke.cjs", "pnl-smoke.cjs" })
+                {
+                    var script = Path.Combine(repository!.FullName, "tests", scriptName);
+                    var start = new System.Diagnostics.ProcessStartInfo("node") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                    start.ArgumentList.Add(script);
+                    start.Environment["RENTAL_UI_BASE_URL"] = frontend.Client.BaseAddress!.ToString();
+                    start.WorkingDirectory = repository.FullName;
+                    using var browserTest = System.Diagnostics.Process.Start(start)!;
+                    var browserOutput = browserTest.StandardOutput.ReadToEndAsync();
+                    var browserError = browserTest.StandardError.ReadToEndAsync();
+                    using var browserTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+                    try { await browserTest.WaitForExitAsync(browserTimeout.Token); }
+                    catch (OperationCanceledException) { browserTest.Kill(entireProcessTree: true); throw new TimeoutException("Browser smoke test exceeded two minutes."); }
+                    Assert.True(browserTest.ExitCode == 0, await browserOutput + await browserError);
+                }
             }
             async Task<JsonElement> Call(ServiceApiFixture host, string path, object? body = null)
             {
@@ -122,6 +126,16 @@ public class RentalLifecycleTests
             payment.Headers.Add("IdempotencyKey", "lifecycle-payment");
             using var paid = await billing.Client.SendAsync(payment);
             Assert.Equal(HttpStatusCode.OK, paid.StatusCode);
+            var reportDate = DateTime.UtcNow.AddHours(7);
+            using var pnl = await commerce.SendAsync(HttpMethod.Get, $"/api/commerce/profit?year={reportDate.Year}&month={reportDate.Month}", commerce.Token("LANDLORD", "2"));
+            Assert.Equal(HttpStatusCode.OK, pnl.StatusCode);
+            using var pnlJson = JsonDocument.Parse(await pnl.Content.ReadAsStringAsync());
+            Assert.Equal(invoice.GetProperty("roomCharge").GetDecimal() + invoice.GetProperty("electricityCharge").GetDecimal() + invoice.GetProperty("waterCharge").GetDecimal(),
+                pnlJson.RootElement.GetProperty("data").GetProperty("selected").GetProperty("billingRevenue").GetDecimal());
+            using var otherPnl = await commerce.SendAsync(HttpMethod.Get, $"/api/commerce/profit?year={reportDate.Year}&month={reportDate.Month}", commerce.Token("LANDLORD", "4"));
+            Assert.Equal(HttpStatusCode.OK, otherPnl.StatusCode);
+            using var otherJson = JsonDocument.Parse(await otherPnl.Content.ReadAsStringAsync());
+            Assert.Equal(0, otherJson.RootElement.GetProperty("data").GetProperty("selected").GetProperty("billingRevenue").GetDecimal());
             await Call(contracts, $"/api/contracts/{id}/terminate", new { actualEndDate = DateTime.UtcNow,
                 finalElectricReading = 10, finalWaterReading = 2 });
             Assert.Equal("ENDED", (await Call(contracts, $"/api/contracts/{id}")).GetProperty("status").GetString());

@@ -64,14 +64,18 @@ public class SupplierExpenseTests : IDisposable
         var product = new UtilityProduct { Name = "Nước bình", StockQuantity = 3 };
         db.UtilityProducts.Add(product);
         await db.SaveChangesAsync();
-        db.ServiceOrders.Add(new ServiceOrder { UtilityProductId = product.Id, Quantity = 2 });
-        db.MaintenanceTickets.Add(new MaintenanceTicket { Description = "Rò nước" });
-        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO ServiceOrders (UtilityProductId,TenantUserId,LandlordId,ContractId,RoomId,Quantity,UnitPrice,TotalAmount,CreatedAt,IsDeleted) VALUES ({product.Id},0,0,0,0,2,'0','0','2026-11-01',0)");
+        await db.Database.ExecuteSqlRawAsync("INSERT INTO MaintenanceTickets (TenantUserId,ContractId,RoomId,LandlordId,Description,Location,Status,CreatedAt,IsDeleted) VALUES (0,0,0,0,'Rò nước','','OPEN','2026-11-01',0)");
 
         await db.Database.MigrateAsync();
 
         Assert.Equal(3, (await db.UtilityProducts.SingleAsync()).StockQuantity);
         Assert.Equal(2, (await db.ServiceOrders.SingleAsync()).Quantity);
+        Assert.Equal("UNPAID", (await db.ServiceOrders.SingleAsync()).PaymentStatus);
+        Assert.Null((await db.ServiceOrders.SingleAsync()).UnitCost);
+        Assert.Null((await db.ServiceOrders.SingleAsync()).PaidAt);
+        Assert.Null((await db.MaintenanceTickets.SingleAsync()).BilledInvoiceId);
+        Assert.False(db.Database.HasPendingModelChanges());
         Assert.Equal("Rò nước", (await db.MaintenanceTickets.SingleAsync()).Description);
         Assert.Empty(await db.SupplierExpenses.ToListAsync());
     }
