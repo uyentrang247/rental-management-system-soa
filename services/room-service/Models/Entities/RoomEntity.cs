@@ -50,6 +50,17 @@ public class RoomEntity : BaseEntity
     [MaxLength(500)]
     public string? Description { get; set; }
 
+    /// <summary>
+    /// Thời điểm hết hạn giữ chỗ 24h (Soft-lock). Null hoặc <= UtcNow nghĩa là không bị giữ chỗ.
+    /// </summary>
+    public DateTime? ReservedUntil { get; set; }
+
+    [MaxLength(120)]
+    public string? ReservedByName { get; set; }
+
+    [MaxLength(20)]
+    public string? ReservedByPhone { get; set; }
+
     public Branch Branch { get; set; } = null!;
 
     public ICollection<RoomWaitlist> Waitlists { get; set; } = new List<RoomWaitlist>();

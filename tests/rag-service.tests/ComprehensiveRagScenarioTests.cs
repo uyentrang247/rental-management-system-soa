@@ -250,15 +250,7 @@ public class ComprehensiveRagScenarioTests : IDisposable
         var ret = new HybridRetriever(store, _embedder, cfg);
 
         var knowledgeDir = Path.Combine(AppContext.BaseDirectory, "Knowledge");
-        await ing.SeedDefaultKnowledgeIfEmptyAsync(knowledgeDir);
-        // Explicit test-only ownership; production startup must never assume these IDs.
-        foreach (var (file, owner, branch) in new[] {
-            ("noi-quy-nha-tro-mau.md", 2L, 1L), ("noi-quy-anh-duong-ngo-may.md", 2L, 2L),
-            ("noi-quy-binh-minh-ghenh-rang.md", 4L, 3L), ("noi-quy-hoa-sen-xuan-dieu.md", 7L, 4L) })
-            await ing.IngestTextAsync(owner, branch, file, "NOI_QUY", file,
-                await File.ReadAllTextAsync(Path.Combine(knowledgeDir, file)), "TENANT_BRANCH", "test");
-
-
+        await ing.SeedDefaultKnowledgeIfEmptyAsync(knowledgeDir, includeDemoPolicies: true);
         // 1. khachthue (Landlord 2, Branch 1 - Ánh Dương An Dương Vương): 3.500đ, 23h30, cá cảnh
         var (b1Elec, _) = await ret.RetrieveAsync("Giá điện nước bao nhiêu?", landlordId: 2, branchId: 1);
         Assert.NotEmpty(b1Elec);
@@ -297,7 +289,21 @@ public class ComprehensiveRagScenarioTests : IDisposable
         Assert.NotEmpty(b3Pet);
         Assert.Contains("cho phép nuôi mèo", b3Pet[0].Chunk.Content);
 
-        // 4. khachmoi (no active contract: LandlordId=null, BranchId=null) -> MUST NOT leak any landlord's policy!
+        // 4. New demo branches (e.g., created by tools/DemoData with BranchId = 99) inherit their landlord's chain-wide policy automatically!
+        var (demoBranchL2, _) = await ret.RetrieveAsync("Giá điện nước bao nhiêu?", landlordId: 2, branchId: 99);
+        Assert.NotEmpty(demoBranchL2);
+        Assert.Contains("3.500", demoBranchL2[0].Chunk.Content);
+        Assert.DoesNotContain(demoBranchL2, r => r.Chunk.Content.Contains("3.800"));
+
+        var (demoBranchL4, _) = await ret.RetrieveAsync("Có được nuôi mèo không?", landlordId: 4, branchId: 99);
+        Assert.NotEmpty(demoBranchL4);
+        Assert.Contains("cho phép nuôi mèo", demoBranchL4[0].Chunk.Content);
+
+        var (demoBranchL7, _) = await ret.RetrieveAsync("Có được nấu ăn bằng bếp gas không?", landlordId: 7, branchId: 99);
+        Assert.NotEmpty(demoBranchL7);
+        Assert.Contains("Cấm tuyệt đối", demoBranchL7[0].Chunk.Content);
+
+        // 5. khachmoi (no active contract: LandlordId=null, BranchId=null) -> MUST NOT leak any landlord's policy!
         var (guestElec, _) = await ret.RetrieveAsync("Giá điện sinh hoạt bao nhiêu 1 kWh?", landlordId: null, branchId: null);
         Assert.DoesNotContain(guestElec, r => r.Chunk.LandlordId > 0);
     }

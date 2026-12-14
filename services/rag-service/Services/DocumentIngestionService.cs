@@ -78,20 +78,105 @@ public class DocumentIngestionService(
             ChunkingStrategy.StructureAware, cancellationToken);
     }
 
-    public async Task SeedDefaultKnowledgeIfEmptyAsync(string knowledgeDir, CancellationToken cancellationToken = default)
+    public async Task SeedDefaultKnowledgeIfEmptyAsync(string knowledgeDir, CancellationToken cancellationToken = default, bool includeDemoPolicies = false)
     {
-        // Only the system guide is universally applicable. Property policies must be
-        // uploaded with verified ownership; database IDs differ between installations.
-        if (store.GetDocuments(null).Any(d => d.FileName == "faq-demo.md" && d.AccessScope == "SYSTEM_PUBLIC"))
-            return;
+        // Seed missing documents only; never overwrite an uploaded or migrated policy.
+        var active = store.GetDocuments(null);
+        bool Exists(string file, long owner, long? branch) => active.Any(d =>
+            d.FileName == file && d.LandlordId == owner && d.BranchId == branch);
 
         var faqPath = Path.Combine(knowledgeDir, "faq-demo.md");
-        if (File.Exists(faqPath))
+        if (File.Exists(faqPath) && !Exists("faq-demo.md", 0, null))
         {
-            await IngestTextAsync(0, null, "Hướng dẫn sử dụng Cổng Khách Thuê (FAQ)",
-                "HUONG_DAN_HE_THONG", "faq-demo.md",
-                await File.ReadAllTextAsync(faqPath, cancellationToken), "SYSTEM_PUBLIC", "system",
-                "2026-01-01", ChunkingStrategy.StructureAware, cancellationToken);
+            await IngestTextAsync(
+                landlordId: 0,
+                branchId: null,
+                title: "Hướng dẫn sử dụng Cổng Khách Thuê (FAQ)",
+                category: "HUONG_DAN_HE_THONG",
+                fileName: "faq-demo.md",
+                content: await File.ReadAllTextAsync(faqPath, cancellationToken),
+                accessScope: "SYSTEM_PUBLIC",
+                createdBy: "system",
+                effectiveDate: "2026-01-01",
+                strategy: ChunkingStrategy.StructureAware,
+                cancellationToken: cancellationToken);
+        }
+
+        if (!includeDemoPolicies) return;
+
+        // These are the team's fresh-demo IDs, configurable for installations with existing accounts.
+        var anhDuong = configuration.GetValue("Rag:DemoLandlordIds:chutro", 2L);
+        var binhMinh = configuration.GetValue("Rag:DemoLandlordIds:chutro2", 4L);
+        var hoaSen = configuration.GetValue("Rag:DemoLandlordIds:chutro3", 7L);
+        if (anhDuong <= 0 || binhMinh <= 0 || hoaSen <= 0 || new[] { anhDuong, binhMinh, hoaSen }.Distinct().Count() != 3)
+            throw new InvalidDataException("Demo landlord IDs must be positive and distinct.");
+
+        var policyAnhDuongAdv = Path.Combine(knowledgeDir, "noi-quy-nha-tro-mau.md");
+        if (File.Exists(policyAnhDuongAdv) && !Exists("noi-quy-nha-tro-mau.md", anhDuong, null))
+        {
+            await IngestTextAsync(
+                landlordId: anhDuong,
+                branchId: null,
+                title: "Nội quy & Chính sách Chuỗi Nhà trọ Ánh Dương (Mặc định toàn chuỗi 2026)",
+                category: "NOI_QUY",
+                fileName: "noi-quy-nha-tro-mau.md",
+                content: await File.ReadAllTextAsync(policyAnhDuongAdv, cancellationToken),
+                accessScope: "LANDLORD_ALL",
+                createdBy: "chutro",
+                effectiveDate: "2026-01-01",
+                strategy: ChunkingStrategy.StructureAware,
+                cancellationToken: cancellationToken);
+        }
+
+        var policyAnhDuongNgoMay = Path.Combine(knowledgeDir, "noi-quy-anh-duong-ngo-may.md");
+        if (File.Exists(policyAnhDuongNgoMay) && !Exists("noi-quy-anh-duong-ngo-may.md", anhDuong, 2))
+        {
+            await IngestTextAsync(
+                landlordId: anhDuong,
+                branchId: 2,
+                title: "Nội quy & Chính sách Nhà trọ Ánh Dương - Cơ sở Ngô Mây (2026)",
+                category: "NOI_QUY",
+                fileName: "noi-quy-anh-duong-ngo-may.md",
+                content: await File.ReadAllTextAsync(policyAnhDuongNgoMay, cancellationToken),
+                accessScope: "LANDLORD_BRANCH",
+                createdBy: "chutro",
+                effectiveDate: "2026-01-01",
+                strategy: ChunkingStrategy.StructureAware,
+                cancellationToken: cancellationToken);
+        }
+
+        var policyBinhMinh = Path.Combine(knowledgeDir, "noi-quy-binh-minh-ghenh-rang.md");
+        if (File.Exists(policyBinhMinh) && !Exists("noi-quy-binh-minh-ghenh-rang.md", binhMinh, null))
+        {
+            await IngestTextAsync(
+                landlordId: binhMinh,
+                branchId: null,
+                title: "Nội quy & Chính sách Nhà trọ Bình Minh (Toàn chuỗi 2026)",
+                category: "NOI_QUY",
+                fileName: "noi-quy-binh-minh-ghenh-rang.md",
+                content: await File.ReadAllTextAsync(policyBinhMinh, cancellationToken),
+                accessScope: "LANDLORD_ALL",
+                createdBy: "chutro2",
+                effectiveDate: "2026-01-01",
+                strategy: ChunkingStrategy.StructureAware,
+                cancellationToken: cancellationToken);
+        }
+
+        var policyHoaSen = Path.Combine(knowledgeDir, "noi-quy-hoa-sen-xuan-dieu.md");
+        if (File.Exists(policyHoaSen) && !Exists("noi-quy-hoa-sen-xuan-dieu.md", hoaSen, null))
+        {
+            await IngestTextAsync(
+                landlordId: hoaSen,
+                branchId: null,
+                title: "Nội quy & Chính sách Khu trọ Cao cấp Hoa Sen (Toàn chuỗi 2026)",
+                category: "NOI_QUY",
+                fileName: "noi-quy-hoa-sen-xuan-dieu.md",
+                content: await File.ReadAllTextAsync(policyHoaSen, cancellationToken),
+                accessScope: "LANDLORD_ALL",
+                createdBy: "chutro3",
+                effectiveDate: "2026-01-01",
+                strategy: ChunkingStrategy.StructureAware,
+                cancellationToken: cancellationToken);
         }
     }
 }

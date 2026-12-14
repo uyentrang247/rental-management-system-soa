@@ -23,6 +23,43 @@ public class RoomsController : Controller
         _apiClient = apiClient;
     }
 
+    [HttpGet("/Rooms/Map")]
+    public IActionResult Map()
+    {
+        ViewData["Title"] = "Bản Đồ Tìm Phòng Trọ Gần Trường ĐH";
+        return View();
+    }
+
+    [HttpGet("/Rooms/MapBranches")]
+    public async Task<IActionResult> MapBranches()
+    {
+        return await ProxyResponseAsync(() => _apiClient.GetAsync("/api/branches/map"));
+    }
+
+    [HttpGet("/Rooms/NearbyBranches")]
+    public async Task<IActionResult> NearbyBranches(
+        [FromQuery] double lat,
+        [FromQuery] double lng,
+        [FromQuery] double radiusKm = 3)
+    {
+        var latStr = lat.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var lngStr = lng.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var radStr = radiusKm.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return await ProxyResponseAsync(() => _apiClient.GetAsync($"/api/branches/nearby?lat={latStr}&lng={lngStr}&radiusKm={radStr}"));
+    }
+
+    [HttpPost("/Rooms/Reserve/{roomId:long}")]
+    public async Task<IActionResult> Reserve(long roomId, [FromBody] JsonElement payload)
+    {
+        return await ProxyResponseAsync(() => _apiClient.PostAsync($"/api/rooms/{roomId}/reserve", payload));
+    }
+
+    [HttpPost("/Rooms/ReleaseReservation/{roomId:long}")]
+    public async Task<IActionResult> ReleaseReservation(long roomId)
+    {
+        return await ProxyResponseAsync(() => _apiClient.PostAsync($"/api/rooms/{roomId}/release-reservation", new { }));
+    }
+
     [HttpGet("/Rooms")]
     [HttpGet("/Rooms/Index")]
     public async Task<IActionResult> Index(

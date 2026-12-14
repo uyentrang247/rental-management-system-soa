@@ -54,6 +54,22 @@ class DatabaseMaintenanceTests(unittest.TestCase):
                 self.assertEqual((42,19,8), db.execute('SELECT LandlordId,BranchId,length(EmbeddingBlob) FROM KnowledgeChunks').fetchone())
             self.assertEqual(2,len(list((root/'RentalSystem/rag-backups').glob('*/rag.db'))))
 
+    def test_chain_policy_keeps_inheritance_and_resolves_actual_owner_by_username(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);args=self.fixture(root)
+            (root/'auth-service').mkdir()
+            with closing(sqlite3.connect(root/'auth-service/auth.db')) as db:
+                db.execute('CREATE TABLE Users(Id INTEGER, Username TEXT, Role TEXT, IsDeleted INTEGER)')
+                db.execute("INSERT INTO Users VALUES(5,'chutro2','LANDLORD',0)");db.commit()
+            with closing(sqlite3.connect(root/'rag-service/rag.db')) as db:
+                db.execute("UPDATE KnowledgeDocuments SET AccessScope='LANDLORD_ALL',BranchId=NULL,CreatedBy='chutro2'")
+                db.execute('UPDATE KnowledgeChunks SET BranchId=NULL');db.commit()
+            with patch.object(repair,'ensure_offline'),patch.dict(repair.os.environ,{'LOCALAPPDATA':folder}):
+                repair.maintain(args)
+            with closing(sqlite3.connect(root/'rag-service/rag.db')) as db:
+                self.assertEqual((5,None,'ACTIVE','LANDLORD_ALL'),db.execute('SELECT LandlordId,BranchId,Status,AccessScope FROM KnowledgeDocuments').fetchone())
+                self.assertEqual((5,None),db.execute('SELECT LandlordId,BranchId FROM KnowledgeChunks').fetchone())
+
     def test_embedding_failure_keeps_all_original_database_values(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);args=self.fixture(root);args.reembed=True

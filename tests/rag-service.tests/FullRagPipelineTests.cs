@@ -168,7 +168,26 @@ public class FullRagPipelineTests : IDisposable
     }
 
     [Fact]
-    public async Task StartupSeedsOnlyPublicGuideAndIsIdempotent()
+    public async Task GroundedPromptExplicitlyAllowsAnswersSupportedBySource()
+    {
+        await _ingestion.IngestTextAsync(0,null,"Guide","FAQ","guide.md","## Địa chỉ\nCơ sở ở 170 An Dương Vương.","SYSTEM_PUBLIC","test");
+        var (chunks,_)=await _retriever.RetrieveAsync("Cơ sở ở địa chỉ nào?",null,null);
+        using var http=new HttpClient(new StubHandler(async request=>
+        {
+            using var payload=System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+            var system=payload.RootElement.GetProperty("system").GetString()!;
+            Assert.Contains("supported=true",system);
+            Assert.Contains("Chỉ đặt supported=false",system);
+            return new HttpResponseMessage(HttpStatusCode.OK){Content=JsonContent.Create(new {
+                response=System.Text.Json.JsonSerializer.Serialize(new {supported=true,answer="170 An Dương Vương",cited_chunk_ids=new[]{chunks[0].Chunk.ChunkKey}})
+            })};
+        })){BaseAddress=new Uri("http://ollama.test")};
+        var result=await new OllamaClient(http,new ConfigurationBuilder().Build()).GenerateGroundedAsync("Cơ sở ở địa chỉ nào?",chunks,null,default);
+        Assert.True(result.Supported);
+    }
+
+    [Fact]
+    public async Task PublicOnlySeedIsIdempotent()
     {
         var dir = Path.Combine(AppContext.BaseDirectory, "Knowledge");
         await _ingestion.SeedDefaultKnowledgeIfEmptyAsync(dir);

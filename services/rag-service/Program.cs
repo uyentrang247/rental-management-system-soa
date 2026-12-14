@@ -120,7 +120,8 @@ using (var scope = app.Services.CreateScope())
 {
     var ingestion = scope.ServiceProvider.GetRequiredService<DocumentIngestionService>();
     var knowledgeDir = Path.Combine(AppContext.BaseDirectory, "Knowledge");
-    await ingestion.SeedDefaultKnowledgeIfEmptyAsync(knowledgeDir);
+    await ingestion.SeedDefaultKnowledgeIfEmptyAsync(knowledgeDir,
+        includeDemoPolicies: builder.Configuration.GetValue<bool?>("Rag:SeedDemoPolicies") ?? app.Environment.IsDevelopment());
 }
 
 if (app.Environment.IsDevelopment())

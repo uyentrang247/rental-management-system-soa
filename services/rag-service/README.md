@@ -52,3 +52,21 @@ Câu hỏi biểu phí rõ ràng (giá điện/nước, phí gửi xe...) đư�
 chứng ngay nếu kho tài liệu theo quyền khách chỉ còn FAQ chung. Chỉ cần có
 bất kỳ tài liệu khác phù hợp quyền truy cập, nhánh này không được áp dụng;
 truy xuất và hậu kiểm vẫn chạy để không bỏ sót nội quy của cơ sở.
+
+## Cấu hình dùng chung và dữ liệu demo
+
+Mặc định `Llm:Provider=Auto`: dùng Gemini khi có khóa, dự phòng Ollama
+`qwen3:1.7b`. Cấu hình thử nghiệm 4B/CPU/GPU dùng biến môi trường hoặc đối số
+khởi chạy; không sửa mặc định dùng chung để phù hợp một máy.
+
+Development tự nạp FAQ và bốn nội quy mẫu còn thiếu. Các bản toàn chuỗi dùng
+`LANDLORD_ALL`, BranchId null; cơ sở Ngô Mây có bản ghi đè riêng. Truy xuất giữ
+nguyên cơ chế kế thừa/ghi đè trên dev. FAQ có sẵn không ngăn bổ sung nội quy
+thiếu; seed không ghi đè tài liệu có sẵn và chạy lại không tạo bản trùng.
+
+Production mặc định chỉ nạp FAQ. Có thể điều khiển bằng `Rag:SeedDemoPolicies`.
+ID chủ trọ demo mặc định theo bộ tài khoản khởi tạo của nhóm (2/4/7); máy đã
+có database khác có thể cấu hình `Rag:DemoLandlordIds:chutro`, `chutro2`,
+`chutro3` theo ID thực, không dùng trùng ID giữa các chuỗi. Không đọc database
+của service khác từ luồng request RAG. Database cũ không được tự động di trú
+quyền sở hữu khi chạy ứng dụng; dùng công cụ offline sau khi sao lưu nếu cần.

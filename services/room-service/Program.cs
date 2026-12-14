@@ -68,6 +68,7 @@ builder.Services.AddDbContext<RoomDbContext>(options =>
 // 2. Đăng ký DI cho các Service nghiệp vụ (Branch & Room + Waitlist)
 builder.Services.AddScoped<IBranchService, BranchService>();
 builder.Services.AddScoped<IRoomService, RoomService>();
+builder.Services.AddScoped<IWaitlistService, WaitlistService>();
 
 // 3. Cấu hình Controllers & chuẩn hóa lỗi Validation theo ApiResponse<T>
 builder.Services.AddControllers()
@@ -134,6 +135,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<RoomDbContext>();
     db.Database.EnsureCreated();
+    EnsureRoomReservationColumns(db);
     RoomDbSeeder.Seed(db);
 }
 
@@ -166,3 +168,33 @@ app.MapGet("/api/health", () => new
 });
 
 app.Run();
+
+static void EnsureRoomReservationColumns(RoomDbContext db)
+{
+    var existingColumns = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    var conn = db.Database.GetDbConnection();
+    var shouldClose = conn.State != System.Data.ConnectionState.Open;
+    if (shouldClose) conn.Open();
+    try
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "PRAGMA table_info('Rooms');";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (!reader.IsDBNull(1))
+                existingColumns.Add(reader.GetString(1));
+        }
+
+        if (!existingColumns.Contains("ReservedUntil"))
+            db.Database.ExecuteSqlRaw("ALTER TABLE Rooms ADD COLUMN ReservedUntil TEXT NULL;");
+        if (!existingColumns.Contains("ReservedByName"))
+            db.Database.ExecuteSqlRaw("ALTER TABLE Rooms ADD COLUMN ReservedByName TEXT NULL;");
+        if (!existingColumns.Contains("ReservedByPhone"))
+            db.Database.ExecuteSqlRaw("ALTER TABLE Rooms ADD COLUMN ReservedByPhone TEXT NULL;");
+    }
+    finally
+    {
+        if (shouldClose && conn.State == System.Data.ConnectionState.Open) conn.Close();
+    }
+}

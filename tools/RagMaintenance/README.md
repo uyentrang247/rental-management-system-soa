@@ -32,6 +32,13 @@ preserves document content, chunk IDs, versions, FTS and chat history.
 Backup: `%LOCALAPPDATA%/RentalSystem/rag-backups/<timestamp>/rag.db`.
 Re-running scope repair makes no further scope changes.
 
-Startup now seeds only the public portal FAQ. Private property policies must
-be uploaded with explicit, verified ownership. Restart RAG after maintenance.
+Startup always seeds the public portal FAQ. In Development it also restores
+missing sample policies with chain inheritance and the Ngo May branch override;
+set `Rag:SeedDemoPolicies=false` to disable private demo policies. Production
+does not seed private demo policies by default. `Rag:DemoLandlordIds:<username>`
+can supply actual account IDs when existing installations differ from fresh seed.
+Chain-wide (`LANDLORD_ALL`, null BranchId) samples are never bound to a street
+or archived for a missing street: their owner is verified offline by the seeded
+username in auth.db; BranchId remains null. Normal requests never read Auth DB.
+Restart RAG after maintenance and configure the same verified demo owner IDs.
 Database files and downloaded models are local and are not committed to Git.

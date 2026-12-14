@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import socket
+import uuid
 import sqlite3
 import struct
 import unicodedata
@@ -76,7 +77,15 @@ def maintain(args):
             # Never automatically rewrite independently uploaded documents.
             if doc['CreatedBy'] not in ('chutro', 'chutro2', 'chutro3', 'system') or doc['Version'] != 1:
                 raise ValueError('Sample file was customized; manual binding required: ' + str(doc['Id']))
-            binding = resolve_binding(branches, address)
+            if doc['AccessScope'] == 'LANDLORD_ALL' and doc['BranchId'] is None:
+                # Chain policies follow their verified owner, never a street/branch.
+                with closing(connect_readonly(root / 'auth-service' / 'auth.db')) as auth:
+                    owners = auth.execute("SELECT Id FROM Users WHERE Username=? AND Role='LANDLORD' AND IsDeleted=0", (doc['CreatedBy'],)).fetchall()
+                if len(owners) != 1:
+                    raise ValueError('Cannot uniquely verify chain policy owner: ' + doc['CreatedBy'])
+                binding = (owners[0]['Id'], None)
+            else:
+                binding = resolve_binding(branches, address)
             if binding is None and not args.archive_unmatched:
                 raise ValueError('No matching branch for ' + address + '; review --archive-unmatched')
             if binding != (doc['LandlordId'], doc['BranchId']):
@@ -84,7 +93,7 @@ def maintain(args):
         print(json.dumps({'bindings': [{'documentId': i, 'target': b or 'ARCHIVED'} for i, b in plan]}, ensure_ascii=True), flush=True)
         if not args.apply:
             print('DRY RUN: no database changes.'); return
-        backup_dir = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'RentalSystem' / 'rag-backups' / datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')
+        backup_dir = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'RentalSystem' / 'rag-backups' / (datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f') + '-' + uuid.uuid4().hex[:8])
         backup_dir.mkdir(parents=True)
         with closing(sqlite3.connect(backup_dir / 'rag.db')) as destination:
             source.backup(destination)

@@ -232,17 +232,20 @@
         <h3 class="fw-bold mb-1 text-slate-900">@(canManage ? "Quản lý phòng trọ & sơ đồ trực quan" : "Xem phòng trọ")</h3>
         <p class="text-slate-500 mb-0">@(canManage ? "Theo dõi chi nhánh, trạng thái phòng và danh sách chờ thuê." : "Xem thông tin phòng, chi nhánh và đăng ký chờ thuê.")</p>
     </div>
-    @if (canManage)
-    {
     <div class="d-flex gap-2">
+        <a href="/Rooms/Map" class="btn btn-outline-success">
+            <i class="bi bi-geo-alt-fill me-1"></i>Bản đồ tìm trọ
+        </a>
+        @if (canManage)
+        {
         <button type="button" class="btn btn-chatgpt-secondary" onclick="openBranchModal()">
             + Thêm Chi Nhánh
         </button>
         <button type="button" class="btn btn-chatgpt-primary" onclick="openRoomModal()">
             + Thêm Phòng Mới
         </button>
+        }
     </div>
-    }
 
 </div>
 
@@ -429,6 +432,12 @@
                                     {
                                         <span class="status-pill pill-inactive">HĐ #@room.ActiveContractId</span>
                                     }
+                                    @if (room.IsReserved && room.ReservedUntil.HasValue)
+                                    {
+                                        <span class="status-pill pill-maintenance" title="Giữ chỗ 24h">
+                                            Giữ chỗ đến @room.ReservedUntil.Value.ToLocalTime().ToString("HH:mm dd/MM")
+                                        </span>
+                                    }
                                     @if (room.WaitingCount > 0)
                                     {
                                         <span class="status-pill pill-maintenance">@room.WaitingCount khách chờ</span>
@@ -458,7 +467,23 @@
                                         </button>
                                     </div>
                                     }
-                                    <div class="d-flex gap-1">
+                                    <div class="d-flex gap-1 flex-wrap">
+                                        @if (room.Status == "AVAILABLE" && !room.IsReserved)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-success text-nowrap"
+                                                    onclick="openIndexReserveModal(@room.Id, '@room.RoomCode', '@room.BranchName')">
+                                                Giữ chỗ 24h
+                                            </button>
+                                        }
+                                        else if (room.IsReserved && canManage)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-warning text-nowrap"
+                                                    onclick="releaseRoomReservation(@room.Id)">
+                                                Nhả giữ chỗ
+                                            </button>
+                                        }
                                         <button type="button"
                                                 class="btn btn-sm btn-chatgpt-secondary flex-grow-1 text-nowrap"
                                                 data-register-waitlist data-room-id="@room.Id" data-room-code="@room.RoomCode" data-branch-name="@room.BranchName">
@@ -549,6 +574,12 @@
     {
     <!-- TAB 3: DANH SÁCH CHỜ THUÊ (WAITLIST) -->
     <div class="tab-pane fade" id="waitlist-pane" role="tabpanel">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="small text-slate-500">Ưu tiên xử lý theo thứ tự FIFO (#1 trước). Khi hết hạn giữ chỗ 24h, hệ thống tự ưu tiên người #1.</div>
+            <button type="button" class="btn btn-sm btn-chatgpt-primary" onclick="openQuickWaitlistModal()">
+                + Tạo nhanh khách chờ
+            </button>
+        </div>
         <div class="card saas-card overflow-hidden">
             <div class="card-body p-0">
                 @if (Model.Waitlists.Count == 0)
@@ -760,6 +791,45 @@
 
 
 }
+<!-- MODAL GIỮ CHỖ 24H -->
+<div class="modal fade" id="indexReserveModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Giữ Chỗ 24h Phòng <span id="idxResRoomLabel" class="text-success"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="indexReserveForm" onsubmit="submitIndexReserveForm(event)">
+                <div class="modal-body">
+                    <input type="hidden" id="idxResRoomId" />
+                    <div class="alert alert-success py-2 small">
+                        Phòng sẽ được giữ chỗ trong <strong>24 giờ</strong>. Quá 24h chưa ký hợp đồng, hệ thống tự nhả về Trống và ưu tiên #1 Waitlist.
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Họ và tên khách *</label>
+                        <input type="text" id="idxResFullName" class="form-control" required placeholder="VD: Nguyễn Văn A" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Số điện thoại (10 số) *</label>
+                        <input type="tel" id="idxResPhone" class="form-control" required placeholder="0912345678" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Email</label>
+                        <input type="email" id="idxResEmail" class="form-control" placeholder="email@example.com" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Ghi chú</label>
+                        <textarea id="idxResNote" class="form-control" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-success">Xác nhận giữ chỗ 24h</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 <!-- MODAL ĐĂNG KÝ DANH SÁCH CHỜ (WAITLIST) -->
 <div class="modal fade" id="waitlistModal" tabindex="-1">
     <div class="modal-dialog">
@@ -771,6 +841,15 @@
             <form id="waitlistForm" onsubmit="submitWaitlistForm(event)">
                 <div class="modal-body">
                     <input type="hidden" id="wlRoomId" />
+                    <div class="mb-2 d-none" id="wlRoomSelectGroup">
+                        <label class="form-label small fw-semibold">Chọn phòng đăng ký chờ *</label>
+                        <select id="wlRoomSelect" class="form-select">
+                            @foreach (var r in Model.Grid.Rooms.Where(x => x.Status != "INACTIVE"))
+                            {
+                                <option value="@r.Id">@r.RoomCode - @r.BranchName (@GetStatusLabel(r.Status))</option>
+                            }
+                        </select>
+                    </div>
                     <div class="alert alert-info py-2 small">
                         Khi phòng trống, chủ trọ sẽ ưu tiên liên hệ theo thứ tự đăng ký trong danh sách chờ.
                     </div>
@@ -1011,17 +1090,73 @@
             }
         }
 
+        // --- GIỮ CHỖ 24H ---
+        function openIndexReserveModal(roomId, roomCode, branchName) {
+            document.getElementById('indexReserveForm').reset();
+            document.getElementById('idxResRoomId').value = roomId;
+            document.getElementById('idxResRoomLabel').textContent = `${roomCode} (${branchName})`;
+            new bootstrap.Modal(document.getElementById('indexReserveModal')).show();
+        }
+
+        async function submitIndexReserveForm(e) {
+            e.preventDefault();
+            const roomId = document.getElementById('idxResRoomId').value;
+            const payload = {
+                fullName: document.getElementById('idxResFullName').value.trim(),
+                phoneNumber: document.getElementById('idxResPhone').value.trim(),
+                email: document.getElementById('idxResEmail').value.trim() || null,
+                note: document.getElementById('idxResNote').value.trim() || null
+            };
+            const res = await fetch(`/Rooms/Reserve/${roomId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast(data.message, true);
+                setTimeout(() => location.reload(), 700);
+            } else {
+                showToast(data.message || 'Không thể giữ chỗ phòng này.', false);
+            }
+        }
+
+        async function releaseRoomReservation(roomId) {
+            const res = await fetch(`/Rooms/ReleaseReservation/${roomId}`, { method: 'POST' });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast(data.message, true);
+                setTimeout(() => location.reload(), 600);
+            } else {
+                showToast(data.message || 'Không thể giải phóng giữ chỗ.', false);
+            }
+        }
+
         // --- WAITLIST ---
         function openWaitlistModal(roomId, roomCode, branchName) {
             document.getElementById('waitlistForm').reset();
             document.getElementById('wlRoomId').value = roomId;
+            document.getElementById('wlRoomSelectGroup').classList.add('d-none');
             document.getElementById('wlRoomLabel').textContent = `${roomCode} (${branchName})`;
+            new bootstrap.Modal(document.getElementById('waitlistModal')).show();
+        }
+
+        function openQuickWaitlistModal() {
+            document.getElementById('waitlistForm').reset();
+            document.getElementById('wlRoomId').value = '';
+            document.getElementById('wlRoomSelectGroup').classList.remove('d-none');
+            document.getElementById('wlRoomLabel').textContent = '(Tạo nhanh)';
             new bootstrap.Modal(document.getElementById('waitlistModal')).show();
         }
 
         async function submitWaitlistForm(e) {
             e.preventDefault();
-            const roomId = document.getElementById('wlRoomId').value;
+            const fixedRoomId = document.getElementById('wlRoomId').value;
+            const roomId = fixedRoomId || document.getElementById('wlRoomSelect').value;
+            if (!roomId) {
+                showToast('Vui lòng chọn phòng để đăng ký chờ.', false);
+                return;
+            }
             const moveIn = document.getElementById('wlMoveInDate').value;
             const payload = {
                 fullName: document.getElementById('wlFullName').value.trim(),
