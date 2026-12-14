@@ -104,6 +104,8 @@ builder.Services.AddHttpClient<IEmbeddingClient, OllamaEmbeddingClient>(client =
 
 builder.Services.AddScoped<DocumentIngestionService>();
 builder.Services.AddScoped<HybridRetriever>();
+builder.Services.AddHttpClient("RagHealth", client => client.Timeout = TimeSpan.FromSeconds(3));
+builder.Services.AddSingleton<RagReadinessHealth>();
 builder.Services.AddScoped<ITenantScopeResolver, TenantScopeResolver>();
 
 // Keep legacy FaqRetriever singleton for backward compatibility
@@ -132,19 +134,16 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseAuthentication();
-app.UseMiddleware<RentalManagement.Security.ActiveAccountMiddleware>();
+app.UseWhen(context => context.Request.Path != "/api/health" && context.Request.Path != "/api/health/ready",
+    pipeline => pipeline.UseMiddleware<RentalManagement.Security.ActiveAccountMiddleware>());
 app.UseAuthorization();
 app.MapControllers();
-app.MapGet("/api/health", (RagVectorStore store, IEmbeddingClient embed, ILlmGenerator llm) => new
+// Liveness is independent of optional/remote dependencies. Readiness reports actual capability.
+app.MapGet("/api/health", () => new { service = "rag-service", status = "Alive", readiness = "/api/health/ready" });
+app.MapGet("/api/health/ready", async (RagReadinessHealth health, CancellationToken token) =>
 {
-    service = "rag-service",
-    port = 5006,
-    database = "rag.db",
-    llmProvider = llm.ProviderName,
-    embeddingModel = embed.ModelName,
-    activeDocuments = store.CountActiveDocuments(),
-    status = "Healthy",
-    timestamp = DateTime.UtcNow
+    var report = await health.CheckAsync(token);
+    return Results.Json(report, statusCode: report.Ready ? 200 : 503);
 });
 app.Run();
 

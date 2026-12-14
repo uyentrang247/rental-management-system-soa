@@ -80,92 +80,18 @@ public class DocumentIngestionService(
 
     public async Task SeedDefaultKnowledgeIfEmptyAsync(string knowledgeDir, CancellationToken cancellationToken = default)
     {
-        if (store.CountActiveDocuments() > 0)
+        // Only the system guide is universally applicable. Property policies must be
+        // uploaded with verified ownership; database IDs differ between installations.
+        if (store.GetDocuments(null).Any(d => d.FileName == "faq-demo.md" && d.AccessScope == "SYSTEM_PUBLIC"))
             return;
 
         var faqPath = Path.Combine(knowledgeDir, "faq-demo.md");
         if (File.Exists(faqPath))
         {
-            await IngestTextAsync(
-                landlordId: 0,
-                branchId: null,
-                title: "Hướng dẫn sử dụng Cổng Khách Thuê (FAQ)",
-                category: "HUONG_DAN_HE_THONG",
-                fileName: "faq-demo.md",
-                content: await File.ReadAllTextAsync(faqPath, cancellationToken),
-                accessScope: "SYSTEM_PUBLIC",
-                createdBy: "system",
-                effectiveDate: "2026-01-01",
-                strategy: ChunkingStrategy.StructureAware,
-                cancellationToken: cancellationToken);
-        }
-
-        var policyAnhDuongAdv = Path.Combine(knowledgeDir, "noi-quy-nha-tro-mau.md");
-        if (File.Exists(policyAnhDuongAdv))
-        {
-            await IngestTextAsync(
-                landlordId: 2,
-                branchId: 1,
-                title: "Nội quy & Chính sách Nhà trọ Ánh Dương - Cơ sở An Dương Vương (2026)",
-                category: "NOI_QUY",
-                fileName: "noi-quy-nha-tro-mau.md",
-                content: await File.ReadAllTextAsync(policyAnhDuongAdv, cancellationToken),
-                accessScope: "LANDLORD_BRANCH",
-                createdBy: "chutro",
-                effectiveDate: "2026-01-01",
-                strategy: ChunkingStrategy.StructureAware,
-                cancellationToken: cancellationToken);
-        }
-
-        var policyAnhDuongNgoMay = Path.Combine(knowledgeDir, "noi-quy-anh-duong-ngo-may.md");
-        if (File.Exists(policyAnhDuongNgoMay))
-        {
-            await IngestTextAsync(
-                landlordId: 2,
-                branchId: 2,
-                title: "Nội quy & Chính sách Nhà trọ Ánh Dương - Cơ sở Ngô Mây (2026)",
-                category: "NOI_QUY",
-                fileName: "noi-quy-anh-duong-ngo-may.md",
-                content: await File.ReadAllTextAsync(policyAnhDuongNgoMay, cancellationToken),
-                accessScope: "LANDLORD_BRANCH",
-                createdBy: "chutro",
-                effectiveDate: "2026-01-01",
-                strategy: ChunkingStrategy.StructureAware,
-                cancellationToken: cancellationToken);
-        }
-
-        var policyBinhMinh = Path.Combine(knowledgeDir, "noi-quy-binh-minh-ghenh-rang.md");
-        if (File.Exists(policyBinhMinh))
-        {
-            await IngestTextAsync(
-                landlordId: 4,
-                branchId: 3,
-                title: "Nội quy & Chính sách Nhà trọ Bình Minh - Cơ sở Ghềnh Ráng (2026)",
-                category: "NOI_QUY",
-                fileName: "noi-quy-binh-minh-ghenh-rang.md",
-                content: await File.ReadAllTextAsync(policyBinhMinh, cancellationToken),
-                accessScope: "LANDLORD_BRANCH",
-                createdBy: "chutro2",
-                effectiveDate: "2026-01-01",
-                strategy: ChunkingStrategy.StructureAware,
-                cancellationToken: cancellationToken);
-        }
-
-        var policyHoaSen = Path.Combine(knowledgeDir, "noi-quy-hoa-sen-xuan-dieu.md");
-        if (File.Exists(policyHoaSen))
-        {
-            await IngestTextAsync(
-                landlordId: 7,
-                branchId: 4,
-                title: "Nội quy & Chính sách Khu trọ Cao cấp Hoa Sen - Cơ sở Xuân Diệu (2026)",
-                category: "NOI_QUY",
-                fileName: "noi-quy-hoa-sen-xuan-dieu.md",
-                content: await File.ReadAllTextAsync(policyHoaSen, cancellationToken),
-                accessScope: "LANDLORD_BRANCH",
-                createdBy: "chutro3",
-                effectiveDate: "2026-01-01",
-                strategy: ChunkingStrategy.StructureAware,
-                cancellationToken: cancellationToken);
+            await IngestTextAsync(0, null, "Hướng dẫn sử dụng Cổng Khách Thuê (FAQ)",
+                "HUONG_DAN_HE_THONG", "faq-demo.md",
+                await File.ReadAllTextAsync(faqPath, cancellationToken), "SYSTEM_PUBLIC", "system",
+                "2026-01-01", ChunkingStrategy.StructureAware, cancellationToken);
         }
     }
 }

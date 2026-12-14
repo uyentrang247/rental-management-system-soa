@@ -713,10 +713,32 @@ public class RagVectorStore
         return list;
     }
 
+    // Health probes must not create files, change journal mode or wait on long write locks.
+    public (int ActiveDocuments, int ActiveChunks, int EmbeddedChunks) GetReadinessStats(string model)
+    {
+        var settings = new SqliteConnectionStringBuilder(_connectionString) { Mode = SqliteOpenMode.ReadOnly, DefaultTimeout = 1 };
+        using var connection = new SqliteConnection(settings.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandTimeout = 1;
+        command.CommandText = """
+            SELECT (SELECT COUNT(*) FROM KnowledgeDocuments WHERE Status = 'ACTIVE'),
+                COUNT(*), COALESCE(SUM(CASE WHEN c.EmbeddingModel = $model AND c.EmbeddingDimension > 0
+                    AND length(c.EmbeddingBlob) = c.EmbeddingDimension * 4 THEN 1 ELSE 0 END), 0)
+            FROM KnowledgeChunks c JOIN KnowledgeDocuments d ON d.Id = c.DocumentId
+            WHERE c.IsActive = 1 AND d.Status = 'ACTIVE';
+            """;
+        command.Parameters.AddWithValue("$model", model);
+        using var reader = command.ExecuteReader();
+        reader.Read();
+        return (reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2));
+    }
+
     public RagStatsSummary GetStats(long? landlordIdFilter, string configuredEmbeddingModel)
     {
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
+        cmd.Parameters.AddWithValue("$embeddingModel", configuredEmbeddingModel);
         var docScope = landlordIdFilter.HasValue ? "AND (LandlordId = $landlordId OR AccessScope = 'SYSTEM_PUBLIC')" : "";
         var msgScope = landlordIdFilter.HasValue ? "AND LandlordId = $landlordId" : "";
         if (landlordIdFilter.HasValue)
@@ -726,7 +748,7 @@ public class RagVectorStore
             SELECT
                 (SELECT COUNT(*) FROM KnowledgeDocuments WHERE Status = 'ACTIVE' {docScope}),
                 (SELECT COUNT(*) FROM KnowledgeChunks c INNER JOIN KnowledgeDocuments d ON d.Id = c.DocumentId WHERE c.IsActive = 1 AND d.Status = 'ACTIVE' {docScope.Replace("LandlordId", "c.LandlordId").Replace("AccessScope", "d.AccessScope")}),
-                (SELECT COUNT(*) FROM KnowledgeChunks c INNER JOIN KnowledgeDocuments d ON d.Id = c.DocumentId WHERE c.IsActive = 1 AND d.Status = 'ACTIVE' AND c.EmbeddingDimension > 0 {docScope.Replace("LandlordId", "c.LandlordId").Replace("AccessScope", "d.AccessScope")}),
+                (SELECT COUNT(*) FROM KnowledgeChunks c INNER JOIN KnowledgeDocuments d ON d.Id = c.DocumentId WHERE c.IsActive = 1 AND d.Status = 'ACTIVE' AND c.EmbeddingDimension > 0 AND c.EmbeddingModel = $embeddingModel AND length(c.EmbeddingBlob) = c.EmbeddingDimension * 4 {docScope.Replace("LandlordId", "c.LandlordId").Replace("AccessScope", "d.AccessScope")}),
                 (SELECT COUNT(*) FROM ChatMessages WHERE 1=1 {msgScope}),
                 (SELECT COUNT(*) FROM ChatMessages WHERE (IsAnswered = 0 OR Feedback = -1) AND Intent NOT IN ('CHITCHAT', 'BLOCKED_INJECTION') {msgScope});
             """;
