@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text.Json;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
@@ -23,8 +25,8 @@ public class TenantScopeResolver(IHttpClientFactory httpClientFactory, ILogger<T
         long? requestedContractId,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(bearerToken))
-            return new TenantScope(tenantUserId, null, null, null);
+        TenantScope Empty(ScopeResolution resolution) => new(tenantUserId, null, null, null, Resolution: resolution);
+        if (string.IsNullOrWhiteSpace(bearerToken)) return Empty(ScopeResolution.Unauthorized);
 
         try
         {
@@ -33,29 +35,38 @@ public class TenantScopeResolver(IHttpClientFactory httpClientFactory, ILogger<T
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
 
             using var resp = await client.SendAsync(req, cancellationToken);
-            if (!resp.IsSuccessStatusCode)
-                return new TenantScope(tenantUserId, null, null, null);
+            if (!resp.IsSuccessStatusCode) return Empty(resp.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized => ScopeResolution.Unauthorized,
+                HttpStatusCode.Forbidden => ScopeResolution.Forbidden,
+                _ => ScopeResolution.Unavailable
+            });
 
             var body = await resp.Content.ReadFromJsonAsync<ContractListEnvelope>(cancellationToken: cancellationToken);
             var contracts = body?.Data;
-            if (contracts is null || contracts.Count == 0)
-                return new TenantScope(tenantUserId, null, null, null);
-
-            var selected = requestedContractId.HasValue
-                ? contracts.FirstOrDefault(c => c.Id == requestedContractId.Value) ?? contracts[0]
-                : contracts[0];
+            if (body?.Success != true || contracts is null || contracts.Any(c => c.Id <= 0 || c.LandlordId <= 0 || c.BranchId <= 0)
+                || contracts.Select(c => c.Id).Distinct().Count() != contracts.Count)
+                return Empty(ScopeResolution.Unavailable);
+            if (requestedContractId.HasValue && !contracts.Any(c => c.Id == requestedContractId.Value))
+                return Empty(ScopeResolution.ContractNotFound);
+            if (contracts.Count == 0) return Empty(ScopeResolution.NoActiveContract);
+            if (!requestedContractId.HasValue && contracts.Count > 1) return Empty(ScopeResolution.Ambiguous);
+            var selected = requestedContractId.HasValue ? contracts.Single(c => c.Id == requestedContractId.Value) : contracts[0];
 
             return new TenantScope(tenantUserId, selected.LandlordId, selected.BranchId, selected.Id, selected.RoomCode, selected.ContractCode);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException ||
+            ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Không thể lấy thông tin hợp đồng từ Contract Service; chỉ dùng tài liệu công khai.");
-            return new TenantScope(tenantUserId, null, null, null);
+            logger.LogWarning("Không thể xác minh hợp đồng từ Contract Service ({ErrorType}).", ex.GetType().Name);
+            return Empty(ScopeResolution.Unavailable);
         }
     }
 
     private sealed class ContractListEnvelope
     {
+        [JsonPropertyName("success")]
+        public bool Success { get; set; }
         [JsonPropertyName("data")]
         public List<ContractSummaryDto>? Data { get; set; }
     }

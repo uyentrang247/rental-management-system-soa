@@ -82,6 +82,21 @@ public class QuestionsController : ControllerBase
             ? await _scopeResolver.ResolveAsync(tenantUserId, bearer, request.ContractId, cancellationToken)
             : new TenantScope(tenantUserId, null, null, request.ContractId);
 
+        // A dependency failure is not evidence that the tenant has no contract.
+        if (scope.Resolution is ScopeResolution.Unavailable or ScopeResolution.Unauthorized or ScopeResolution.Forbidden
+            or ScopeResolution.ContractNotFound or ScopeResolution.Ambiguous)
+        {
+            var (status, message) = scope.Resolution switch
+            {
+                ScopeResolution.Unauthorized => (401, "Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại."),
+                ScopeResolution.Forbidden => (403, "Bạn không có quyền truy cập thông tin hợp đồng này."),
+                ScopeResolution.ContractNotFound => (404, "Không tìm thấy hợp đồng hiệu lực đã chọn. Vui lòng kiểm tra lại."),
+                ScopeResolution.Ambiguous => (409, "Bạn có nhiều hợp đồng hiệu lực. Vui lòng chọn hợp đồng cần hỏi."),
+                _ => (503, "Hiện chưa thể xác minh thông tin hợp đồng do dịch vụ hợp đồng đang gián đoạn. Vui lòng thử lại sau.")
+            };
+            return StatusCode(status, ApiResponse<QuestionAnswer>.Fail(message, status));
+        }
+
         // Nếu khách hỏi trực tiếp mình đang ở phòng nào / trọ nào / hợp đồng nào -> trả lời đúng từ scope hợp đồng ACTIVE
         var normQ = QueryRouter.NormalizeColloquial(TextChunker.NormalizeVietnamese(question));
         if (IsAskingOwnTenancyInfo(normQ))
@@ -93,9 +108,13 @@ public class QuestionsController : ControllerBase
                 var branchDoc = _store.GetDocuments(scope.LandlordId)
                     .FirstOrDefault(d => d.Status == "ACTIVE" && d.LandlordId == scope.LandlordId && d.BranchId == scope.BranchId)
                     ?? _store.GetDocuments(scope.LandlordId)
-                        .FirstOrDefault(d => d.Status == "ACTIVE" && d.LandlordId == scope.LandlordId);
+                        .FirstOrDefault(d => d.Status == "ACTIVE" && d.LandlordId == scope.LandlordId && d.BranchId is null);
                 var policyName = branchDoc?.Title ?? $"Chi nhánh #{scope.BranchId}";
                 tenancyReply = $"Bạn hiện đang có hợp đồng hiệu lực {scope.ContractCode ?? $"#{scope.ContractId}"} tại phòng {scope.RoomCode} (áp dụng tài liệu: {policyName}). Mọi câu hỏi về giá điện nước, giờ đóng cổng hay nội quy mình sẽ tự động tra cứu đúng theo cơ sở này cho bạn.";
+            }
+            else if (scope.ContractId.HasValue)
+            {
+                tenancyReply = $"Bạn hiện có hợp đồng hiệu lực {scope.ContractCode ?? $"#{scope.ContractId}"}, nhưng chưa tải đủ thông tin phòng. Vui lòng kiểm tra mục Hợp đồng hoặc thử lại sau.";
             }
             else
             {
@@ -134,6 +153,34 @@ public class QuestionsController : ControllerBase
                 MessageId: msgId,
                 FollowUpSuggestions: routed.Suggestions,
                 Verification: new VerificationInfo(true, true, "Router", 0, null, routed.Intent)));
+        }
+
+        // Clear portal instructions already have an authoritative answer; avoid both model calls.
+        if (routed.Intent != "POLICY_QUERY_CONFIRM_FOLLOWUP" && FastFaqGuide.TryFind(_store, question) is { } guide)
+        {
+            sw.Stop();
+            var evidence = new RetrievedChunk(guide.Chunk, 1, 1, 0, 0, 1, null);
+            var citations = BuildCitations([guide.Chunk], [evidence]);
+            var saved = _store.SaveChatMessage(sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
+                question, null, "FAQ_GUIDE", guide.Answer, citations, 1, true, sw.ElapsedMilliseconds);
+            return ApiResponse<QuestionAnswer>.Ok(new QuestionAnswer(guide.Answer, ToLegacySources(citations),
+                sessionId, saved, routed.Suggestions,
+                new VerificationInfo(true, true, "FaqExtractive", 1, question, "FAQ_GUIDE")));
+        }
+
+        // A public portal guide cannot establish a property's tariff. Avoid model work
+        // when there is no other accessible evidence, without broadening document scope.
+        var tariffQuery = QueryRouter.NormalizeColloquial(TextChunker.NormalizeVietnamese(routed.EffectiveQuery));
+        string[] tariffTopics = ["gia dien", "gia nuoc", "phi gui xe", "phi wifi", "phi rac", "phi ve sinh"];
+        if (tariffTopics.Any(t => (" " + tariffQuery + " ").Contains(" " + t + " ", StringComparison.Ordinal)) &&
+            _store.GetAccessibleChunks(scope.LandlordId, scope.BranchId).All(c =>
+                c.LandlordId == 0 && c.Category == "HUONG_DAN_HE_THONG" && c.FileName == "faq-demo.md"))
+        {
+            sw.Stop();
+            var saved = _store.SaveChatMessage(sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
+                question, null, routed.Intent, MissingAnswer, [], 0, false, sw.ElapsedMilliseconds);
+            return ApiResponse<QuestionAnswer>.Ok(new QuestionAnswer(MissingAnswer, [], sessionId, saved,
+                routed.Suggestions, new VerificationInfo(false, true, "NoPolicyEvidence", 0, routed.EffectiveQuery, routed.Intent)));
         }
 
         // Step 2: Raw-First Hybrid Retrieval + Context Fallback
@@ -243,14 +290,16 @@ public class QuestionsController : ControllerBase
                     Verification: new VerificationInfo(false, true, effectiveMode, retrieved[0].FinalScore, routed.EffectiveQuery, routed.Intent)));
             }
 
-            // Step 4: Post-Generation Faithfulness & Numeric Verification (cho phép lặp lại số liệu do chính khách nêu trong câu hỏi)
-            var verification = AnswerVerifier.Verify(generated.Answer, generated.CitedChunkIds, retrieved, question);
+            // Step 4: Post-Generation verification: user input is never documentary evidence
+            var verification = AnswerVerifier.Verify(generated.Answer, generated.CitedChunkIds, retrieved, usedQuery);
             if (!verification.IsValid)
             {
                 sw.Stop();
-                // Fallback an toàn & đúng trọng tâm: chỉ trích đúng 1-2 dòng khớp trực tiếp câu hỏi thay vì dán nguyên cả đoạn dài
+                // Preserve financial conditions in the full evidence chunk; never shorten a tariff into an unconditional claim.
                 var topChunk = retrieved[0].Chunk;
-                var focusedExcerpt = ExtractFocusedLines(usedQuery, topChunk.Content);
+                var focusedExcerpt = AnswerVerifier.RequiresFinancialEvidence(usedQuery, generated.Answer)
+                    ? topChunk.Content.Trim()
+                    : ExtractFocusedLines(usedQuery, topChunk.Content);
                 var safeFallback = $"Theo {topChunk.DocumentTitle}:\n{focusedExcerpt}";
                 var fallbackSource = BuildCitations([topChunk], retrieved);
                 var msgId = _store.SaveChatMessage(
@@ -263,7 +312,7 @@ public class QuestionsController : ControllerBase
                     Sources: ToLegacySources(fallbackSource),
                     SessionId: sessionId,
                     MessageId: msgId,
-                    FollowUpSuggestions: MergeSuggestions(routed.Suggestions, generated.FollowUpQuestions),
+                    FollowUpSuggestions: routed.Suggestions,
                     Verification: new VerificationInfo(true, false, effectiveMode, retrieved[0].FinalScore, routed.EffectiveQuery, routed.Intent)));
             }
 
