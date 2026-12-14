@@ -1,0 +1,490 @@
+@{
+    ViewData["Title"] = "Bản Đồ Tìm Phòng Trọ Gần Trường ĐH";
+    var isAuthenticated = !string.IsNullOrEmpty(Context.Session.GetString("AccessToken"));
+    var role = Context.Session.GetString("Role") ?? string.Empty;
+}
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+<style>
+    .map-shell {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+    .map-container-grid {
+        display: grid;
+        grid-template-columns: 360px 1fr;
+        gap: 16px;
+        min-height: 620px;
+    }
+    @@media (max-width: 991.98px) {
+        .map-container-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+    .map-sidebar-list {
+        max-height: 620px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .branch-map-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        background: #ffffff;
+        padding: 14px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .branch-map-card:hover, .branch-map-card.active {
+        border-color: #10b981;
+        box-shadow: 0 4px 14px rgba(16, 185, 129, 0.12);
+    }
+    #leafletMap {
+        width: 100%;
+        height: 620px;
+        border-radius: 12px;
+        border: 1px solid #e2e8f0;
+        z-index: 1;
+    }
+    .pin-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 3px 10px;
+        border-radius: 9999px;
+    }
+    .pin-badge-avail {
+        background: #ecfdf5;
+        color: #047857;
+    }
+    .pin-badge-full {
+        background: #f1f5f9;
+        color: #475569;
+    }
+    .leaflet-popup-content {
+        min-width: 280px;
+        max-width: 340px;
+    }
+    .popup-room-item {
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin-top: 8px;
+        background: #f8fafc;
+    }
+</style>
+
+<div class="@(isAuthenticated ? "map-shell" : "container-fluid py-4 px-3 px-lg-4 map-shell")">
+    @if (!isAuthenticated)
+    {
+        <div class="d-flex flex-wrap justify-content-between align-items-center bg-white border rounded-3 px-3 py-2 shadow-sm">
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-success rounded-pill px-2 py-1"><i class="bi bi-geo-alt-fill"></i></span>
+                <span class="fw-bold text-dark">Hệ Thống Tìm Phòng Trọ Sinh Viên - Quy Nhơn</span>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="/Auth/Login" class="btn btn-primary btn-sm">
+                    <i class="bi bi-box-arrow-in-right me-1"></i>Đăng nhập
+                </a>
+            </div>
+        </div>
+    }
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h3 class="fw-bold mb-1 text-slate-900">Bản đồ số tìm trọ gần trường Đại học</h3>
+            <p class="text-slate-500 mb-0 small">
+                Chọn trường đại học &amp; bán kính để tìm chi nhánh gần nhất, xem phòng trống thời gian thực và giữ chỗ 24h.
+            </p>
+        </div>
+        @if (isAuthenticated)
+        {
+            <a href="/Rooms" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-grid me-1"></i>Quay lại Sơ đồ phòng
+            </a>
+        }
+    </div>
+
+    <!-- Bộ lọc trường ĐH & bán kính -->
+    <div class="card border shadow-sm">
+        <div class="card-body py-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-5">
+                    <label class="form-label small fw-semibold mb-1">Mốc trường Đại học / Địa điểm</label>
+                    <select id="universitySelect" class="form-select form-select-sm" onchange="loadMapBranches()">
+                        <option value="13.7587,109.2185" data-name="Đại học Quy Nhơn" selected>Đại học Quy Nhơn (170 An Dương Vương)</option>
+                        <option value="13.7367,109.2089" data-name="Đại học Quang Trung">Đại học Quang Trung (Đào Tấn)</option>
+                        <option value="13.7652,109.2195" data-name="CĐ Kỹ thuật Công nghệ Quy Nhơn">CĐ Kỹ thuật Công nghệ Quy Nhơn</option>
+                        <option value="13.7525,109.2141" data-name="Bến xe Quy Nhơn">Bến xe Quy Nhơn</option>
+                        <option value="ALL" data-name="Tất cả khu vực">Tất cả chi nhánh (Không giới hạn bán kính)</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1">Bán kính tìm kiếm</label>
+                    <select id="radiusSelect" class="form-select form-select-sm" onchange="loadMapBranches()">
+                        <option value="1">Trong vòng 1 km</option>
+                        <option value="2">Trong vòng 2 km</option>
+                        <option value="3" selected>Trong vòng 3 km</option>
+                        <option value="5">Trong vòng 5 km</option>
+                        <option value="10">Trong vòng 10 km</option>
+                    </select>
+                </div>
+                <div class="col-md-4 d-flex gap-2 justify-content-md-end align-items-center">
+                    <span id="branchCountBadge" class="badge bg-light text-dark border px-3 py-2">Đang tải...</span>
+                    <button type="button" class="btn btn-success btn-sm" onclick="loadMapBranches()">
+                        <i class="bi bi-search me-1"></i>Tìm quanh đây
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Grid: Danh sách bên trái + Bản đồ Leaflet bên phải -->
+    <div class="map-container-grid">
+        <div class="map-sidebar-list" id="branchListContainer">
+            <div class="text-center text-muted py-5 small">Đang tải danh sách chi nhánh...</div>
+        </div>
+        <div>
+            <div id="leafletMap"></div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL GIỮ CHỖ 24H -->
+<div class="modal fade" id="reserveModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Giữ Chỗ 24h Phòng <span id="resRoomLabel" class="text-success"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="reserveForm" onsubmit="submitReserveForm(event)">
+                <div class="modal-body">
+                    <input type="hidden" id="resRoomId" />
+                    <div class="alert alert-success small py-2">
+                        Phòng sẽ được giữ chỗ riêng cho bạn trong <strong>24 giờ</strong> để đến xem phòng hoặc ký hợp đồng. Sau 24h nếu chưa ký HĐ, phòng sẽ tự động mở lại.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Họ và tên *</label>
+                        <input type="text" class="form-control" id="resFullName" required placeholder="Nguyễn Văn A" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Số điện thoại *</label>
+                        <input type="text" class="form-control" id="resPhone" required placeholder="09xxxxxxxx" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Email</label>
+                        <input type="email" class="form-control" id="resEmail" placeholder="email@example.com" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold">Ghi chú</label>
+                        <textarea class="form-control" id="resNote" rows="2" placeholder="Dự kiến giờ qua xem phòng..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-success">Xác nhận giữ chỗ 24h</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL ĐĂNG KÝ CHỜ (WAITLIST) -->
+<div class="modal fade" id="mapWaitlistModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Đăng Ký Chờ Thuê Phòng <span id="mapWlRoomLabel" class="text-primary"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="mapWaitlistForm" onsubmit="submitMapWaitlistForm(event)">
+                <div class="modal-body">
+                    <input type="hidden" id="mapWlRoomId" />
+                    <div class="alert alert-info small py-2">
+                        Khi phòng trống hoặc hết hạn giữ chỗ 24h, chủ trọ sẽ ưu tiên liên hệ theo thứ tự FIFO trong danh sách chờ.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Họ và tên *</label>
+                        <input type="text" class="form-control" id="mapWlFullName" required />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Số điện thoại *</label>
+                        <input type="text" class="form-control" id="mapWlPhone" required placeholder="09xxxxxxxx" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Email</label>
+                        <input type="email" class="form-control" id="mapWlEmail" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold">Ghi chú</label>
+                        <textarea class="form-control" id="mapWlNote" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-primary">Xác nhận đăng ký chờ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Toast -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3">
+    <div id="mapToast" class="toast align-items-center text-white border-0" role="alert">
+        <div class="d-flex">
+            <div class="toast-body fw-semibold" id="mapToastBody"></div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    let map;
+    let markersLayer;
+    let uniLayer;
+    let currentBranches = [];
+    const markerById = {};
+
+    function showMapToast(msg, isSuccess = true) {
+        const toastEl = document.getElementById('mapToast');
+        toastEl.classList.remove('bg-success', 'bg-danger');
+        toastEl.classList.add(isSuccess ? 'bg-success' : 'bg-danger');
+        document.getElementById('mapToastBody').textContent = msg;
+        new bootstrap.Toast(toastEl).show();
+    }
+
+    function formatVnd(amount) {
+        return new Intl.NumberFormat('vi-VN').format(amount) + ' ₫';
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text || '';
+        return div.innerHTML;
+    }
+
+    function initMap() {
+        map = L.map('leafletMap').setView([13.7587, 109.2185], 14);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+        uniLayer = L.layerGroup().addTo(map);
+        markersLayer = L.layerGroup().addTo(map);
+    }
+
+    async function loadMapBranches() {
+        const uniSelect = document.getElementById('universitySelect');
+        const uniVal = uniSelect.value;
+        const uniName = uniSelect.options[uniSelect.selectedIndex].dataset.name || 'Mốc tìm kiếm';
+        const radiusKm = Number(document.getElementById('radiusSelect').value || 3);
+
+        uniLayer.clearLayers();
+        markersLayer.clearLayers();
+
+        let url = '/Rooms/MapBranches';
+        if (uniVal !== 'ALL') {
+            const [lat, lng] = uniVal.split(',').map(Number);
+            url = `/Rooms/NearbyBranches?lat=${lat}&lng=${lng}&radiusKm=${radiusKm}`;
+
+            const uniIcon = L.divIcon({
+                className: 'uni-pin',
+                html: `<div style="background:#4f46e5;color:#fff;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.3);font-weight:700;font-size:13px;">ĐH</div>`,
+                iconSize: [30, 30],
+                iconAnchor: [15, 15]
+            });
+            L.marker([lat, lng], { icon: uniIcon })
+                .bindPopup(`<strong>${escapeHtml(uniName)}</strong><br/><span class="text-muted small">Bán kính tìm kiếm: ${radiusKm} km</span>`)
+                .addTo(uniLayer);
+
+            L.circle([lat, lng], {
+                radius: radiusKm * 1000,
+                color: '#4f46e5',
+                fillColor: '#6366f1',
+                fillOpacity: 0.08,
+                weight: 1.5,
+                dashArray: '5, 5'
+            }).addTo(uniLayer);
+
+            map.setView([lat, lng], radiusKm <= 2 ? 15 : (radiusKm <= 5 ? 14 : 13));
+        }
+
+        try {
+            const res = await fetch(url);
+            const payload = await res.json();
+            if (!res.ok || !payload.success) {
+                showMapToast(payload.message || 'Không tải được dữ liệu bản đồ.', false);
+                return;
+            }
+            currentBranches = payload.data || [];
+            renderBranchListAndPins();
+        } catch (err) {
+            showMapToast('Không thể kết nối máy chủ bản đồ.', false);
+        }
+    }
+
+    function renderBranchListAndPins() {
+        const listEl = document.getElementById('branchListContainer');
+        document.getElementById('branchCountBadge').textContent = `${currentBranches.length} chi nhánh phù hợp`;
+
+        if (currentBranches.length === 0) {
+            listEl.innerHTML = `<div class="alert alert-light border text-center small py-4">Không tìm thấy chi nhánh nào trong bán kính này. Hãy thử tăng bán kính tìm kiếm.</div>`;
+            return;
+        }
+
+        listEl.innerHTML = '';
+        currentBranches.forEach(b => {
+            const hasAvail = b.availableRoomsCount > 0;
+            const priceText = (b.minPrice != null && b.maxPrice != null)
+                ? (b.minPrice === b.maxPrice ? formatVnd(b.minPrice) : `${formatVnd(b.minPrice)} - ${formatVnd(b.maxPrice)}`)
+                : 'Chưa có phòng trống';
+            const distText = b.distanceKm != null ? `<span class="badge bg-primary-subtle text-primary">${b.distanceKm} km</span>` : '';
+
+            // Sidebar card
+            const card = document.createElement('div');
+            card.className = 'branch-map-card';
+            card.innerHTML = `
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                    <div class="fw-bold text-dark">${escapeHtml(b.name)}</div>
+                    ${distText}
+                </div>
+                <div class="small text-muted mb-1"><i class="bi bi-geo-alt me-1"></i>${escapeHtml(b.address)}</div>
+                ${b.landmark ? `<div class="small text-secondary mb-2">${escapeHtml(b.landmark)}</div>` : ''}
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="pin-badge ${hasAvail ? 'pin-badge-avail' : 'pin-badge-full'}">
+                        ${hasAvail ? `${b.availableRoomsCount} phòng trống` : 'Hết phòng trống'}
+                    </span>
+                    <span class="small fw-semibold text-success">${priceText}</span>
+                </div>
+            `;
+            card.addEventListener('click', () => focusBranch(b.id));
+            listEl.appendChild(card);
+
+            // Map marker
+            if (b.latitude != null && b.longitude != null) {
+                const pinColor = hasAvail ? '#10b981' : '#64748b';
+                const icon = L.divIcon({
+                    className: 'branch-pin',
+                    html: `<div style="background:${pinColor};color:#fff;padding:3px 8px;border-radius:999px;font-weight:700;font-size:12px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);white-space:nowrap;">${b.availableRoomsCount} trống</div>`,
+                    iconSize: [70, 26],
+                    iconAnchor: [35, 13]
+                });
+
+                const roomsHtml = (b.availableRooms && b.availableRooms.length > 0)
+                    ? b.availableRooms.map(r => `
+                        <div class="popup-room-item">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <strong>${escapeHtml(r.roomCode)} - ${escapeHtml(r.name)}</strong>
+                                <span class="text-success fw-bold small">${formatVnd(r.basePrice)}</span>
+                            </div>
+                            <div class="small text-muted">${r.area} m² &bull; Tầng ${r.floor} &bull; Tối đa ${r.maxOccupants} người</div>
+                            ${r.amenities ? `<div class="small text-secondary text-truncate">${escapeHtml(r.amenities)}</div>` : ''}
+                            <div class="d-flex gap-1 mt-2">
+                                <button type="button" class="btn btn-success btn-sm flex-fill" onclick="openReserveModal(${r.id}, '${escapeHtml(r.roomCode)}')">Giữ chỗ 24h</button>
+                                <button type="button" class="btn btn-outline-primary btn-sm flex-fill" onclick="openMapWaitlistModal(${r.id}, '${escapeHtml(r.roomCode)}')">Đăng ký chờ</button>
+                            </div>
+                        </div>
+                    `).join('')
+                    : `<div class="small text-muted mt-2">Hiện chưa có phòng trống ở chi nhánh này.</div>`;
+
+                const popupHtml = `
+                    <div>
+                        <div class="fw-bold text-dark">${escapeHtml(b.name)}</div>
+                        <div class="small text-muted">${escapeHtml(b.address)}</div>
+                        ${b.distanceKm != null ? `<div class="small text-primary fw-semibold mt-1">Cách mốc đã chọn: ${b.distanceKm} km</div>` : ''}
+                        <div class="mt-2">${roomsHtml}</div>
+                    </div>
+                `;
+
+                const marker = L.marker([b.latitude, b.longitude], { icon })
+                    .bindPopup(popupHtml, { maxWidth: 360 })
+                    .addTo(markersLayer);
+                markerById[b.id] = marker;
+            }
+        });
+    }
+
+    function focusBranch(branchId) {
+        const b = currentBranches.find(x => x.id === branchId);
+        const marker = markerById[branchId];
+        if (b && b.latitude != null && b.longitude != null && marker) {
+            map.setView([b.latitude, b.longitude], 16);
+            marker.openPopup();
+        }
+    }
+
+    function openReserveModal(roomId, roomCode) {
+        document.getElementById('reserveForm').reset();
+        document.getElementById('resRoomId').value = roomId;
+        document.getElementById('resRoomLabel').textContent = roomCode;
+        new bootstrap.Modal(document.getElementById('reserveModal')).show();
+    }
+
+    async function submitReserveForm(e) {
+        e.preventDefault();
+        const roomId = document.getElementById('resRoomId').value;
+        const payload = {
+            fullName: document.getElementById('resFullName').value,
+            phoneNumber: document.getElementById('resPhone').value,
+            email: document.getElementById('resEmail').value || null,
+            note: document.getElementById('resNote').value || null
+        };
+        const res = await fetch(`/Rooms/Reserve/${roomId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            bootstrap.Modal.getInstance(document.getElementById('reserveModal')).hide();
+            showMapToast(data.message || 'Giữ chỗ 24h thành công!', true);
+            loadMapBranches();
+        } else {
+            showMapToast(data.message || 'Không thể giữ chỗ phòng này.', false);
+        }
+    }
+
+    function openMapWaitlistModal(roomId, roomCode) {
+        document.getElementById('mapWaitlistForm').reset();
+        document.getElementById('mapWlRoomId').value = roomId;
+        document.getElementById('mapWlRoomLabel').textContent = roomCode;
+        new bootstrap.Modal(document.getElementById('mapWaitlistModal')).show();
+    }
+
+    async function submitMapWaitlistForm(e) {
+        e.preventDefault();
+        const roomId = document.getElementById('mapWlRoomId').value;
+        const payload = {
+            fullName: document.getElementById('mapWlFullName').value,
+            phoneNumber: document.getElementById('mapWlPhone').value,
+            email: document.getElementById('mapWlEmail').value || null,
+            note: document.getElementById('mapWlNote').value || null
+        };
+        const res = await fetch(`/Rooms/RegisterWaitlist/${roomId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            bootstrap.Modal.getInstance(document.getElementById('mapWaitlistModal')).hide();
+            showMapToast(data.message || 'Đăng ký danh sách chờ thành công!', true);
+            loadMapBranches();
+        } else {
+            showMapToast(data.message || 'Không thể đăng ký danh sách chờ.', false);
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        initMap();
+        loadMapBranches();
+    });
+</script>

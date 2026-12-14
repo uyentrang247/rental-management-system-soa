@@ -22,6 +22,31 @@ public class BranchesController : ControllerBase
     }
 
     /// <summary>
+    /// Lấy danh sách chi nhánh công khai trên bản đồ (không yêu cầu đăng nhập).
+    /// </summary>
+    [HttpGet("map")]
+    [AllowAnonymous]
+    public async Task<ActionResult<ApiResponse<List<BranchMapDto>>>> GetMapBranches()
+    {
+        var result = await _branchService.GetMapBranchesAsync();
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
+    /// Tìm chi nhánh gần trường ĐH / tọa độ trong bán kính radiusKm (công thức Haversine).
+    /// </summary>
+    [HttpGet("nearby")]
+    [AllowAnonymous]
+    public async Task<ActionResult<ApiResponse<List<BranchMapDto>>>> GetNearbyBranches(
+        [FromQuery] double lat,
+        [FromQuery] double lng,
+        [FromQuery] double radiusKm = 3)
+    {
+        var result = await _branchService.GetNearbyBranchesAsync(lat, lng, radiusKm);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
     /// Lấy danh sách chi nhánh / dãy trọ (lọc theo quyền sở hữu chủ trọ, quận/huyện, từ khóa).
     /// </summary>
     [HttpGet]

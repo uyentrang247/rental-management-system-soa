@@ -75,9 +75,15 @@
                 <li class="sidebar-heading">Giám sát toàn chuỗi</li>
                 <li class="nav-item"><a class="nav-link @(currentController == "SoaMonitor" ? "active" : "")" asp-controller="SoaMonitor" asp-action="Index">Giao dịch SOA & Phục hồi</a></li>
                 <li class="nav-item">
+                    <a class="nav-link @(currentController == "Rooms" && currentAction == "Map" ? "active" : "")"
+                       href="/Rooms/Map">
+                        Bản đồ tìm trọ gần ĐH
+                    </a>
+                </li>
+                <li class="nav-item">
                     <a class="nav-link @(currentController == "Rooms" && currentTab == "branches" ? "active" : "")"
                        href="/Rooms?tab=branches">
-                        Chuỗi chi nhánh & Bản đồ
+                        Chuỗi chi nhánh &amp; Dãy trọ
                     </a>
                 </li>
                 <li class="nav-item">
@@ -135,9 +141,15 @@
 
                 <li class="sidebar-heading">Phòng & Hợp đồng</li>
                 <li class="nav-item">
+                    <a class="nav-link @(currentController == "Rooms" && currentAction == "Map" ? "active" : "")"
+                       href="/Rooms/Map">
+                        Bản đồ tìm trọ gần ĐH
+                    </a>
+                </li>
+                <li class="nav-item">
                     <a class="nav-link @(currentController == "Rooms" && currentTab == "branches" ? "active" : "")"
                        href="/Rooms?tab=branches">
-                        Chi nhánh & Bản đồ
+                        Chi nhánh &amp; Dãy trọ
                     </a>
                 </li>
                 <li class="nav-item">
@@ -249,7 +261,13 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link @(currentController == "Rooms" ? "active" : "")"
+                    <a class="nav-link @(currentController == "Rooms" && currentAction == "Map" ? "active" : "")"
+                       href="/Rooms/Map">
+                        Bản đồ tìm trọ gần ĐH
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link @(currentController == "Rooms" && currentAction != "Map" ? "active" : "")"
                        asp-controller="Rooms" asp-action="Index">
                         Tìm phòng trống khác
                     </a>

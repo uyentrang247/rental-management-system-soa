@@ -14,6 +14,8 @@ namespace RentalManagement.Services.Room.Services;
 public interface IBranchService
 {
     Task<ApiResponse<List<BranchResponseDto>>> GetBranchesAsync(UserContext user, string? district = null, string? search = null);
+    Task<ApiResponse<List<BranchMapDto>>> GetMapBranchesAsync();
+    Task<ApiResponse<List<BranchMapDto>>> GetNearbyBranchesAsync(double lat, double lng, double radiusKm = 3);
     Task<ApiResponse<BranchResponseDto>> GetBranchByIdAsync(long id, UserContext user);
     Task<ApiResponse<BranchResponseDto>> CreateBranchAsync(CreateBranchDto dto, UserContext user);
     Task<ApiResponse<BranchResponseDto>> UpdateBranchAsync(long id, UpdateBranchDto dto, UserContext user);
@@ -66,6 +68,58 @@ public class BranchService : IBranchService
 
         var result = branches.Select(MapToDto).ToList();
         return ApiResponse<List<BranchResponseDto>>.Ok(result, $"Tìm thấy {result.Count} chi nhánh.");
+    }
+
+    public async Task<ApiResponse<List<BranchMapDto>>> GetMapBranchesAsync()
+    {
+        await new WaitlistService(_db).ReleaseExpiredReservationsAndPrioritizeWaitlistAsync();
+        var now = DateTime.UtcNow;
+        var branches = await _db.Branches
+            .Include(b => b.Rooms)
+                .ThenInclude(r => r.Waitlists)
+            .AsNoTracking()
+            .Where(b => b.IsActive && b.Latitude.HasValue && b.Longitude.HasValue)
+            .OrderBy(b => b.Id)
+            .ToListAsync();
+
+        var result = branches.Select(b => MapToMapDto(b, now, null)).ToList();
+        return ApiResponse<List<BranchMapDto>>.Ok(result, $"Tìm thấy {result.Count} chi nhánh trên bản đồ.");
+    }
+
+    public async Task<ApiResponse<List<BranchMapDto>>> GetNearbyBranchesAsync(double lat, double lng, double radiusKm = 3)
+    {
+        if (lat < -90 || lat > 90 || lng < -180 || lng > 180)
+        {
+            return ApiResponse<List<BranchMapDto>>.Fail("Tọa độ lat/lng không hợp lệ.", 400);
+        }
+
+        if (radiusKm <= 0 || radiusKm > 100)
+        {
+            return ApiResponse<List<BranchMapDto>>.Fail("Bán kính tìm kiếm phải lớn hơn 0 và tối đa 100 km.", 400);
+        }
+
+        await new WaitlistService(_db).ReleaseExpiredReservationsAndPrioritizeWaitlistAsync();
+        var now = DateTime.UtcNow;
+        var branches = await _db.Branches
+            .Include(b => b.Rooms)
+                .ThenInclude(r => r.Waitlists)
+            .AsNoTracking()
+            .Where(b => b.IsActive && b.Latitude.HasValue && b.Longitude.HasValue)
+            .ToListAsync();
+
+        var nearby = branches
+            .Select(b =>
+            {
+                var distance = CalculateHaversineKm(lat, lng, b.Latitude!.Value, b.Longitude!.Value);
+                return MapToMapDto(b, now, Math.Round(distance, 2));
+            })
+            .Where(b => b.DistanceKm <= radiusKm)
+            .OrderBy(b => b.DistanceKm)
+            .ToList();
+
+        return ApiResponse<List<BranchMapDto>>.Ok(
+            nearby,
+            $"Tìm thấy {nearby.Count} chi nhánh trong bán kính {radiusKm} km.");
     }
 
     public async Task<ApiResponse<BranchResponseDto>> GetBranchByIdAsync(long id, UserContext user)
@@ -232,4 +286,65 @@ public class BranchService : IBranchService
             UpdatedAt = branch.UpdatedAt
         };
     }
+
+    private static BranchMapDto MapToMapDto(Branch branch, DateTime now, double? distanceKm)
+    {
+        var activeRooms = branch.Rooms?.Where(r => !r.IsDeleted).ToList() ?? new List<RoomEntity>();
+        var availableRooms = activeRooms
+            .Where(r => r.Status == RoomStatuses.Available
+                && r.ActiveContractId == null
+                && (!r.ReservedUntil.HasValue || r.ReservedUntil.Value <= now))
+            .OrderBy(r => r.Floor)
+            .ThenBy(r => r.RoomCode)
+            .Select(r => new PublicAvailableRoomDto
+            {
+                Id = r.Id,
+                RoomCode = r.RoomCode,
+                Name = r.Name,
+                Floor = r.Floor,
+                Area = r.Area,
+                BasePrice = r.BasePrice,
+                DepositAmount = r.DepositAmount,
+                MaxOccupants = r.MaxOccupants,
+                RoomType = r.RoomType,
+                Amenities = r.Amenities,
+                Status = r.Status,
+                WaitingCount = r.Waitlists?.Count(w => !w.IsDeleted && w.Status == WaitlistStatuses.Waiting) ?? 0,
+                Description = r.Description
+            })
+            .ToList();
+
+        return new BranchMapDto
+        {
+            Id = branch.Id,
+            Name = branch.Name,
+            Address = branch.Address,
+            District = branch.District,
+            City = branch.City,
+            Latitude = branch.Latitude,
+            Longitude = branch.Longitude,
+            Landmark = branch.Landmark,
+            Description = branch.Description,
+            TotalRooms = activeRooms.Count,
+            AvailableRoomsCount = availableRooms.Count,
+            MinPrice = availableRooms.Count > 0 ? availableRooms.Min(r => r.BasePrice) : null,
+            MaxPrice = availableRooms.Count > 0 ? availableRooms.Max(r => r.BasePrice) : null,
+            DistanceKm = distanceKm,
+            AvailableRooms = availableRooms
+        };
+    }
+
+    public static double CalculateHaversineKm(double lat1, double lon1, double lat2, double lon2)
+    {
+        const double EarthRadiusKm = 6371.0;
+        var dLat = DegreesToRadians(lat2 - lat1);
+        var dLon = DegreesToRadians(lon2 - lon1);
+        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2)
+              + Math.Cos(DegreesToRadians(lat1)) * Math.Cos(DegreesToRadians(lat2))
+              * Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
+        var c = 2 * Math.Asin(Math.Min(1.0, Math.Sqrt(a)));
+        return EarthRadiusKm * c;
+    }
+
+    private static double DegreesToRadians(double deg) => deg * (Math.PI / 180.0);
 }

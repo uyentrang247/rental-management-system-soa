@@ -51,6 +51,9 @@ public class RoomItemViewModel
     public bool HasActiveContract { get; set; }
     public int WaitingCount { get; set; }
     public string? Description { get; set; }
+    public DateTime? ReservedUntil { get; set; }
+    public bool IsReserved { get; set; }
+    public string? ReservedByName { get; set; }
 }
 
 public class RoomGridSummaryViewModel

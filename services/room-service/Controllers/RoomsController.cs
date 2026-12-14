@@ -92,9 +92,33 @@ public class RoomsController : ControllerBase
     }
 
     /// <summary>
+    /// Giữ chỗ phòng trọ trong 24h (Soft-lock chống tranh chấp đồng thời - FR-05).
+    /// </summary>
+    [HttpPost("{id:long}/reserve")]
+    [AllowAnonymous]
+    public async Task<ActionResult<ApiResponse<RoomResponseDto>>> ReserveRoom(long id, [FromBody] ReserveRoomDto dto)
+    {
+        var result = await _roomService.ReserveRoomAsync(id, dto);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
+    /// Giải phóng giữ chỗ 24h thủ công (Chủ trọ / Admin).
+    /// </summary>
+    [HttpPost("{id:long}/release-reservation")]
+    [Authorize(Roles = "ADMIN,LANDLORD")]
+    public async Task<ActionResult<ApiResponse<RoomResponseDto>>> ReleaseReservation(long id)
+    {
+        var user = UserContext.FromHttpContext(HttpContext);
+        var result = await _roomService.ReleaseReservationAsync(id, user);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
     /// Đăng ký vào danh sách chờ thuê phòng (Waitlist - FR-05).
     /// </summary>
     [HttpPost("{id:long}/waitlist")]
+    [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<WaitlistResponseDto>>> RegisterWaitlist(long id, [FromBody] CreateWaitlistDto dto)
     {
         var result = await _roomService.RegisterWaitlistAsync(id, dto);
