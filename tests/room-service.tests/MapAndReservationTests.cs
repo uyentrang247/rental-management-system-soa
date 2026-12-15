@@ -158,6 +158,57 @@ public class MapAndReservationTests : IDisposable
     }
 
     [Fact]
+    public async Task AnonymousCannotLockRoom()
+    {
+        await SeedSampleMapDataAsync();await using var db=OpenDb();
+        var result=await new RoomService(db).ReserveRoomAsync(1,new ReserveRoomDto{FullName="Test",PhoneNumber="0911111111"},new UserContext());
+        Assert.Equal(401,result.StatusCode);Assert.Null((await db.Rooms.FindAsync(1L))!.ReservedUntil);
+    }
+    [Fact]
+    public async Task LandlordCannotReserveAnotherOwnersRoom()
+    {
+        await SeedSampleMapDataAsync();await using var db=OpenDb();
+        var result=await new RoomService(db).ReserveRoomAsync(1,new ReserveRoomDto{FullName="Test",PhoneNumber="0911111111"},Landlord2);
+        Assert.Equal(403,result.StatusCode);
+    }
+    [Fact]
+    public async Task OneAuthenticatedTenantCannotHoldTwoRooms()
+    {
+        await SeedSampleMapDataAsync();await using var db=OpenDb();var service=new RoomService(db);
+        var user=new UserContext{UserId=31,Role=UserRoles.Tenant,IsAuthenticated=true};
+        var request=new ReserveRoomDto{FullName="Test",PhoneNumber="0911111111"};
+        Assert.True((await service.ReserveRoomAsync(1,request,user)).Success);
+        Assert.Equal(409,(await service.ReserveRoomAsync(2,request,user)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ConcurrentReservationsByOneUserCannotLockTwoRooms()
+    {
+        await SeedSampleMapDataAsync();
+        async Task<int> Reserve(long roomId)
+        {
+            await using var db=OpenDb();return (await new RoomService(db).ReserveRoomAsync(roomId,
+                new ReserveRoomDto{FullName="Test",PhoneNumber="0911111111"},
+                new UserContext{UserId=31,Role=UserRoles.Tenant,IsAuthenticated=true})).StatusCode;
+        }
+        var statuses=await Task.WhenAll(Task.Run(()=>Reserve(1)),Task.Run(()=>Reserve(2)));
+        Assert.Equal(new[]{200,409},statuses.Order().ToArray());
+        await using var check=OpenDb();Assert.Equal(1,await check.Rooms.CountAsync(r=>r.ReservedByUserId==31));
+    }
+    [Fact]
+    public async Task ExpiryAndManualReleaseFreeAccountForAnotherReservation()
+    {
+        await SeedSampleMapDataAsync();await using var db=OpenDb();var service=new RoomService(db);
+        var user=new UserContext{UserId=31,Role=UserRoles.Tenant,IsAuthenticated=true};
+        var request=new ReserveRoomDto{FullName="Test",PhoneNumber="0911111111"};
+        Assert.True((await service.ReserveRoomAsync(1,request,user)).Success);
+        await db.Rooms.Where(r=>r.Id==1).ExecuteUpdateAsync(s=>s.SetProperty(r=>r.ReservedUntil,DateTime.UtcNow.AddMinutes(-1)));
+        Assert.True((await service.ReserveRoomAsync(2,request,user)).Success);
+        Assert.True((await service.ReleaseReservationAsync(2,Landlord1)).Success);
+        Assert.True((await service.ReserveRoomAsync(1,request,user)).Success);
+    }
+
+    [Fact]
     public async Task ReserveRoom_ConcurrentRequests_OnlyOneSucceedsAndOtherGets409()
     {
         await SeedSampleMapDataAsync();
@@ -170,7 +221,7 @@ public class MapAndReservationTests : IDisposable
             {
                 FullName = name,
                 PhoneNumber = phone
-            });
+            }, new UserContext {UserId=phone=="0911111111"?31:32,Role=UserRoles.Tenant,IsAuthenticated=true});
             return res.StatusCode;
         }
 
@@ -240,11 +291,11 @@ public class MapAndReservationTests : IDisposable
     }
 
     [Fact]
-    public void PublicMapAndWaitlistEndpoints_HaveAllowAnonymousAttribute()
+    public void PublicMapAndWaitlistRemainPublicButReservationRequiresAccount()
     {
         Assert.NotNull(typeof(BranchesController).GetMethod(nameof(BranchesController.GetMapBranches))!.GetCustomAttribute<AllowAnonymousAttribute>());
         Assert.NotNull(typeof(BranchesController).GetMethod(nameof(BranchesController.GetNearbyBranches))!.GetCustomAttribute<AllowAnonymousAttribute>());
-        Assert.NotNull(typeof(RoomsController).GetMethod(nameof(RoomsController.ReserveRoom))!.GetCustomAttribute<AllowAnonymousAttribute>());
+        Assert.Null(typeof(RoomsController).GetMethod(nameof(RoomsController.ReserveRoom))!.GetCustomAttribute<AllowAnonymousAttribute>());
         Assert.NotNull(typeof(RoomsController).GetMethod(nameof(RoomsController.RegisterWaitlist))!.GetCustomAttribute<AllowAnonymousAttribute>());
 
         var getWaitlistsAuth = typeof(RoomsController).GetMethod(nameof(RoomsController.GetWaitlists))!.GetCustomAttribute<AuthorizeAttribute>();

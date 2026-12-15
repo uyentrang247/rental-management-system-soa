@@ -36,6 +36,8 @@ public class RoomDbContext : DbContext
                 .HasFilter("IsDeleted = 0");
 
             entity.HasIndex(r => r.Status);
+            entity.HasIndex(r => r.ReservedByUserId).IsUnique()
+                .HasFilter("ReservedByUserId IS NOT NULL AND IsDeleted = 0");
             entity.HasQueryFilter(r => !r.IsDeleted);
 
             entity.HasOne(r => r.Branch)

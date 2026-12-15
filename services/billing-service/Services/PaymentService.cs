@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
 using RentalManagement.Common;
 using RentalManagement.Services.Billing.Common;
 using RentalManagement.Services.Billing.Data;
@@ -34,13 +35,25 @@ public class PaymentService : IPaymentService
         if (request.Amount <= 0)
             return ApiResponse<PaymentDto>.Fail("Số tiền thanh toán phải lớn hơn 0.", 400);
 
+        var method = request.PaymentMethod?.Trim().ToUpperInvariant();
+        if (method is not (PaymentMethods.Cash or PaymentMethods.VietQr))
+            return ApiResponse<PaymentDto>.Fail("Phương thức thanh toán không hợp lệ.", 400);
+        var key = idempotencyKey.Trim();
+        if (key.Length > 200) return ApiResponse<PaymentDto>.Fail("IdempotencyKey quá dài.", 400);
+        var notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
+
         // Chống thanh toán trùng lặp bằng IdempotencyKey (AC-05)
         var existingPayment = await _db.Payments
             .Include(p => p.Invoice)
-            .FirstOrDefaultAsync(p => p.IdempotencyKey == idempotencyKey.Trim());
+            .FirstOrDefaultAsync(p => p.IdempotencyKey == key);
 
-        if (existingPayment != null)
+        ApiResponse<PaymentDto> Replay(Payment existingPayment)
         {
+            if (existingPayment.IsDeleted || existingPayment.Invoice is null || existingPayment.Invoice.IsDeleted ||
+                existingPayment.RecordedByUserId != recordedByUserId || existingPayment.InvoiceId != request.InvoiceId ||
+                existingPayment.Amount != request.Amount || existingPayment.PaymentMethod.Trim().ToUpperInvariant() != method ||
+                (string.IsNullOrWhiteSpace(existingPayment.Notes) ? null : existingPayment.Notes.Trim()) != notes)
+                return ApiResponse<PaymentDto>.Fail("IdempotencyKey đã được dùng cho một yêu cầu khác.", 409);
             var inv = existingPayment.Invoice!;
             return ApiResponse<PaymentDto>.Ok(new PaymentDto
             {
@@ -57,9 +70,14 @@ public class PaymentService : IPaymentService
             }, "Giao dịch đã được ghi nhận trước đó (Idempotent).");
         }
 
+        if (existingPayment is not null) return Replay(existingPayment);
+
         await using var transaction = await _db.Database.BeginTransactionAsync();
         try
         {
+            // The write transaction serializes concurrent retries before reading the receipt.
+            var concurrentReceipt = await _db.Payments.Include(p => p.Invoice).FirstOrDefaultAsync(p => p.IdempotencyKey == key);
+            if (concurrentReceipt is not null) return Replay(concurrentReceipt);
             var invoice = await _db.Invoices.FirstOrDefaultAsync(i => i.Id == request.InvoiceId && !i.IsDeleted);
             if (invoice == null)
                 return ApiResponse<PaymentDto>.Fail("Không tìm thấy hóa đơn.", 404);
@@ -75,11 +93,11 @@ public class PaymentService : IPaymentService
             {
                 InvoiceId = invoice.Id,
                 Amount = request.Amount,
-                PaymentMethod = request.PaymentMethod.ToUpperInvariant(),
-                IdempotencyKey = idempotencyKey.Trim(),
+                PaymentMethod = method,
+                IdempotencyKey = key,
                 PaidAt = DateTime.UtcNow,
                 RecordedByUserId = recordedByUserId,
-                Notes = request.Notes,
+                Notes = notes,
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -115,10 +133,17 @@ public class PaymentService : IPaymentService
                 RemainingBalance = Math.Max(0, invoice.TotalAmount - invoice.PaidAmount)
             }, "Ghi nhận thanh toán thành công.");
         }
-        catch (Exception ex)
+        catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteErrorCode: 19 })
         {
             await transaction.RollbackAsync();
-            return ApiResponse<PaymentDto>.Fail($"Lỗi xử lý thanh toán: {ex.Message}", 500);
+            _db.ChangeTracker.Clear();
+            var receipt = await _db.Payments.Include(p => p.Invoice).FirstOrDefaultAsync(p => p.IdempotencyKey == key);
+            return receipt is not null ? Replay(receipt) : ApiResponse<PaymentDto>.Fail("Giao dịch xung đột. Vui lòng kiểm tra lại hóa đơn.", 409);
+        }
+        catch (Exception)
+        {
+            await transaction.RollbackAsync();
+            return ApiResponse<PaymentDto>.Fail("Chưa thể ghi nhận thanh toán. Vui lòng thử lại với cùng IdempotencyKey.", 503);
         }
     }
 

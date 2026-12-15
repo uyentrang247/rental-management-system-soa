@@ -164,6 +164,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form id="reserveForm" onsubmit="submitReserveForm(event)">
+                @Html.AntiForgeryToken()
                 <div class="modal-body">
                     <input type="hidden" id="resRoomId" />
                     <div class="alert alert-success small py-2">
@@ -422,6 +423,10 @@
     }
 
     function openReserveModal(roomId, roomCode) {
+        if (!@(isAuthenticated ? "true" : "false")) {
+            window.location.href = '@Url.Action("Login", "Auth")';
+            return;
+        }
         document.getElementById('reserveForm').reset();
         document.getElementById('resRoomId').value = roomId;
         document.getElementById('resRoomLabel').textContent = roomCode;
@@ -439,7 +444,7 @@
         };
         const res = await fetch(`/Rooms/Reserve/${roomId}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': document.querySelector('#reserveForm input[name="__RequestVerificationToken"]').value },
             body: JSON.stringify(payload)
         });
         const data = await res.json();
