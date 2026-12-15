@@ -55,6 +55,8 @@ public class RoomEntity : BaseEntity
     /// </summary>
     public DateTime? ReservedUntil { get; set; }
 
+    public long? ReservedByUserId { get; set; }
+
     [MaxLength(120)]
     public string? ReservedByName { get; set; }
 

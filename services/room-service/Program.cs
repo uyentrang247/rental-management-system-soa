@@ -186,6 +186,9 @@ static void EnsureRoomReservationColumns(RoomDbContext db)
                 existingColumns.Add(reader.GetString(1));
         }
 
+        if (!existingColumns.Contains("ReservedByUserId"))
+            db.Database.ExecuteSqlRaw("ALTER TABLE Rooms ADD COLUMN ReservedByUserId INTEGER NULL;");
+        db.Database.ExecuteSqlRaw("CREATE UNIQUE INDEX IF NOT EXISTS IX_Rooms_ReservedByUserId ON Rooms(ReservedByUserId) WHERE ReservedByUserId IS NOT NULL AND IsDeleted = 0;");
         if (!existingColumns.Contains("ReservedUntil"))
             db.Database.ExecuteSqlRaw("ALTER TABLE Rooms ADD COLUMN ReservedUntil TEXT NULL;");
         if (!existingColumns.Contains("ReservedByName"))

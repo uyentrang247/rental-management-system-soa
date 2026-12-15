@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
 using RentalManagement.Common;
 using RentalManagement.Services.Room.Common;
 using RentalManagement.Services.Room.Data;
@@ -20,7 +21,7 @@ public interface IRoomService
     Task<ApiResponse<RoomResponseDto>> UpdateRoomAsync(long id, UpdateRoomDto dto, UserContext user);
     Task<ApiResponse<RoomResponseDto>> UpdateRoomStatusAsync(long id, UpdateRoomStatusDto dto, UserContext user);
     Task<ApiResponse<bool>> DeleteRoomAsync(long id, UserContext user);
-    Task<ApiResponse<RoomResponseDto>> ReserveRoomAsync(long roomId, ReserveRoomDto dto);
+    Task<ApiResponse<RoomResponseDto>> ReserveRoomAsync(long roomId, ReserveRoomDto dto, UserContext user);
     Task<ApiResponse<RoomResponseDto>> ReleaseReservationAsync(long roomId, UserContext user);
     Task<int> ReleaseExpiredReservationsAsync();
     Task<ApiResponse<WaitlistResponseDto>> RegisterWaitlistAsync(long roomId, CreateWaitlistDto dto);
@@ -317,6 +318,7 @@ public class RoomService : IRoomService
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, targetStatus)
                     .SetProperty(r => r.ActiveContractId, dto.ActiveContractId)
                     .SetProperty(r => r.ReservedUntil, (DateTime?)null)
+                    .SetProperty(r => r.ReservedByUserId, (long?)null)
                     .SetProperty(r => r.ReservedByName, (string?)null)
                     .SetProperty(r => r.ReservedByPhone, (string?)null)
                     .SetProperty(r => r.UpdatedAt, DateTime.UtcNow));
@@ -382,8 +384,10 @@ public class RoomService : IRoomService
         return ApiResponse<bool>.Ok(true, $"Đã xóa phòng {room.RoomCode} thành công.");
     }
 
-    public async Task<ApiResponse<RoomResponseDto>> ReserveRoomAsync(long roomId, ReserveRoomDto dto)
+    public async Task<ApiResponse<RoomResponseDto>> ReserveRoomAsync(long roomId, ReserveRoomDto dto, UserContext user)
     {
+        if (!user.IsAuthenticated || user.UserId <= 0) return ApiResponse<RoomResponseDto>.Fail("Vui lòng đăng nhập để giữ chỗ phòng.", 401);
+        if (!user.IsAdmin && !user.IsLandlord && !user.IsTenant) return ApiResponse<RoomResponseDto>.Fail("Không có quyền giữ chỗ.", 403);
         if (string.IsNullOrWhiteSpace(dto.FullName))
         {
             return ApiResponse<RoomResponseDto>.Fail("Họ tên người giữ chỗ không được để trống.", 400);
@@ -407,6 +411,11 @@ public class RoomService : IRoomService
             return ApiResponse<RoomResponseDto>.Fail("Không tìm thấy phòng trọ để giữ chỗ.", 404);
         }
 
+        if (user.IsLandlord && room.Branch.LandlordId != user.UserId)
+            return ApiResponse<RoomResponseDto>.Fail("Bạn chỉ được giữ chỗ phòng thuộc chi nhánh của mình.", 403);
+        if (await _db.Rooms.AnyAsync(r => r.ReservedByUserId == user.UserId && r.ReservedUntil > DateTime.UtcNow))
+            return ApiResponse<RoomResponseDto>.Fail("Tài khoản đã có một phòng đang giữ chỗ. Vui lòng hoàn tất hoặc chờ hết hạn.", 409);
+
         if (!room.Branch.IsActive)
         {
             return ApiResponse<RoomResponseDto>.Fail("Chi nhánh hiện đang ngừng hoạt động.", 400);
@@ -417,16 +426,25 @@ public class RoomService : IRoomService
         var trimmedName = dto.FullName.Trim();
 
         // Khóa đồng thời ở tầng CSDL (Compare-and-set): 2 request cùng lúc chỉ 1 người giữ chỗ thành công
-        var updated = await _db.Rooms
-            .Where(r => r.Id == roomId
-                && r.Status == RoomStatuses.Available
-                && r.ActiveContractId == null
-                && (r.ReservedUntil == null || r.ReservedUntil <= now))
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(r => r.ReservedUntil, reservedUntil)
-                .SetProperty(r => r.ReservedByName, trimmedName)
-                .SetProperty(r => r.ReservedByPhone, normalizedPhone)
-                .SetProperty(r => r.UpdatedAt, now));
+        int updated;
+        try
+        {
+            updated = await _db.Rooms
+                .Where(r => r.Id == roomId
+                    && r.Status == RoomStatuses.Available
+                    && r.ActiveContractId == null
+                    && (r.ReservedUntil == null || r.ReservedUntil <= now))
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.ReservedUntil, reservedUntil)
+                    .SetProperty(r => r.ReservedByUserId, (long?)user.UserId)
+                    .SetProperty(r => r.ReservedByName, trimmedName)
+                    .SetProperty(r => r.ReservedByPhone, normalizedPhone)
+                    .SetProperty(r => r.UpdatedAt, now));
+        }
+        catch (SqliteException exception) when (exception.SqliteErrorCode == 19 && exception.Message.Contains("ReservedByUserId"))
+        {
+            return ApiResponse<RoomResponseDto>.Fail("Tài khoản đã có một phòng đang giữ chỗ.", 409);
+        }
 
         if (updated == 0)
         {
@@ -470,6 +488,7 @@ public class RoomService : IRoomService
             .Where(r => r.Id == roomId)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.ReservedUntil, (DateTime?)null)
+                    .SetProperty(r => r.ReservedByUserId, (long?)null)
                 .SetProperty(r => r.ReservedByName, (string?)null)
                 .SetProperty(r => r.ReservedByPhone, (string?)null)
                 .SetProperty(r => r.UpdatedAt, now));

@@ -80,7 +80,9 @@ public class ServiceApiFixture(string serviceDirectory, string assemblyName) : I
         Client = new HttpClient { BaseAddress = new Uri(Settings.TryGetValue("urls", out var url) ? url : $"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(10) };
         try
         {
-            for (var attempt = 0; attempt < 100; attempt++)
+            var deadline = Stopwatch.StartNew();
+            int? lastStatus = null;
+            while (deadline.Elapsed < TimeSpan.FromSeconds(60))
             {
                 if (process.HasExited) throw new InvalidOperationException("Service test host exited during startup.");
                 try
@@ -89,13 +91,15 @@ public class ServiceApiFixture(string serviceDirectory, string assemblyName) : I
                         serviceDirectory == "frontend" ? "/Auth/Login" : "/api/health");
                     // Public health can succeed before JWT/Auth verification is ready.
                     if (serviceDirectory != "frontend") readiness.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token());
-                    using var response = await Client.SendAsync(readiness);
+                    using var probeTimeout = new CancellationTokenSource(ReadinessProbeTimeout);
+                    using var response = await Client.SendAsync(readiness, probeTimeout.Token);
+                    lastStatus = (int)response.StatusCode;
                     if (response.IsSuccessStatusCode) return;
                 }
-                catch (HttpRequestException) { }
+                catch (Exception error) when (error is HttpRequestException or OperationCanceledException) { }
                 await Task.Delay(100);
             }
-            throw new TimeoutException("Service test host did not become ready.");
+            throw new TimeoutException($"{serviceDirectory} did not become ready within 60s (last HTTP status: {lastStatus?.ToString() ?? "none"}).");
         }
         catch
         {
@@ -103,6 +107,8 @@ public class ServiceApiFixture(string serviceDirectory, string assemblyName) : I
             throw;
         }
     }
+
+    protected virtual TimeSpan ReadinessProbeTimeout => TimeSpan.FromSeconds(3);
 
     protected virtual Task SeedAsync() => Task.CompletedTask;
     protected virtual IReadOnlyDictionary<string, string> Settings => new Dictionary<string, string>();
