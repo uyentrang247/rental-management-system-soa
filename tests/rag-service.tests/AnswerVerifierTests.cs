@@ -63,6 +63,24 @@ public class AnswerVerifierTests
         Assert.False(AnswerVerifier.Verify(answer,["source-1"],[Evidence(source)],"Giá điện?").IsValid);
     }
 
+    [Theory]
+    [InlineData("Phí gửi xe máy 80.000 VNĐ/phòng/tháng.", "Phí gửi xe máy 80.000 VNĐ/xe/tháng.")]
+    [InlineData("Phí nước 18.000 VNĐ/người/tháng.", "Phí nước 18.000 VNĐ/m3; tối thiểu 2 m3/phòng/tháng.")]
+    [InlineData("Miễn phí ngủ qua đêm.", "Miễn phí tối đa 02 đêm/tháng; từ đêm thứ 3 thu 50.000 VNĐ/người/đêm.")]
+    [InlineData("Được hoàn cọc 100%.", "Được hoàn cọc 100% nếu báo trước 30 ngày và thanh toán hết hóa đơn.")]
+    public void MatchingAmountCannotHideWrongUnitOrOmittedConditions(string answer, string source)
+    {
+        Assert.False(AnswerVerifier.Verify(answer, ["source-1"], [Evidence(source)], "Phí và điều kiện?").IsValid);
+    }
+
+    [Fact]
+    public void CannotInvertPermissionOrOmitItsCondition()
+    {
+        var source = Evidence("Chỉ được sơn lại tường nếu có văn bản đồng ý của quản lý.");
+        Assert.False(AnswerVerifier.Verify("Được sơn lại tường.", ["source-1"], [source], "Có được sơn lại tường không?").IsValid);
+        Assert.False(AnswerVerifier.Verify("Không được sơn lại tường.", ["source-1"], [source], "Có được sơn lại tường không?").IsValid);
+    }
+
     [Fact]
     public void NumberSubstringCannotSupplyInventedAmount()
     {

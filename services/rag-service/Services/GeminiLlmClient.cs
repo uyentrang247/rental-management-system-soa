@@ -32,7 +32,7 @@ public class GeminiLlmClient(HttpClient client, IConfiguration configuration) : 
         if (!IsConfigured)
             throw new InvalidOperationException("Gemini API key chưa được cấu hình.");
 
-        var contextItems = OllamaClient.BuildContextPayload(chunks, maxChunks: 4, maxChars: 1100);
+        var contextItems = OllamaClient.BuildContextPayload(chunks);
         var hasHistory = history is { Count: > 0 } && question.Length <= 100;
         var lastTurn = hasHistory ? history![^1] : default;
         var prevAnswerShort = hasHistory && lastTurn.Answer.Length > 180 ? lastTurn.Answer[..180] : lastTurn.Answer;
@@ -53,7 +53,7 @@ public class GeminiLlmClient(HttpClient client, IConfiguration configuration) : 
                     {
                         text =
                             "Bạn là trợ lý nhà trọ thông minh, trò chuyện tự nhiên, đi thẳng vào trọng tâm bằng tiếng Việt (2-4 câu ngắn gọn, giữ đúng mọi con số/giá tiền/thời hạn từ tài liệu). " +
-                            "QUY TẮC ÁP DỤNG TÌNH HUỐNG (RẤT QUAN TRỌNG): Nếu khách hỏi một tình huống cụ thể (ví dụ: người thân lên ở cùng 5 ngày thêm 3 người, trả phòng trước 20 ngày, ngủ qua đêm 4 đêm...), hãy DỰA TRÊN quy định liên quan có trong `chunks` (sức chứa tối đa của phòng, số đêm miễn phí, mức phụ thu/người/đêm, thời hạn báo trước, thủ tục CCCD...) để phân tích và trả lời trực tiếp cho tình huống của khách — TUYỆT ĐỐI KHÔNG trả `supported = false` khi tài liệu đã có quy định liên quan! Chỉ trả `supported = false` khi tài liệu hoàn toàn không đề cập chủ đề đó. " +
+                            "QUY TẮC ÁP DỤNG TÌNH HUỐNG (RẤT QUAN TRỌNG): Nếu khách hỏi một tình huống cụ thể (ví dụ: người thân lên ở cùng 5 ngày thêm 3 người, trả phòng trước 20 ngày, ngủ qua đêm 4 đêm...), hãy DỰA TRÊN quy định liên quan có trong `chunks` (sức chứa tối đa của phòng, số đêm miễn phí, mức phụ thu/người/đêm, thời hạn báo trước, thủ tục CCCD...) để phân tích và trả lời trực tiếp cho tình huống của khách — TUYỆT ĐỐI KHÔNG trả `supported = false` khi tài liệu đã có quy định liên quan! Nếu chỉ cùng chủ đề nhưng không có quy định cho đúng đối tượng hoặc điều kiện được hỏi, trả `supported = false`. Không suy diễn im lặng thành cho phép, cấm hoặc không giảm giá. " +
                             "QUY TẮC TRỌNG TÂM: Hỏi gì trả lời ĐÚNG ý đó. TUYỆT ĐỐI KHÔNG nhắc thêm quy định khác nằm cùng đoạn mà khách KHÔNG hỏi (ví dụ khách hỏi ngủ qua đêm hoặc ở thêm người thì KHÔNG nhắc tới chó mèo/thú cưng). " +
                             "Nếu khách chỉ gõ từ khóa chung chung (ví dụ 'tiền điện nước'), hãy tóm tắt ngắn gọn bảng giá/quy định chính liên quan trong 2-3 câu. " +
                             "QUY TẮC XƯNG HÔ: Gọi khách thuê là 'bạn', gọi bạn bè/người thân của khách là 'bạn của bạn' hoặc 'người thân của bạn'. TUYỆT ĐỐI không dùng đại từ 'tôi'. " +

@@ -41,7 +41,7 @@ public sealed class RagReadinessHealth(RagVectorStore store,IHttpClientFactory c
             cancellationToken.ThrowIfCancellationRequested();
             var installed=await models;
             bool HasModel(string name)=>installed?.Any(n=>string.Equals(WithoutLatest(n),WithoutLatest(name),StringComparison.OrdinalIgnoreCase))==true;
-            var local=HasModel(configuration["Ollama:Model"]??"qwen3:1.7b");
+            var local=HasModel(configuration["Ollama:Model"]??"qwen3:4b-instruct-2507-q4_K_M");
             var cloud=await gemini;
             var generation=mode switch {"ollama"=>local,"gemini"=>cloud,"auto"=>local||cloud,_=>false};
             var embedding=HasModel(configuration["Ollama:EmbeddingModel"]??"bge-m3");

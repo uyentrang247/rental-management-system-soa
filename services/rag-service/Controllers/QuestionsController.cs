@@ -249,7 +249,7 @@ public class QuestionsController : ControllerBase
                 cancellationToken: cancellationToken);
         }
 
-        if (retrieved.Count == 0)
+        if (retrieved.Count == 0 || !EvidenceCoverage.Covers(usedQuery, retrieved))
         {
             sw.Stop();
             var msgId = _store.SaveChatMessage(
@@ -295,11 +295,18 @@ public class QuestionsController : ControllerBase
             if (!verification.IsValid)
             {
                 sw.Stop();
-                // Preserve financial conditions in the full evidence chunk; never shorten a tariff into an unconditional claim.
-                var topChunk = retrieved[0].Chunk;
-                var focusedExcerpt = AnswerVerifier.RequiresFinancialEvidence(usedQuery, generated.Answer)
-                    ? topChunk.Content.Trim()
-                    : ExtractFocusedLines(usedQuery, topChunk.Content);
+                // Invalid generation is not proof that the first ranked passage answers the question.
+                // Extract only complete evidence already checked against the question.
+                var safeEvidence = retrieved.Where(r => EvidenceCoverage.Covers(usedQuery, [r])).ToArray();
+                if (safeEvidence.Length == 0)
+                {
+                    var refusedId = _store.SaveChatMessage(sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
+                        question, usedQuery, routed.Intent, MissingAnswer, [], retrieved[0].FinalScore, false, sw.ElapsedMilliseconds);
+                    return ApiResponse<QuestionAnswer>.Ok(new QuestionAnswer(MissingAnswer, [], sessionId, refusedId,
+                        routed.Suggestions, new VerificationInfo(false, false, effectiveMode, retrieved[0].FinalScore, usedQuery, routed.Intent)));
+                }
+                var topChunk = safeEvidence[0].Chunk;
+                var focusedExcerpt = topChunk.Content.Trim();
                 var safeFallback = $"Theo {topChunk.DocumentTitle}:\n{focusedExcerpt}";
                 var fallbackSource = BuildCitations([topChunk], retrieved);
                 var msgId = _store.SaveChatMessage(
@@ -387,36 +394,6 @@ public class QuestionsController : ControllerBase
 
     private static QuestionSource[] ToLegacySources(SourceCitation[] citations) =>
         citations.Select(c => new QuestionSource(c.Id, c.Title, c.DocumentTitle, c.PageNumber)).ToArray();
-
-    private static string ExtractFocusedLines(string query, string chunkContent)
-    {
-        var qNorm = QueryRouter.NormalizeColloquial(TextChunker.NormalizeVietnamese(query));
-        var qTerms = qNorm.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(w => w.Length >= 2)
-            .ToHashSet();
-
-        var lines = chunkContent.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(l => !l.StartsWith('#') && !l.Contains(" > ", StringComparison.Ordinal))
-            .ToList();
-
-        if (lines.Count <= 1 || qTerms.Count == 0)
-            return chunkContent.Trim();
-
-        var scored = lines
-            .Select(line =>
-            {
-                var lNorm = TextChunker.NormalizeVietnamese(line);
-                var score = qTerms.Count(t => lNorm.Contains(t, StringComparison.Ordinal));
-                return (Line: line, Score: score);
-            })
-            .Where(x => x.Score > 0)
-            .OrderByDescending(x => x.Score)
-            .Take(2)
-            .Select(x => x.Line)
-            .ToList();
-
-        return scored.Count > 0 ? string.Join("\n", scored) : lines[0];
-    }
 
     private static bool IsAskingOwnTenancyInfo(string normalized) =>
         normalized.Contains("o phong nao", StringComparison.Ordinal) ||
