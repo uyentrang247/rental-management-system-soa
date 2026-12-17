@@ -8,6 +8,7 @@ using RentalManagement.Services.Billing.Models.Entities;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace RentalManagement.Services.Billing.Services;
@@ -15,11 +16,13 @@ namespace RentalManagement.Services.Billing.Services;
 public interface IPaymentService
 {
     Task<ApiResponse<PaymentDto>> ProcessPaymentAsync(CreatePaymentRequest request, string idempotencyKey, long? recordedByUserId);
+    Task<ApiResponse<PaymentDto>> ProcessVietQrWebhookAsync(VietQrWebhookRequest request, long? actorUserId = null);
     Task<ApiResponse<List<PaymentDto>>> GetPaymentsByInvoiceAsync(long invoiceId);
 }
 
 public class PaymentService : IPaymentService
 {
+    private static readonly Regex InvoiceCodeRegex = new(@"INV-\d{6}-\d{3}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private readonly BillingDbContext _db;
 
     public PaymentService(BillingDbContext db)
@@ -38,8 +41,11 @@ public class PaymentService : IPaymentService
         var method = request.PaymentMethod?.Trim().ToUpperInvariant();
         if (method is not (PaymentMethods.Cash or PaymentMethods.VietQr))
             return ApiResponse<PaymentDto>.Fail("Phương thức thanh toán không hợp lệ.", 400);
+
         var key = idempotencyKey.Trim();
-        if (key.Length > 200) return ApiResponse<PaymentDto>.Fail("IdempotencyKey quá dài.", 400);
+        if (key.Length > 200)
+            return ApiResponse<PaymentDto>.Fail("IdempotencyKey quá dài.", 400);
+
         var notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
 
         // Chống thanh toán trùng lặp bằng IdempotencyKey (AC-05)
@@ -47,24 +53,25 @@ public class PaymentService : IPaymentService
             .Include(p => p.Invoice)
             .FirstOrDefaultAsync(p => p.IdempotencyKey == key);
 
-        ApiResponse<PaymentDto> Replay(Payment existingPayment)
+        ApiResponse<PaymentDto> Replay(Payment paymentRecord)
         {
-            if (existingPayment.IsDeleted || existingPayment.Invoice is null || existingPayment.Invoice.IsDeleted ||
-                existingPayment.RecordedByUserId != recordedByUserId || existingPayment.InvoiceId != request.InvoiceId ||
-                existingPayment.Amount != request.Amount || existingPayment.PaymentMethod.Trim().ToUpperInvariant() != method ||
-                (string.IsNullOrWhiteSpace(existingPayment.Notes) ? null : existingPayment.Notes.Trim()) != notes)
+            if (paymentRecord.IsDeleted || paymentRecord.Invoice is null || paymentRecord.Invoice.IsDeleted ||
+                paymentRecord.RecordedByUserId != recordedByUserId || paymentRecord.InvoiceId != request.InvoiceId ||
+                paymentRecord.Amount != request.Amount || paymentRecord.PaymentMethod.Trim().ToUpperInvariant() != method ||
+                (string.IsNullOrWhiteSpace(paymentRecord.Notes) ? null : paymentRecord.Notes.Trim()) != notes)
                 return ApiResponse<PaymentDto>.Fail("IdempotencyKey đã được dùng cho một yêu cầu khác.", 409);
-            var inv = existingPayment.Invoice!;
+
+            var inv = paymentRecord.Invoice!;
             return ApiResponse<PaymentDto>.Ok(new PaymentDto
             {
-                Id = existingPayment.Id,
-                InvoiceId = existingPayment.InvoiceId,
+                Id = paymentRecord.Id,
+                InvoiceId = paymentRecord.InvoiceId,
                 InvoiceCode = inv.InvoiceCode,
-                Amount = existingPayment.Amount,
-                PaymentMethod = existingPayment.PaymentMethod,
-                IdempotencyKey = existingPayment.IdempotencyKey,
-                PaidAt = existingPayment.PaidAt,
-                Notes = existingPayment.Notes,
+                Amount = paymentRecord.Amount,
+                PaymentMethod = paymentRecord.PaymentMethod,
+                IdempotencyKey = paymentRecord.IdempotencyKey,
+                PaidAt = paymentRecord.PaidAt,
+                Notes = paymentRecord.Notes,
                 InvoiceStatus = inv.Status,
                 RemainingBalance = Math.Max(0, inv.TotalAmount - inv.PaidAmount)
             }, "Giao dịch đã được ghi nhận trước đó (Idempotent).");
@@ -75,9 +82,9 @@ public class PaymentService : IPaymentService
         await using var transaction = await _db.Database.BeginTransactionAsync();
         try
         {
-            // The write transaction serializes concurrent retries before reading the receipt.
             var concurrentReceipt = await _db.Payments.Include(p => p.Invoice).FirstOrDefaultAsync(p => p.IdempotencyKey == key);
             if (concurrentReceipt is not null) return Replay(concurrentReceipt);
+
             var invoice = await _db.Invoices.FirstOrDefaultAsync(i => i.Id == request.InvoiceId && !i.IsDeleted);
             if (invoice == null)
                 return ApiResponse<PaymentDto>.Fail("Không tìm thấy hóa đơn.", 404);
@@ -145,6 +152,46 @@ public class PaymentService : IPaymentService
             await transaction.RollbackAsync();
             return ApiResponse<PaymentDto>.Fail("Chưa thể ghi nhận thanh toán. Vui lòng thử lại với cùng IdempotencyKey.", 503);
         }
+    }
+
+    public async Task<ApiResponse<PaymentDto>> ProcessVietQrWebhookAsync(VietQrWebhookRequest request, long? actorUserId = null)
+    {
+        if (string.IsNullOrWhiteSpace(request.TransactionId))
+            return ApiResponse<PaymentDto>.Fail("Thiếu mã giao dịch ngân hàng (TransactionId).", 400);
+
+        var invoiceCode = !string.IsNullOrWhiteSpace(request.InvoiceCode)
+            ? request.InvoiceCode.Trim().ToUpperInvariant()
+            : null;
+
+        if (string.IsNullOrWhiteSpace(invoiceCode) && !string.IsNullOrWhiteSpace(request.Description))
+        {
+            var match = InvoiceCodeRegex.Match(request.Description);
+            if (match.Success)
+                invoiceCode = match.Value.ToUpperInvariant();
+        }
+
+        if (string.IsNullOrWhiteSpace(invoiceCode))
+            return ApiResponse<PaymentDto>.Fail("Không tìm thấy mã hóa đơn (định dạng INV-YYYYMM-NNN) trong nội dung chuyển khoản.", 400);
+
+        var invoice = await _db.Invoices
+            .AsNoTracking()
+            .FirstOrDefaultAsync(i => !i.IsDeleted && i.InvoiceCode == invoiceCode);
+
+        if (invoice == null)
+            return ApiResponse<PaymentDto>.Fail($"Không tìm thấy hóa đơn có mã {invoiceCode}.", 404);
+
+        var idempotencyKey = $"webhook-{request.TransactionId.Trim()}";
+        var paymentReq = new CreatePaymentRequest
+        {
+            InvoiceId = invoice.Id,
+            Amount = request.Amount,
+            PaymentMethod = PaymentMethods.VietQr,
+            Notes = string.IsNullOrWhiteSpace(request.Description)
+                ? $"Webhook VietQR ({request.TransactionId.Trim()})"
+                : $"Webhook VietQR ({request.TransactionId.Trim()}): {request.Description.Trim()}"
+        };
+
+        return await ProcessPaymentAsync(paymentReq, idempotencyKey, actorUserId);
     }
 
     public async Task<ApiResponse<List<PaymentDto>>> GetPaymentsByInvoiceAsync(long invoiceId)

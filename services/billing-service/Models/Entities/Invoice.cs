@@ -8,6 +8,7 @@ namespace RentalManagement.Services.Billing.Models.Entities;
 public class Invoice : BaseEntity
 {
     public string InvoiceCode { get; set; } = string.Empty;
+    public long LandlordId { get; set; }
     public long ContractId { get; set; }
     public long RoomId { get; set; }
 
@@ -23,6 +24,7 @@ public class Invoice : BaseEntity
     public decimal ElectricityCharge { get; set; }
     public decimal WaterCharge { get; set; }
     public decimal ServiceCharge { get; set; }
+    public decimal MaintenanceCharge { get; set; } = 0m;
     public decimal TotalAmount { get; set; }
     public decimal PaidAmount { get; set; } = 0m;
 

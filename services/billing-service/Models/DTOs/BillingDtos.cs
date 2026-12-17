@@ -140,6 +140,7 @@ public class InvoiceDto
 {
     public long Id { get; set; }
     public string InvoiceCode { get; set; } = string.Empty;
+    public long LandlordId { get; set; }
     public long ContractId { get; set; }
     public long RoomId { get; set; }
     public string RoomCode { get; set; } = string.Empty;
@@ -152,6 +153,7 @@ public class InvoiceDto
     public decimal ElectricityCharge { get; set; }
     public decimal WaterCharge { get; set; }
     public decimal ServiceCharge { get; set; }
+    public decimal MaintenanceCharge { get; set; }
     public decimal TotalAmount { get; set; }
     public decimal PaidAmount { get; set; }
     public decimal RemainingAmount => TotalAmount - PaidAmount;
@@ -161,6 +163,9 @@ public class InvoiceDto
     public string Status { get; set; } = string.Empty;
     public string? VietQrPayload { get; set; }
     public string? VietQrImageUrl { get; set; }
+    public string? BankId { get; set; }
+    public string? BankAccountNo { get; set; }
+    public string? BankAccountName { get; set; }
     public string? Notes { get; set; }
     public DateTime CreatedAt { get; set; }
 }
@@ -204,4 +209,94 @@ public class PaymentDto
     public string? Notes { get; set; }
     public string InvoiceStatus { get; set; } = string.Empty;
     public decimal RemainingBalance { get; set; }
+}
+
+// ==================== 4. COMMERCE MAINTENANCE CHARGE DTO ====================
+public class UnbilledMaintenanceChargeDto
+{
+    public long TicketId { get; set; }
+    public long ContractId { get; set; }
+    public long RoomId { get; set; }
+    public decimal TenantCharge { get; set; }
+    public DateTime? ResolvedAt { get; set; }
+}
+// ==================== 5. WEBHOOK & BANK ACCOUNT DTOs ====================
+public class VietQrWebhookRequest
+{
+    [Required(ErrorMessage = "Thiếu mã giao dịch ngân hàng (TransactionId).")]
+    [MaxLength(150)]
+    public string TransactionId { get; set; } = string.Empty;
+
+    [Range(1, double.MaxValue, ErrorMessage = "Số tiền giao dịch phải lớn hơn 0.")]
+    public decimal Amount { get; set; }
+
+    [MaxLength(500)]
+    public string? Description { get; set; }
+
+    [MaxLength(50)]
+    public string? InvoiceCode { get; set; }
+}
+
+public class SimulateWebhookRequest
+{
+    [Required]
+    public long InvoiceId { get; set; }
+
+    [Range(1, double.MaxValue, ErrorMessage = "Số tiền mô phỏng phải lớn hơn 0.")]
+    public decimal? Amount { get; set; }
+
+    [MaxLength(150)]
+    public string? TransactionId { get; set; }
+}
+
+public class UpsertBankAccountRequest
+{
+    [Required(ErrorMessage = "Vui lòng chọn ngân hàng.")]
+    [MaxLength(20)]
+    public string BankId { get; set; } = "MB";
+
+    [MaxLength(10)]
+    public string? BankBin { get; set; }
+
+    [Required(ErrorMessage = "Vui lòng nhập số tài khoản.")]
+    [RegularExpression(@"^[0-9A-Za-z]{6,25}$", ErrorMessage = "Số tài khoản gồm 6–25 ký tự chữ/số, không chứa khoảng trắng.")]
+    public string AccountNo { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Vui lòng nhập tên chủ tài khoản.")]
+    [MaxLength(120)]
+    public string AccountName { get; set; } = string.Empty;
+}
+
+public class LandlordBankAccountDto
+{
+    public long LandlordId { get; set; }
+    public string BankId { get; set; } = string.Empty;
+    public string BankBin { get; set; } = string.Empty;
+    public string AccountNo { get; set; } = string.Empty;
+    public string AccountName { get; set; } = string.Empty;
+    public bool IsDefaultFallback { get; set; }
+}
+// ==================== 6. INVOICE REMINDER DTOs ====================
+public class SendInvoiceReminderRequest
+{
+    [EmailAddress(ErrorMessage = "Email người nhận không đúng định dạng.")]
+    public string? RecipientEmail { get; set; }
+
+    [MaxLength(300)]
+    public string? CustomNote { get; set; }
+}
+
+public class InvoiceReminderLogDto
+{
+    public long Id { get; set; }
+    public long InvoiceId { get; set; }
+    public string InvoiceCode { get; set; } = string.Empty;
+    public long LandlordId { get; set; }
+    public string RecipientName { get; set; } = string.Empty;
+    public string RecipientEmail { get; set; } = string.Empty;
+    public decimal RemainingAmount { get; set; }
+    public string Subject { get; set; } = string.Empty;
+    public string DeliveryMode { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public DateTime SentAt { get; set; }
 }
