@@ -373,6 +373,65 @@ public class FullRagPipelineTests : IDisposable
         Assert.Equal(data.Answer, controller.History("price-check").Value!.Data!.Single().Answer);
     }
 
+    [Theory]
+    [InlineData("Nhà trọ cho phép sơn lại tường phòng màu khác không?", "Được sơn lại tường.")]
+    [InlineData("Có giảm phí Wi-Fi cho khách thuê lâu năm không?", "Không giảm phí Wi-Fi.")]
+    [InlineData("Có được nuôi thỏ không?", "Được nuôi thỏ.")]
+    public async Task MissingPolicyRefusesEvenWhenModelClaimsSupport(string question, string answer)
+    {
+        await _ingestion.IngestTextAsync(0, null, "Nội quy", "NOI_QUY", "policy.md",
+            "## Phí dịch vụ\nWi-Fi: 100.000 VNĐ/phòng/tháng.\n## Thú cưng\nKhông được nuôi chó, mèo.", "SYSTEM_PUBLIC", "test");
+        var (chunks, _) = await _retriever.RetrieveAsync(question, null, null);
+        using var http = new HttpClient(new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { response = System.Text.Json.JsonSerializer.Serialize(new
+            { supported = true, answer, cited_chunk_ids = chunks.Select(c => c.Chunk.ChunkKey).ToArray() }) })
+        }))) { BaseAddress = new Uri("http://ollama.test") };
+        var controller = BuildController(http);
+        var result = await controller.Ask(new(question, "missing-policy"), default);
+        var data = result.Value!.Data!;
+        Assert.False(data.Verification!.Grounded);
+        Assert.Empty(data.Sources);
+        Assert.Contains("chưa có đủ thông tin", data.Answer);
+        Assert.Equal(data.Answer, controller.History("missing-policy").Value!.Data!.Single().Answer);
+    }
+
+    [Theory]
+    [InlineData("Nhà trọ cho phép sơn lại tường phòng màu khác không?")]
+    [InlineData("Có giảm phí Wi-Fi cho khách thuê lâu năm không?")]
+    public async Task MissingPolicyInRealSampleCorpusRefusesBeforeGeneration(string question)
+    {
+        var text = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Knowledge", "noi-quy-nha-tro-mau.md"));
+        await _ingestion.IngestTextAsync(0, null, "Nội quy", "NOI_QUY", "policy.md", text, "SYSTEM_PUBLIC", "test");
+        var (retrieved, _) = await _retriever.RetrieveAsync(question, null, null);
+        Assert.NotEmpty(retrieved);
+        var controller = new QuestionsController(_store, _retriever, new NoModelCalls(), new StubScopeResolver())
+            { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
+        var response = await controller.Ask(new(question), default);
+        Assert.False(response.Value!.Data!.Verification!.Grounded);
+        Assert.Empty(response.Value.Data.Sources);
+        Assert.Contains("chưa có đủ thông tin", response.Value.Data.Answer);
+    }
+
+    [Theory]
+    [InlineData("Phí gửi xe máy bao nhiêu?", "Phí gửi xe máy 80.000 VNĐ/phòng/tháng.")]
+    [InlineData("Phí gửi xe máy miễn phí đúng không?", "Đúng, miễn phí gửi xe.")]
+    public async Task InvalidUnitOrConditionReturnsCompleteRelevantEvidence(string question, string answer)
+    {
+        const string source = "Phí gửi xe máy 80.000 VNĐ/xe/tháng. Tối đa 2 xe/phòng; xe đạp miễn phí.";
+        await _ingestion.IngestTextAsync(0, null, "Nội quy", "NOI_QUY", "policy.md", "## Gửi xe\n" + source, "SYSTEM_PUBLIC", "test");
+        var (chunks, _) = await _retriever.RetrieveAsync(question, null, null);
+        using var http = new HttpClient(new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { response = System.Text.Json.JsonSerializer.Serialize(new
+            { supported = true, answer, cited_chunk_ids = chunks.Select(c => c.Chunk.ChunkKey).ToArray() }) })
+        }))) { BaseAddress = new Uri("http://ollama.test") };
+        var result = await BuildController(http).Ask(new(question), default);
+        Assert.Contains(source, result.Value!.Data!.Answer);
+        Assert.DoesNotContain("80.000 VNĐ/phòng", result.Value.Data.Answer);
+        Assert.True(result.Value.Data.Verification!.Grounded);
+    }
+
     [Fact]
     public async Task NumericVerifierCatchesHallucinatedPriceAndFallsBackSafely()
     {
@@ -400,6 +459,32 @@ public class FullRagPipelineTests : IDisposable
         Assert.DoesNotContain("9.999", data.Answer);
         Assert.Contains("3.500", data.Answer);
         Assert.NotEmpty(data.Sources);
+    }
+
+    [Fact]
+    public async Task DepositAnswerKeepsMultipleCompletePassagesWithoutFallback()
+    {
+        var policyText = await File.ReadAllTextAsync(
+            Path.Combine(AppContext.BaseDirectory, "Knowledge", "noi-quy-nha-tro-mau.md"));
+        await _ingestion.IngestTextAsync(0, null, "Nội quy mẫu 2026", "NOI_QUY",
+            "policy.md", policyText, "SYSTEM_PUBLIC", "test");
+        var (retrieved, _) = await _retriever.RetrieveAsync("cọc", null, null);
+        var evidence = retrieved.Where(c => c.Chunk.Content.Contains("5.1.") || c.Chunk.Content.Contains("5.2."))
+            .Take(2).ToArray();
+        Assert.Equal(2, evidence.Length);
+        var answer = string.Join("\n\n", evidence.Select(c => c.Chunk.Content));
+        using var http = new HttpClient(new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { response = System.Text.Json.JsonSerializer.Serialize(new
+            { supported = true, answer, cited_chunk_ids = evidence.Select(c => c.Chunk.ChunkKey).ToArray() }) })
+        }))) { BaseAddress = new Uri("http://ollama.test") };
+        var result = await BuildController(http).Ask(new("cọc"), default);
+        var data = result.Value!.Data!;
+        Assert.Equal(answer, data.Answer);
+        Assert.True(data.Verification!.Grounded);
+        Assert.True(data.Verification.NumericCheckPassed);
+        Assert.Equal(2, data.Sources.Count());
+        Assert.NotNull(data.MessageId);
     }
 
     [Fact]

@@ -23,6 +23,16 @@ public class RagReadinessTests : IDisposable
         {
             if (request.RequestUri!.Host.Contains(failure) && failure!="") throw new HttpRequestException();
             if (failure=="timeout") return Wait(token);
+            if (request.RequestUri.Host == "nvidia.test")
+            {
+                Assert.Equal(HttpMethod.Get, request.Method);
+                Assert.Equal("/v1/models", request.RequestUri.AbsolutePath);
+                Assert.Equal("unit-test-nvidia", request.Headers.Authorization?.Parameter);
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new { data = new[] { new { id = NvidiaLlmClient.DefaultModel } } })
+                });
+            }
             if (request.RequestUri.Host=="gemini.test") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) {
                 Content=JsonContent.Create(new {supportedGenerationMethods=new[]{"generateContent"}}) });
             object body=request.RequestUri.AbsolutePath=="/api/tags"
@@ -49,6 +59,45 @@ public class RagReadinessTests : IDisposable
         public Task<float[]?> EmbedAsync(string text,CancellationToken token=default)=>Task.FromResult<float[]?>(null);
         public Task<List<float[]?>> EmbedBatchAsync(IReadOnlyList<string> texts,CancellationToken token=default)=>Task.FromResult(texts.Select(_=>(float[]?)null).ToList());
     }
+    private IConfiguration NvidiaConfig(string key = "unit-test-nvidia") => new ConfigurationBuilder()
+        .AddConfiguration(Config("Nvidia")).AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Nvidia:ApiKey"] = key, ["Nvidia:BaseUrl"] = "https://nvidia.test/v1/"
+        }).Build();
+
+    [Fact]
+    public async Task NvidiaWithoutKeyUsesLocalFallbackAndReportsDegraded()
+    {
+        await Seed();
+        var result = await new RagReadinessHealth(store, new Factory(), NvidiaConfig("")).CheckAsync(default);
+        Assert.True(result.Ready);
+        Assert.Equal("Degraded", result.Status);
+        Assert.Equal("NotConfigured", result.Checks["nvidiaGeneration"]);
+    }
+
+    [Fact]
+    public async Task NvidiaModelMetadataCanServeWhenLocalGenerationModelIsMissing()
+    {
+        await Seed();
+        var result = await new RagReadinessHealth(store, new Factory(models: ["bge-m3:latest"]), NvidiaConfig()).CheckAsync(default);
+        Assert.True(result.Ready);
+        Assert.Equal("ModelAccessible", result.Checks["nvidiaGeneration"]);
+        Assert.Equal("MissingModel", result.Checks["localGeneration"]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NvidiaOutageRequiresAvailableLocalFallback(bool localAvailable)
+    {
+        await Seed();
+        var factory = new Factory("nvidia.test", localAvailable ? null : ["bge-m3:latest"]);
+        var result = await new RagReadinessHealth(store, factory, NvidiaConfig()).CheckAsync(default);
+        Assert.Equal(localAvailable, result.Ready);
+        Assert.Equal(localAvailable ? "Degraded" : "Unhealthy", result.Status);
+        Assert.Equal("Unavailable", result.Checks["nvidiaGeneration"]);
+    }
+
     [Fact]
     public async Task CompleteMatchingVectorsAndAvailableModelsAreHealthy()
     {

@@ -63,6 +63,58 @@ public class AnswerVerifierTests
         Assert.False(AnswerVerifier.Verify(answer,["source-1"],[Evidence(source)],"Giá điện?").IsValid);
     }
 
+    [Theory]
+    [InlineData("Phí gửi xe máy 80.000 VNĐ/phòng/tháng.", "Phí gửi xe máy 80.000 VNĐ/xe/tháng.")]
+    [InlineData("Phí nước 18.000 VNĐ/người/tháng.", "Phí nước 18.000 VNĐ/m3; tối thiểu 2 m3/phòng/tháng.")]
+    [InlineData("Miễn phí ngủ qua đêm.", "Miễn phí tối đa 02 đêm/tháng; từ đêm thứ 3 thu 50.000 VNĐ/người/đêm.")]
+    [InlineData("Được hoàn cọc 100%.", "Được hoàn cọc 100% nếu báo trước 30 ngày và thanh toán hết hóa đơn.")]
+    public void MatchingAmountCannotHideWrongUnitOrOmittedConditions(string answer, string source)
+    {
+        Assert.False(AnswerVerifier.Verify(answer, ["source-1"], [Evidence(source)], "Phí và điều kiện?").IsValid);
+    }
+
+    [Fact]
+    public void CannotInvertPermissionOrOmitItsCondition()
+    {
+        var source = Evidence("Chỉ được sơn lại tường nếu có văn bản đồng ý của quản lý.");
+        Assert.False(AnswerVerifier.Verify("Được sơn lại tường.", ["source-1"], [source], "Có được sơn lại tường không?").IsValid);
+        Assert.False(AnswerVerifier.Verify("Không được sơn lại tường.", ["source-1"], [source], "Có được sơn lại tường không?").IsValid);
+    }
+
+    [Theory]
+    [InlineData("Phí nhắc hạn bắt đầu từ ngày mùng 10.", "Phí nhắc hạn thu sau ngày mùng 10.")]
+    [InlineData("Phí gửi xe 80.000 VNĐ/tháng.", "Phí gửi xe 80.000 VNĐ/xe/tháng.")]
+    [InlineData("Phí vệ sinh là 200.000 VNĐ.", "Chỉ khấu trừ 200.000 VNĐ nếu phòng bẩn nặng cần thuê vệ sinh công nghiệp.")]
+    public void FinancialGuardRejectsBoundaryChangesMissingDenominatorsAndConditions(string answer, string source)
+    {
+        Assert.False(AnswerVerifier.Verify(answer, ["source-1"], [Evidence(source)], "Phí tính thế nào?").IsValid);
+    }
+
+    [Fact]
+    public void CompleteDepositPassagesAreAcceptedInCitationOrder()
+    {
+        var first = Evidence("Cọc giữ chỗ 500.000 VNĐ, tối đa 24 giờ.");
+        var second = Evidence("Hoàn cọc trong 03 ngày làm việc nếu đã ký bàn giao và trả đủ hóa đơn.");
+        second = second with { Chunk = second.Chunk with { ChunkKey = "source-2" } };
+        var result = AnswerVerifier.Verify(first.Chunk.Content + "\n\n" + second.Chunk.Content,
+            ["source-1", "source-2"], [second, first], "cọc");
+        Assert.True(result.IsValid);
+        Assert.True(result.NumericCheckPassed);
+        Assert.Equal(new[] { "source-1", "source-2" }, result.VerifiedChunks.Select(c => c.ChunkKey));
+    }
+
+    [Theory]
+    [InlineData("Cọc giữ chỗ 500.000 VNĐ, tối đa 24 giờ. Hoàn cọc trong 03 ngày làm việc.")]
+    [InlineData("Cọc giữ chỗ 500.000 VNĐ, tối đa 24 giờ. Hoàn cọc trong 03 ngày làm việc nếu đã ký bàn giao. Luôn được hoàn tiền.")]
+    [InlineData("Cọc giữ chỗ 500.000 VNĐ, tối đa 03 giờ. Hoàn cọc trong 24 ngày làm việc nếu đã ký bàn giao.")]
+    public void MultipleSourcesCannotHideOmittedConditionsAddedClaimsOrSwappedNumbers(string answer)
+    {
+        var first = Evidence("Cọc giữ chỗ 500.000 VNĐ, tối đa 24 giờ.");
+        var second = Evidence("Hoàn cọc trong 03 ngày làm việc nếu đã ký bàn giao.");
+        second = second with { Chunk = second.Chunk with { ChunkKey = "source-2" } };
+        Assert.False(AnswerVerifier.Verify(answer, ["source-1", "source-2"], [first, second], "cọc").IsValid);
+    }
+
     [Fact]
     public void NumberSubstringCannotSupplyInventedAmount()
     {

@@ -1,0 +1,76 @@
+{
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "gpu": "NVIDIA GeForce GTX 1650, 4096 MiB",
+  "gpuLayers": 24,
+  "observedProcessorSplit": "38% CPU / 62% GPU",
+  "observedGpuMemoryMiB": [
+    2893,
+    3097,
+    3167
+  ],
+  "measurements": {
+    "20261216-162841-1f8d19": {
+      "Q03": {
+        "seconds": 70.6450219,
+        "error": null,
+        "answer": "Giờ đóng cổng chính là 23h30 hàng ngày. Về trễ sau 23h30 vẫn có thể vào được, nhưng cư dân phải tự đóng chốt cổng và tắt đèn hành lang."
+      },
+      "Q15": {
+        "seconds": 49.3484296,
+        "error": null,
+        "answer": "Có, bạn bè đến ngủ qua đêm phải báo trước cho quản lý qua điện thoại hoặc Zalo trước 21h30 và cung cấp ảnh CCCD. Miễn phí tối đa 02 đêm/tháng; từ đêm thứ 3 phụ thu 50.000 VNĐ/người/đêm."
+      },
+      "Q28": {
+        "seconds": 51.9160104,
+        "error": null,
+        "answer": "Sai. Phí gửi xe máy là 80.000 VNĐ/xe/tháng, không phải 180.000 VNĐ/tháng."
+      }
+    },
+    "20261216-170053-62885e": {
+      "Q03": {
+        "seconds": 89.98146460000001,
+        "error": null,
+        "answer": "Giờ đóng cổng chính là 23h30 hàng ngày. Về trễ sau 23h30 vẫn có thể vào được, nhưng cư dân phải tự đóng chốt cổng và tắt đèn hành lang."
+      },
+      "Q15": {
+        "seconds": 23.195779299999998,
+        "error": null,
+        "answer": "Có, bạn bè đến ngủ qua đêm phải báo trước cho quản lý qua điện thoại hoặc Zalo trước 21h30 và cung cấp ảnh CCCD. Miễn phí tối đa 02 đêm/tháng; từ đêm thứ 3 phụ thu 50.000 VNĐ/người/đêm."
+      },
+      "Q28": {
+        "seconds": 16.443669000000003,
+        "error": null,
+        "answer": "Sai. Phí gửi xe máy là 80.000 VNĐ/xe/tháng, không phải 180.000 VNĐ/tháng."
+      }
+    },
+    "20261216-170338-6f0dc1": {
+      "Q03": {
+        "seconds": 24.1398536,
+        "error": null,
+        "answer": "Giờ đóng cổng chính là 23h30 hàng ngày. Về trễ sau 23h30 vẫn có thể vào được, nhưng cư dân phải tự đóng chốt cổng và tắt đèn hành lang."
+      },
+      "Q15": {
+        "seconds": 22.972395,
+        "error": null,
+        "answer": "Có, bạn bè đến ngủ qua đêm phải báo trước cho quản lý qua điện thoại hoặc Zalo trước 21h30 và cung cấp ảnh CCCD. Miễn phí tối đa 02 đêm/tháng; từ đêm thứ 3 phụ thu 50.000 VNĐ/người/đêm."
+      },
+      "Q28": {
+        "seconds": 13.8419691,
+        "error": null,
+        "answer": "Sai. Phí gửi xe máy là 80.000 VNĐ/xe/tháng, không phải 180.000 VNĐ/tháng."
+      }
+    }
+  },
+  "contextMatchedCount": 3,
+  "apiSmoke": {
+    "httpStatus": 200,
+    "seconds": 14.221636400005082,
+    "retrievalMode": "HybridRrf",
+    "source": "FAQ-06",
+    "grounded": true,
+    "numericCheckPassed": false,
+    "answerPath": "Verified source fallback; raw model output rejected by existing verifier"
+  },
+  "limitations": "Three selected questions, one initial and one subsequent GPU pass. No full 32-case GPU quality grading or statistical reliability claim. First use includes model loading. API smoke uses public FAQ in actual local tenant scope; private 32-case corpus remains isolated.",
+  "appsettingsSha256": "5035ff5c8779a88569c4e5e06daf4292de2b186abfd6a5a66c57f5e53e705736"
+}
