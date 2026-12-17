@@ -30,7 +30,7 @@ public sealed class RagReadinessHealth(RagVectorStore store,IHttpClientFactory c
             var key=(configuration["Gemini:ApiKey"]??Environment.GetEnvironmentVariable("GEMINI_API_KEY")??"").Trim();
             var gemini=(mode is "auto" or "gemini") && key.Length>0 ? ProbeGemini(key,token) : Task.FromResult(false);
             var nvidiaConfigured = NvidiaLlmClient.ResolveApiKey(configuration).Length > 0;
-            var nvidia = mode == "nvidia" && nvidiaConfigured ? ProbeNvidia(token) : Task.FromResult(false);
+            var nvidia = (mode is "auto" or "nvidia") && nvidiaConfigured ? ProbeNvidia(token) : Task.FromResult(false);
             int documents=0,chunks=0,embedded=0;
             var database="Available";
             try
@@ -43,15 +43,18 @@ public sealed class RagReadinessHealth(RagVectorStore store,IHttpClientFactory c
             cancellationToken.ThrowIfCancellationRequested();
             var installed=await models;
             bool HasModel(string name)=>installed?.Any(n=>string.Equals(WithoutLatest(n),WithoutLatest(name),StringComparison.OrdinalIgnoreCase))==true;
-            var local=HasModel(configuration["Ollama:Model"]??"qwen3:4b-instruct-2507-q4_K_M");
-            var cloud=mode=="nvidia" ? await nvidia : await gemini;
+            var local=HasModel(configuration["Ollama:Model"]??"qwen3:1.7b");
+            var nvidiaOk = await nvidia;
+            var geminiOk = await gemini;
+            var cloud=mode=="nvidia" ? nvidiaOk : mode=="gemini" ? geminiOk : (nvidiaOk || geminiOk);
+            var anyCloudConfigured = nvidiaConfigured || key.Length > 0;
             var generation=mode switch {"ollama"=>local,"gemini"=>cloud,"auto"=>local||cloud,"nvidia"=>local||cloud,_=>false};
             var embedding=HasModel(configuration["Ollama:EmbeddingModel"]??"bge-m3");
             var generationFailure=mode switch {
                 "nvidia" => nvidiaConfigured?"Unavailable":"NotConfigured",
                 "gemini" => key.Length==0?"NotConfigured":"Unavailable",
                 "ollama" => installed is null?"Unavailable":"MissingModel",
-                "auto" => key.Length>0||installed is null?"Unavailable":"MissingModel",
+                "auto" => anyCloudConfigured||installed is null?"Unavailable":"MissingModel",
                 _ => "InvalidConfiguration"
             };
             var checks=new Dictionary<string,string> {
@@ -60,13 +63,13 @@ public sealed class RagReadinessHealth(RagVectorStore store,IHttpClientFactory c
                 ["generation"]=generation?"Available":generationFailure,
                 ["generationProbe"]="ModelMetadataOnly",
                 ["localGeneration"]=local?"ModelAvailable":installed is null?"Unavailable":"MissingModel",
-                ["nvidiaGeneration"]=mode!="nvidia"?"NotUsed":!nvidiaConfigured?"NotConfigured":cloud?"ModelAccessible":"Unavailable",
-                ["cloudGeneration"]=mode=="nvidia"?(!nvidiaConfigured?"NotConfigured":cloud?"ModelAccessible":"Unavailable"):mode=="ollama"?"NotUsed":key.Length==0?"NotConfigured":cloud?"ModelAccessible":"Unavailable",
+                ["nvidiaGeneration"]=mode is not ("auto" or "nvidia")?"NotUsed":!nvidiaConfigured?"NotConfigured":nvidiaOk?"ModelAccessible":"Unavailable",
+                ["cloudGeneration"]=mode=="nvidia"?(!nvidiaConfigured?"NotConfigured":nvidiaOk?"ModelAccessible":"Unavailable"):mode=="ollama"?"NotUsed":mode=="gemini"?(key.Length==0?"NotConfigured":geminiOk?"ModelAccessible":"Unavailable"):(!anyCloudConfigured?"NotConfigured":cloud?"ModelAccessible":"Unavailable"),
                 ["embedding"]=embedding?"ModelAvailable":"Unavailable",
                 ["vectorCoverage"]=chunks>0&&embedded==chunks?"Complete":"SparseFallback"
             };
             var ready=database=="Available"&&chunks>0&&await auth&&await contract&&generation;
-            var status=!ready?"Unhealthy":!embedding||embedded<chunks||(mode=="auto"&&key.Length>0&&!cloud)||(mode=="nvidia"&&!cloud)?"Degraded":"Healthy";
+            var status=!ready?"Unhealthy":!embedding||embedded<chunks||(mode=="auto"&&anyCloudConfigured&&!cloud)||(mode=="nvidia"&&!cloud)?"Degraded":"Healthy";
             cached=new("rag-service",status,ready,checks,documents,chunks,embedded);
             expires=DateTimeOffset.UtcNow.AddSeconds(5);
             return cached;

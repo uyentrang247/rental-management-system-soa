@@ -207,4 +207,39 @@ public class NvidiaLlmTests
             .GenerateGroundedAsync("Hỏi?", [GroundedContextTests.Chunk("a", "Nguồn")], null, default));
     }
 
+    [Fact]
+    public async Task AutoModeUsesNvidiaThenGeminiThenOllama()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Llm:Provider"] = "Auto", ["Nvidia:ApiKey"] = "unit-test-nvidia", ["Gemini:ApiKey"] = "unit-test-gemini"
+        }).Build();
+        var nvidiaCalls = 0;
+        var geminiCalls = 0;
+        var localCalls = 0;
+        using var nvidia = Client((_, _) => { nvidiaCalls++; return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)); });
+        using var gemini = Client((_, _) =>
+        {
+            geminiCalls++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new
+                {
+                    candidates = new[]
+                    {
+                        new { content = new { parts = new[] { new { text = "{\"supported\":true,\"answer\":\"Trả lời từ Gemini\",\"cited_chunk_ids\":[\"a\"]}" } } } }
+                    }
+                })
+            });
+        });
+        using var local = Client((_, _) => { localCalls++; return Task.FromResult(LocalAnswer()); });
+        var composite = new CompositeLlmClient(new GeminiLlmClient(gemini, config), new OllamaClient(local, config), config,
+            NullLogger<CompositeLlmClient>.Instance, new NvidiaLlmClient(nvidia, config));
+        var result = await composite.GenerateGroundedAsync("Hỏi?", [GroundedContextTests.Chunk("a", "Nguồn")], null, default);
+        Assert.Equal(1, nvidiaCalls);
+        Assert.Equal(1, geminiCalls);
+        Assert.Equal(0, localCalls);
+        Assert.True(result.Supported);
+    }
+
 }
