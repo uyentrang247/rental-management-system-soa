@@ -1,10 +1,14 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using RentalManagement.Common;
 using RentalManagement.Services.Billing.Common;
 using RentalManagement.Services.Billing.Models.DTOs;
 using RentalManagement.Services.Billing.Services;
+using System;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
 
 namespace RentalManagement.Services.Billing.Controllers;
@@ -16,24 +20,81 @@ public class PaymentsController : ControllerBase
 {
     private readonly IPaymentService _paymentService;
     private readonly IInvoiceService _invoiceService;
+    private readonly IConfiguration _configuration;
 
-    public PaymentsController(IPaymentService paymentService, IInvoiceService invoiceService)
+    public PaymentsController(IPaymentService paymentService, IInvoiceService invoiceService, IConfiguration configuration)
     {
         _paymentService = paymentService;
         _invoiceService = invoiceService;
+        _configuration = configuration;
     }
 
     [HttpPost]
     [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
     public async Task<IActionResult> Create(
         [FromBody] CreatePaymentRequest request,
-        [FromHeader(Name = "IdempotencyKey")] string idempotencyKey)
+        [FromHeader(Name = "IdempotencyKey")] string? idempotencyKey = null)
     {
         long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId);
-        var invoice = await _invoiceService.GetInvoiceByIdAsync(request.InvoiceId, userId,
+        var invoice = await _invoiceService.GetInvoiceByIdAsync(request.InvoiceId, userId > 0 ? userId : null,
             User.FindFirstValue(ClaimTypes.Role) ?? string.Empty);
         if (!invoice.Success) return StatusCode(invoice.StatusCode, invoice);
-        var result = await _paymentService.ProcessPaymentAsync(request, idempotencyKey, userId > 0 ? userId : null);
+
+        var result = await _paymentService.ProcessPaymentAsync(request, idempotencyKey ?? string.Empty, userId > 0 ? userId : null);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
+    /// Webhook nhận biến động số dư từ ngân hàng / SePay / PayOS (xác thực qua X-Webhook-Secret).
+    /// </summary>
+    [HttpPost("webhook")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Webhook(
+        [FromBody] VietQrWebhookRequest request,
+        [FromHeader(Name = "X-Webhook-Secret")] string? webhookSecret = null)
+    {
+        var expectedSecret = _configuration["Webhook:Secret"] ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(expectedSecret) || !SecretsMatch(webhookSecret, expectedSecret))
+        {
+            return Unauthorized(ApiResponse<object>.Fail("X-Webhook-Secret không hợp lệ hoặc bị thiếu.", 401));
+        }
+
+        var result = await _paymentService.ProcessVietQrWebhookAsync(request, actorUserId: null);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
+    /// Nút mô phỏng ngân hàng báo có trên giao diện Chủ trọ / Admin (CẤM TENANT tự gạch nợ).
+    /// </summary>
+    [HttpPost("simulate-webhook")]
+    [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
+    public async Task<IActionResult> SimulateWebhook([FromBody] SimulateWebhookRequest request)
+    {
+        long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId);
+        var role = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+
+        var invoiceRes = await _invoiceService.GetInvoiceByIdAsync(request.InvoiceId, userId > 0 ? userId : null, role);
+        if (!invoiceRes.Success || invoiceRes.Data == null)
+            return StatusCode(invoiceRes.StatusCode, invoiceRes);
+
+        var inv = invoiceRes.Data;
+        var amount = request.Amount ?? inv.RemainingAmount;
+        if (amount <= 0)
+            return BadRequest(ApiResponse<object>.Fail("Hóa đơn này đã thanh toán đủ.", 400));
+
+        var txId = string.IsNullOrWhiteSpace(request.TransactionId)
+            ? $"SIM-{inv.InvoiceCode}-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}"
+            : request.TransactionId.Trim();
+
+        var webhookReq = new VietQrWebhookRequest
+        {
+            TransactionId = txId,
+            InvoiceCode = inv.InvoiceCode,
+            Amount = amount,
+            Description = $"Thanh toan {inv.InvoiceCode} (Mo phong bao co)"
+        };
+
+        var result = await _paymentService.ProcessVietQrWebhookAsync(webhookReq, userId > 0 ? userId : null);
         return StatusCode(result.StatusCode, result);
     }
 
@@ -47,5 +108,13 @@ public class PaymentsController : ControllerBase
         if (!invoice.Success) return StatusCode(invoice.StatusCode, invoice);
         var result = await _paymentService.GetPaymentsByInvoiceAsync(invoiceId);
         return StatusCode(result.StatusCode, result);
+    }
+
+    private static bool SecretsMatch(string? provided, string expected)
+    {
+        if (string.IsNullOrEmpty(provided)) return false;
+        var a = Encoding.UTF8.GetBytes(provided.Trim());
+        var b = Encoding.UTF8.GetBytes(expected.Trim());
+        return a.Length == b.Length && CryptographicOperations.FixedTimeEquals(a, b);
     }
 }

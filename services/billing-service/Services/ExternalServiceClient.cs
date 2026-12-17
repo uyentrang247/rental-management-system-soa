@@ -12,11 +12,13 @@ public class RoomContractSnapshot
 {
     public bool ContractServiceReachable { get; set; }
     public bool HasActiveContract { get; set; }
+    public long LandlordId { get; set; }
     public long ContractId { get; set; }
     public long RoomId { get; set; }
     public string RoomCode { get; set; } = string.Empty;
     public string TenantName { get; set; } = string.Empty;
     public long? TenantUserId { get; set; }
+    public string? TenantEmail { get; set; }
     public decimal MonthlyRent { get; set; }
     public decimal ElectricityUnitPrice { get; set; }
     public decimal WaterUnitPrice { get; set; }
@@ -25,6 +27,7 @@ public class RoomContractSnapshot
 internal class ExternalContractDto
 {
     public long Id { get; set; }
+    public long LandlordId { get; set; }
     public long RoomId { get; set; }
     public string RoomCode { get; set; } = string.Empty;
     public decimal MonthlyRent { get; set; }
@@ -36,11 +39,13 @@ internal class ExternalTenantDto
 {
     public string FullName { get; set; } = string.Empty;
     public long? UserId { get; set; }
+    public string? Email { get; set; }
 }
 
 internal class ExternalRoomDto
 {
     public long Id { get; set; }
+    public long LandlordId { get; set; }
     public string RoomCode { get; set; } = string.Empty;
     public decimal BasePrice { get; set; }
 }
@@ -48,6 +53,15 @@ internal class ExternalRoomDto
 public interface IExternalServiceClient
 {
     Task<RoomContractSnapshot> GetRoomContractSnapshotAsync(GenerateInvoiceRequest request, string fallbackRoomCode);
+
+    Task<(bool Reachable, List<UnbilledMaintenanceChargeDto> Items)> GetUnbilledMaintenanceChargesAsync(long contractId)
+        => Task.FromResult((true, new List<UnbilledMaintenanceChargeDto>()));
+
+    Task<bool> MarkMaintenanceTicketBilledAsync(long ticketId, long invoiceId)
+        => Task.FromResult(true);
+
+    Task<string?> GetTenantEmailByContractAsync(long contractId)
+        => Task.FromResult<string?>(null);
 }
 
 public class ExternalServiceClient : IExternalServiceClient
@@ -84,8 +98,7 @@ public class ExternalServiceClient : IExternalServiceClient
         try
         {
             var roomClient = _httpClientFactory.CreateClient("RoomService");
-            using var reqMsg = new HttpRequestMessage(HttpMethod.Get, $"/api/rooms/{request.RoomId}");
-            var res = await roomClient.SendAsync(reqMsg);
+            var res = await roomClient.GetAsync($"/api/rooms/{request.RoomId}");
             if (res.IsSuccessStatusCode)
             {
                 var wrapper = await res.Content.ReadFromJsonAsync<ApiResponse<ExternalRoomDto>>();
@@ -98,6 +111,7 @@ public class ExternalServiceClient : IExternalServiceClient
         {
             ContractServiceReachable = contractServiceReachable,
             HasActiveContract = activeContract != null,
+            LandlordId = activeContract?.LandlordId ?? roomInfo?.LandlordId ?? 0,
             ContractId = activeContract?.Id ?? request.ContractId ?? request.RoomId,
             RoomId = request.RoomId,
             RoomCode = !string.IsNullOrWhiteSpace(request.RoomCode)
@@ -108,7 +122,8 @@ public class ExternalServiceClient : IExternalServiceClient
             TenantName = !string.IsNullOrWhiteSpace(request.TenantName)
                 ? request.TenantName.Trim()
                 : (!string.IsNullOrWhiteSpace(activeContract?.Tenant?.FullName) ? activeContract.Tenant.FullName : $"Khách phòng {fallbackRoomCode}"),
-            TenantUserId = request.TenantUserId ?? activeContract?.Tenant?.UserId,
+            TenantUserId = activeContract?.Tenant?.UserId ?? request.TenantUserId,
+            TenantEmail = activeContract?.Tenant?.Email,
             MonthlyRent = request.MonthlyRent
                 ?? activeContract?.MonthlyRent
                 ?? roomInfo?.BasePrice
@@ -116,5 +131,55 @@ public class ExternalServiceClient : IExternalServiceClient
             ElectricityUnitPrice = request.ElectricityUnitPrice ?? 3500m,
             WaterUnitPrice = request.WaterUnitPrice ?? 15000m
         };
+    }
+
+    public async Task<(bool Reachable, List<UnbilledMaintenanceChargeDto> Items)> GetUnbilledMaintenanceChargesAsync(long contractId)
+    {
+        try
+        {
+            var client = _httpClientFactory.CreateClient("CommerceService");
+            using var res = await client.GetAsync($"/api/commerce/maintenance-tickets/unbilled-charges?contractId={contractId}");
+            if (!res.IsSuccessStatusCode)
+                return (false, new());
+
+            var wrapper = await res.Content.ReadFromJsonAsync<ApiResponse<List<UnbilledMaintenanceChargeDto>>>();
+            if (wrapper is { Success: true, Data: not null })
+                return (true, wrapper.Data.Where(x => x.TenantCharge > 0).ToList());
+        }
+        catch { }
+
+        return (false, new());
+    }
+
+    public async Task<bool> MarkMaintenanceTicketBilledAsync(long ticketId, long invoiceId)
+    {
+        try
+        {
+            var client = _httpClientFactory.CreateClient("CommerceService");
+            using var res = await client.PatchAsJsonAsync(
+                $"/api/commerce/maintenance-tickets/{ticketId}/mark-billed",
+                new { invoiceId });
+            return res.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public async Task<string?> GetTenantEmailByContractAsync(long contractId)
+    {
+        try
+        {
+            var client = _httpClientFactory.CreateClient("ContractService");
+            using var res = await client.GetAsync($"/api/contracts/{contractId}");
+            if (!res.IsSuccessStatusCode) return null;
+            var wrapper = await res.Content.ReadFromJsonAsync<ApiResponse<ExternalContractDto>>();
+            return wrapper?.Data?.Tenant?.Email;
+        }
+        catch
+        {
+            return null;
+        }
     }
 }

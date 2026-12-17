@@ -26,431 +26,201 @@ public class BillingController : Controller
         _contractBaseUrl = configuration["ServiceUrls:ContractService"] ?? "http://localhost:5003";
     }
 
-    private HttpClient CreateAuthorizedClient()
+    private string? AccessToken => HttpContext.Session.GetString("AccessToken");
+    private string CurrentRole => HttpContext.Session.GetString("Role") ?? string.Empty;
+    private bool IsLoggedIn => !string.IsNullOrEmpty(AccessToken);
+    private bool IsManager => CurrentRole is "ADMIN" or "LANDLORD";
+
+    private IActionResult? RequireManager() =>
+        !IsLoggedIn ? RedirectToAction("Login", "Auth") : (!IsManager ? RedirectToAction("AccessDenied", "Auth") : null);
+
+    private HttpClient CreateClient(string? baseUrl = null)
     {
         var client = _httpClientFactory.CreateClient();
-        client.BaseAddress = new Uri(_billingBaseUrl);
-        var token = HttpContext.Session.GetString("AccessToken");
-        if (!string.IsNullOrEmpty(token))
-        {
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        }
+        client.BaseAddress = new Uri(baseUrl ?? _billingBaseUrl);
+        if (!string.IsNullOrEmpty(AccessToken))
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", AccessToken);
         return client;
     }
 
-    private async Task<List<ExternalRoomOptionViewModel>> FetchRoomsAsync()
+    private static async Task<T?> GetDataAsync<T>(HttpClient client, string url) where T : class
+    {
+        using var resp = await client.GetAsync(url);
+        if (!resp.IsSuccessStatusCode) return null;
+        var wrapper = await resp.Content.ReadFromJsonAsync<ApiResponse<T>>();
+        return wrapper?.Data;
+    }
+
+    private async Task<IActionResult> SendActionAsync(Func<HttpClient, Task<HttpResponseMessage>> call, string failMsg, string redirect)
+    {
+        if (RequireManager() is { } denied) return denied;
+        try
+        {
+            using var client = CreateClient();
+            using var resp = await call(client);
+            var result = await resp.Content.ReadFromJsonAsync<ApiResponse<object>>();
+            TempData[resp.IsSuccessStatusCode && result?.Success == true ? "SuccessMessage" : "ErrorMessage"] = result?.Message ?? failMsg;
+        }
+        catch { TempData["ErrorMessage"] = "Lỗi kết nối Billing Service (:5004)."; }
+        return RedirectToAction(redirect);
+    }
+
+    private async Task LoadRoomAndContractsAsync(BillingPageViewModel model)
     {
         try
         {
-            using var client = CreateAuthorizedClient();
-            client.BaseAddress = new Uri(_roomBaseUrl);
-            var res = await client.GetAsync("/api/rooms");
-            if (res.IsSuccessStatusCode)
-            {
-                var wrapper = await res.Content.ReadFromJsonAsync<ApiResponse<RoomGridWrapper>>();
-                return wrapper?.Data?.Rooms ?? new();
-            }
+            using var roomClient = CreateClient(_roomBaseUrl);
+            model.Rooms = (await GetDataAsync<RoomGridWrapper>(roomClient, "/api/rooms"))?.Rooms ?? new();
         }
         catch { }
-        return new();
-    }
 
-    private async Task<List<ExternalContractOptionViewModel>> FetchActiveContractsAsync()
-    {
         try
         {
-            using var client = CreateAuthorizedClient();
-            client.BaseAddress = new Uri(_contractBaseUrl);
-            var res = await client.GetAsync("/api/contracts?status=ACTIVE");
-            if (res.IsSuccessStatusCode)
-            {
-                var wrapper = await res.Content.ReadFromJsonAsync<ApiResponse<List<ExternalContractOptionViewModel>>>();
-                return wrapper?.Data ?? new();
-            }
+            using var ctClient = CreateClient(_contractBaseUrl);
+            model.ActiveContracts = await GetDataAsync<List<ExternalContractOptionViewModel>>(ctClient, "/api/contracts?status=ACTIVE") ?? new();
         }
         catch { }
-        return new();
     }
 
-    private class RoomGridWrapper
-    {
-        public List<ExternalRoomOptionViewModel> Rooms { get; set; } = new();
-    }
+    private class RoomGridWrapper { public List<ExternalRoomOptionViewModel> Rooms { get; set; } = new(); }
 
-    [HttpGet("/Billing")]
-    [HttpGet("/Billing/Index")]
-    public Task<IActionResult> Index(string? tab = null, int? month = null, int? year = null, string? status = null)
-    {
-        if (tab == "meters")
-            return Meters(month, year);
+    [HttpGet("/Billing"), HttpGet("/Billing/Index")]
+    public Task<IActionResult> Index(string? tab = null, int? month = null, int? year = null, string? status = null, long? roomId = null) =>
+        tab == "meters" ? Meters(month, year) : Invoices(month, year, status, roomId);
 
-        return Invoices(month, year, status);
-    }
-
-    // ==================== TRANG 1: GHI CHỈ SỐ ĐIỆN - NƯỚC ====================
     [HttpGet("/Billing/Meters")]
     public async Task<IActionResult> Meters(int? month = null, int? year = null)
     {
-        var token = HttpContext.Session.GetString("AccessToken");
-        if (string.IsNullOrEmpty(token)) return RedirectToAction("Login", "Auth");
-
-        var role = HttpContext.Session.GetString("Role") ?? "TENANT";
-        if (role != "ADMIN" && role != "LANDLORD") return RedirectToAction(nameof(Invoices));
+        if (!IsLoggedIn) return RedirectToAction("Login", "Auth");
+        if (!IsManager) return RedirectToAction(nameof(Invoices));
 
         ViewData["Title"] = "Ghi chỉ số Điện - Nước";
-        var model = new BillingPageViewModel
-        {
-            ActiveTab = "meters",
-            CurrentRole = role,
-            FilterMonth = month,
-            FilterYear = year
-        };
-
+        var model = new BillingPageViewModel { ActiveTab = "meters", CurrentRole = CurrentRole, FilterMonth = month, FilterYear = year };
         try
         {
-            using var client = CreateAuthorizedClient();
-
+            using var client = CreateClient();
             var q = new List<string>();
             if (month.HasValue) q.Add($"month={month.Value}");
             if (year.HasValue) q.Add($"year={year.Value}");
             var query = q.Count > 0 ? "?" + string.Join("&", q) : "";
 
-            var meterResp = await client.GetAsync("/api/meter-readings" + query);
-            if (meterResp.IsSuccessStatusCode)
-            {
-                var meterResult = await meterResp.Content.ReadFromJsonAsync<ApiResponse<List<MeterReadingViewModel>>>();
-                model.MeterReadings = meterResult?.Data ?? new();
-            }
-
-            var invResp = await client.GetAsync("/api/invoices");
-            if (invResp.IsSuccessStatusCode)
-            {
-                var invResult = await invResp.Content.ReadFromJsonAsync<ApiResponse<List<InvoiceViewModel>>>();
-                model.Invoices = invResult?.Data ?? new();
-            }
+            model.MeterReadings = await GetDataAsync<List<MeterReadingViewModel>>(client, "/api/meter-readings" + query) ?? new();
+            model.Invoices = await GetDataAsync<List<InvoiceViewModel>>(client, "/api/invoices") ?? new();
         }
-        catch (Exception)
-        {
-            TempData["ErrorMessage"] = "Không thể kết nối đến Billing Service (:5004).";
-        }
+        catch { TempData["ErrorMessage"] = "Không thể kết nối đến Billing Service (:5004)."; }
 
-        model.Rooms = await FetchRoomsAsync();
-        model.ActiveContracts = await FetchActiveContractsAsync();
+        await LoadRoomAndContractsAsync(model);
         return View("Meters", model);
     }
 
-    // ==================== TRANG 2: HÓA ĐƠN & VIETQR ====================
     [HttpGet("/Billing/Invoices")]
-    public async Task<IActionResult> Invoices(int? month = null, int? year = null, string? status = null)
+    public async Task<IActionResult> Invoices(int? month = null, int? year = null, string? status = null, long? roomId = null)
     {
-        var token = HttpContext.Session.GetString("AccessToken");
-        if (string.IsNullOrEmpty(token)) return RedirectToAction("Login", "Auth");
-
-        var role = HttpContext.Session.GetString("Role") ?? "TENANT";
-        var isManager = role == "ADMIN" || role == "LANDLORD";
+        if (!IsLoggedIn) return RedirectToAction("Login", "Auth");
 
         ViewData["Title"] = "Hóa đơn & Thanh toán VietQR";
         var model = new BillingPageViewModel
         {
             ActiveTab = "invoices",
-            CurrentRole = role,
+            CurrentRole = CurrentRole,
             FilterMonth = month,
             FilterYear = year,
-            FilterStatus = status
+            FilterStatus = status,
+            FilterRoomId = roomId
         };
 
         try
         {
-            using var client = CreateAuthorizedClient();
-
+            using var client = CreateClient();
             var q = new List<string>();
             if (month.HasValue) q.Add($"month={month.Value}");
             if (year.HasValue) q.Add($"year={year.Value}");
-            if (!string.IsNullOrWhiteSpace(status)) q.Add($"status={status}");
+            if (!string.IsNullOrWhiteSpace(status)) q.Add($"status={Uri.EscapeDataString(status)}");
+            if (roomId.HasValue && roomId.Value > 0) q.Add($"roomId={roomId.Value}");
             var query = q.Count > 0 ? "?" + string.Join("&", q) : "";
 
-            var invResp = await client.GetAsync("/api/invoices" + query);
-            if (invResp.IsSuccessStatusCode)
+            model.Invoices = await GetDataAsync<List<InvoiceViewModel>>(client, "/api/invoices" + query) ?? new();
+            if (IsManager)
             {
-                var invResult = await invResp.Content.ReadFromJsonAsync<ApiResponse<List<InvoiceViewModel>>>();
-                model.Invoices = invResult?.Data ?? new();
-            }
-
-            if (isManager)
-            {
-                var meterResp = await client.GetAsync("/api/meter-readings");
-                if (meterResp.IsSuccessStatusCode)
-                {
-                    var meterResult = await meterResp.Content.ReadFromJsonAsync<ApiResponse<List<MeterReadingViewModel>>>();
-                    model.MeterReadings = meterResult?.Data ?? new();
-                }
+                model.MeterReadings = await GetDataAsync<List<MeterReadingViewModel>>(client, "/api/meter-readings") ?? new();
+                model.ReminderLogs = await GetDataAsync<List<InvoiceReminderLogViewModel>>(client, "/api/invoices/reminder-logs") ?? new();
+                if (CurrentRole == "LANDLORD")
+                    model.BankAccount = await GetDataAsync<LandlordBankAccountViewModel>(client, "/api/billing/bank-account");
             }
         }
-        catch (Exception)
-        {
-            TempData["ErrorMessage"] = "Không thể kết nối đến Billing Service (:5004).";
-        }
+        catch { TempData["ErrorMessage"] = "Không thể kết nối đến Billing Service (:5004)."; }
 
-        if (isManager)
-        {
-            model.Rooms = await FetchRoomsAsync();
-            model.ActiveContracts = await FetchActiveContractsAsync();
-        }
-
+        if (IsManager) await LoadRoomAndContractsAsync(model);
         return View("Invoices", model);
     }
 
-    // ==================== CRUD CHỈ SỐ ĐIỆN NƯỚC ====================
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> RecordMeter(long roomId, string roomCode, int billingMonth, int billingYear, int electricityOld, int electricityNew, int waterOld, int waterNew)
-    {
-        try
-        {
-            using var client = CreateAuthorizedClient();
-            var resp = await client.PostAsJsonAsync("/api/meter-readings", new
-            {
-                roomId,
-                roomCode,
-                billingMonth,
-                billingYear,
-                electricityOld,
-                electricityNew,
-                waterOld,
-                waterNew
-            });
-            var result = await resp.Content.ReadFromJsonAsync<ApiResponse<object>>();
-            TempData[resp.IsSuccessStatusCode && result?.Success == true ? "SuccessMessage" : "ErrorMessage"] =
-                result?.Message ?? "Ghi chỉ số thất bại.";
-        }
-        catch (Exception)
-        {
-            TempData["ErrorMessage"] = "Lỗi kết nối Billing Service (:5004).";
-        }
-        return RedirectToAction(nameof(Meters));
-    }
+    // ==================== CHỈ SỐ ĐIỆN NƯỚC ====================
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> RecordMeter(long roomId, string roomCode, int billingMonth, int billingYear, int electricityOld, int electricityNew, int waterOld, int waterNew) =>
+        SendActionAsync(c => c.PostAsJsonAsync("/api/meter-readings", new { roomId, roomCode, billingMonth, billingYear, electricityOld, electricityNew, waterOld, waterNew }), "Ghi chỉ số thất bại.", nameof(Meters));
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdateMeter(long id, int electricityOld, int electricityNew, int waterOld, int waterNew)
-    {
-        try
-        {
-            using var client = CreateAuthorizedClient();
-            var resp = await client.PutAsJsonAsync($"/api/meter-readings/{id}", new
-            {
-                electricityOld,
-                electricityNew,
-                waterOld,
-                waterNew
-            });
-            var result = await resp.Content.ReadFromJsonAsync<ApiResponse<object>>();
-            TempData[resp.IsSuccessStatusCode && result?.Success == true ? "SuccessMessage" : "ErrorMessage"] =
-                result?.Message ?? "Cập nhật chỉ số thất bại.";
-        }
-        catch (Exception)
-        {
-            TempData["ErrorMessage"] = "Lỗi kết nối Billing Service (:5004).";
-        }
-        return RedirectToAction(nameof(Meters));
-    }
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> UpdateMeter(long id, int electricityOld, int electricityNew, int waterOld, int waterNew) =>
+        SendActionAsync(c => c.PutAsJsonAsync($"/api/meter-readings/{id}", new { electricityOld, electricityNew, waterOld, waterNew }), "Cập nhật chỉ số thất bại.", nameof(Meters));
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeleteMeter(long id)
-    {
-        try
-        {
-            using var client = CreateAuthorizedClient();
-            var resp = await client.DeleteAsync($"/api/meter-readings/{id}");
-            var result = await resp.Content.ReadFromJsonAsync<ApiResponse<object>>();
-            TempData[resp.IsSuccessStatusCode && result?.Success == true ? "SuccessMessage" : "ErrorMessage"] =
-                result?.Message ?? "Xóa chỉ số thất bại.";
-        }
-        catch (Exception)
-        {
-            TempData["ErrorMessage"] = "Lỗi kết nối Billing Service (:5004).";
-        }
-        return RedirectToAction(nameof(Meters));
-    }
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> DeleteMeter(long id) =>
+        SendActionAsync(c => c.DeleteAsync($"/api/meter-readings/{id}"), "Xóa chỉ số thất bại.", nameof(Meters));
 
-    // ==================== CRUD HÓA ĐƠN & THANH TOÁN ====================
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> GenerateInvoice(long roomId, string roomCode, string tenantName, long? tenantUserId, int billingMonth, int billingYear, decimal monthlyRent, decimal electricityUnitPrice, decimal waterUnitPrice, decimal serviceCharge, string? notes)
-    {
-        try
-        {
-            using var client = CreateAuthorizedClient();
-            var resp = await client.PostAsJsonAsync("/api/invoices/generate", new
-            {
-                roomId,
-                roomCode,
-                tenantName,
-                tenantUserId,
-                billingMonth,
-                billingYear,
-                monthlyRent,
-                electricityUnitPrice,
-                waterUnitPrice,
-                serviceCharge,
-                notes
-            });
-            var result = await resp.Content.ReadFromJsonAsync<ApiResponse<object>>();
-            TempData[resp.IsSuccessStatusCode && result?.Success == true ? "SuccessMessage" : "ErrorMessage"] =
-                result?.Message ?? "Lập hóa đơn thất bại.";
-        }
-        catch (Exception)
-        {
-            TempData["ErrorMessage"] = "Lỗi kết nối Billing Service (:5004).";
-        }
-        return RedirectToAction(nameof(Invoices));
-    }
+    // ==================== HÓA ĐƠN, THANH TOÁN, WEBHOOK, NHẮC NỢ & STK ====================
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> GenerateInvoice(long roomId, string roomCode, string tenantName, long? tenantUserId, int billingMonth, int billingYear, decimal monthlyRent, decimal electricityUnitPrice, decimal waterUnitPrice, decimal serviceCharge, string? notes) =>
+        SendActionAsync(c => c.PostAsJsonAsync("/api/invoices/generate", new { roomId, roomCode, tenantName, tenantUserId, billingMonth, billingYear, monthlyRent, electricityUnitPrice, waterUnitPrice, serviceCharge, notes }), "Lập hóa đơn thất bại.", nameof(Invoices));
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> GenerateBatchInvoices(int billingMonth, int billingYear, decimal defaultMonthlyRent, decimal defaultElectricityUnitPrice, decimal defaultWaterUnitPrice, decimal defaultServiceCharge, string? notes)
-    {
-        try
-        {
-            using var client = CreateAuthorizedClient();
-            var resp = await client.PostAsJsonAsync("/api/invoices/generate-batch", new
-            {
-                billingMonth,
-                billingYear,
-                defaultMonthlyRent,
-                defaultElectricityUnitPrice,
-                defaultWaterUnitPrice,
-                defaultServiceCharge,
-                notes
-            });
-            var result = await resp.Content.ReadFromJsonAsync<ApiResponse<object>>();
-            TempData[resp.IsSuccessStatusCode && result?.Success == true ? "SuccessMessage" : "ErrorMessage"] =
-                result?.Message ?? "Lập hóa đơn hàng loạt thất bại.";
-        }
-        catch (Exception)
-        {
-            TempData["ErrorMessage"] = "Lỗi kết nối Billing Service (:5004).";
-        }
-        return RedirectToAction(nameof(Invoices));
-    }
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> GenerateBatchInvoices(int billingMonth, int billingYear, decimal defaultMonthlyRent, decimal defaultElectricityUnitPrice, decimal defaultWaterUnitPrice, decimal defaultServiceCharge, string? notes) =>
+        SendActionAsync(c => c.PostAsJsonAsync("/api/invoices/generate-batch", new { billingMonth, billingYear, defaultMonthlyRent, defaultElectricityUnitPrice, defaultWaterUnitPrice, defaultServiceCharge, notes }), "Lập hóa đơn hàng loạt thất bại.", nameof(Invoices));
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdateInvoice(long id, decimal serviceCharge, string? notes)
-    {
-        try
-        {
-            using var client = CreateAuthorizedClient();
-            var resp = await client.PutAsJsonAsync($"/api/invoices/{id}", new { serviceCharge, notes });
-            var result = await resp.Content.ReadFromJsonAsync<ApiResponse<object>>();
-            TempData[resp.IsSuccessStatusCode && result?.Success == true ? "SuccessMessage" : "ErrorMessage"] =
-                result?.Message ?? "Cập nhật hóa đơn thất bại.";
-        }
-        catch (Exception)
-        {
-            TempData["ErrorMessage"] = "Lỗi kết nối Billing Service (:5004).";
-        }
-        return RedirectToAction(nameof(Invoices));
-    }
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> UpdateInvoice(long id, decimal serviceCharge, string? notes) =>
+        SendActionAsync(c => c.PutAsJsonAsync($"/api/invoices/{id}", new { serviceCharge, notes }), "Cập nhật hóa đơn thất bại.", nameof(Invoices));
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeleteInvoice(long id)
-    {
-        try
-        {
-            using var client = CreateAuthorizedClient();
-            var resp = await client.DeleteAsync($"/api/invoices/{id}");
-            var result = await resp.Content.ReadFromJsonAsync<ApiResponse<object>>();
-            TempData[resp.IsSuccessStatusCode && result?.Success == true ? "SuccessMessage" : "ErrorMessage"] =
-                result?.Message ?? "Xóa hóa đơn thất bại.";
-        }
-        catch (Exception)
-        {
-            TempData["ErrorMessage"] = "Lỗi kết nối Billing Service (:5004).";
-        }
-        return RedirectToAction(nameof(Invoices));
-    }
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> DeleteInvoice(long id) =>
+        SendActionAsync(c => c.DeleteAsync($"/api/invoices/{id}"), "Xóa hóa đơn thất bại.", nameof(Invoices));
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> PayInvoice(long invoiceId, decimal amount, string paymentMethod, string? notes, string? idempotencyKey)
-    {
-        try
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> PayInvoice(long invoiceId, decimal amount, string paymentMethod, string? notes, string? idempotencyKey) =>
+        SendActionAsync(c =>
         {
-            using var client = CreateAuthorizedClient();
-            var key = string.IsNullOrWhiteSpace(idempotencyKey) ? Guid.NewGuid().ToString("N") : idempotencyKey;
+            var req = new HttpRequestMessage(HttpMethod.Post, "/api/payments") { Content = JsonContent.Create(new { invoiceId, amount, paymentMethod, notes }) };
+            req.Headers.Add("IdempotencyKey", string.IsNullOrWhiteSpace(idempotencyKey) ? Guid.NewGuid().ToString("N") : idempotencyKey);
+            return c.SendAsync(req);
+        }, "Ghi nhận thanh toán thất bại.", nameof(Invoices));
 
-            using var req = new HttpRequestMessage(HttpMethod.Post, "/api/payments")
-            {
-                Content = JsonContent.Create(new { invoiceId, amount, paymentMethod, notes })
-            };
-            req.Headers.Add("IdempotencyKey", key);
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> SimulateWebhook(long invoiceId, decimal? amount, string? transactionId) =>
+        SendActionAsync(c => c.PostAsJsonAsync("/api/payments/simulate-webhook", new { invoiceId, amount, transactionId }), "Mô phỏng webhook thất bại.", nameof(Invoices));
 
-            var resp = await client.SendAsync(req);
-            var result = await resp.Content.ReadFromJsonAsync<ApiResponse<object>>();
-            TempData[resp.IsSuccessStatusCode && result?.Success == true ? "SuccessMessage" : "ErrorMessage"] =
-                result?.Message ?? "Ghi nhận thanh toán thất bại.";
-        }
-        catch (Exception)
-        {
-            TempData["ErrorMessage"] = "Lỗi kết nối Billing Service (:5004).";
-        }
-        return RedirectToAction(nameof(Invoices));
-    }
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> SendReminder(long invoiceId, string? recipientEmail, string? customNote) =>
+        SendActionAsync(c => c.PostAsJsonAsync($"/api/invoices/{invoiceId}/remind", new { recipientEmail, customNote }), "Gửi nhắc nợ thất bại.", nameof(Invoices));
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> SaveBankAccount(string bankId, string accountNo, string accountName) =>
+        CurrentRole != "LANDLORD"
+            ? Task.FromResult<IActionResult>(IsLoggedIn ? RedirectToAction("AccessDenied", "Auth") : RedirectToAction("Login", "Auth"))
+            : SendActionAsync(c => c.PutAsJsonAsync("/api/billing/bank-account", new { bankId, accountNo, accountName }), "Lưu STK ngân hàng thất bại.", nameof(Invoices));
 
     [HttpGet("/Billing/PaymentHistory/{invoiceId:long}")]
     public async Task<IActionResult> GetPaymentHistory(long invoiceId)
     {
-        try
-        {
-            using var client = CreateAuthorizedClient();
-            var resp = await client.GetAsync($"/api/payments/invoice/{invoiceId}");
-            var content = await resp.Content.ReadAsStringAsync();
-            return Content(content, "application/json");
-        }
-        catch (Exception)
-        {
-            return Json(new { success = false, message = "Không tải được lịch sử thanh toán.", data = Array.Empty<object>() });
-        }
+        if (!IsLoggedIn) return Unauthorized(new { success = false, message = "Vui lòng đăng nhập." });
+        try { using var c = CreateClient(); return Content(await (await c.GetAsync($"/api/payments/invoice/{invoiceId}")).Content.ReadAsStringAsync(), "application/json"); }
+        catch { return Json(new { success = false, message = "Không tải được lịch sử thanh toán.", data = Array.Empty<object>() }); }
     }
+
     [HttpGet("/Billing/PreviousMeter")]
     public async Task<IActionResult> GetPreviousMeter(long roomId, int month, int year)
     {
-        try
-        {
-            using var client = CreateAuthorizedClient();
-            var resp = await client.GetAsync($"/api/meter-readings/room/{roomId}");
-            if (!resp.IsSuccessStatusCode)
-            {
-                return Json(new { success = false, message = $"Billing Service trả lỗi {(int)resp.StatusCode}", data = (object?)null });
-            }
-
-            var wrapper = await resp.Content.ReadFromJsonAsync<ApiResponse<List<MeterReadingViewModel>>>();
-            MeterReadingViewModel? prev = null;
-
-            if (wrapper?.Data != null)
-            {
-                foreach (var m in wrapper.Data)
-                {
-                    var isBefore = m.BillingYear < year || (m.BillingYear == year && m.BillingMonth < month);
-                    if (!isBefore) continue;
-
-                    if (prev == null ||
-                        m.BillingYear > prev.BillingYear ||
-                        (m.BillingYear == prev.BillingYear && m.BillingMonth > prev.BillingMonth))
-                    {
-                        prev = m;
-                    }
-                }
-            }
-
-            return Json(new { success = true, data = prev });
-        }
-        catch (Exception ex)
-        {
-            return Json(new { success = false, message = ex.Message, data = (object?)null });
-        }
+        if (!IsLoggedIn) return Unauthorized(new { success = false, message = "Vui lòng đăng nhập." });
+        if (!IsManager) return Forbid();
+        try { using var c = CreateClient(); return Content(await (await c.GetAsync($"/api/meter-readings/room/{roomId}/previous?month={month}&year={year}")).Content.ReadAsStringAsync(), "application/json"); }
+        catch (Exception ex) { return Json(new { success = false, message = ex.Message, data = (object?)null }); }
     }
 }
