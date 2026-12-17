@@ -33,7 +33,7 @@ public class BranchesController : ControllerBase
     }
 
     /// <summary>
-    /// Tìm chi nhánh gần trường ĐH / tọa độ trong bán kính radiusKm (công thức Haversine).
+    /// Tìm chi nhánh gần một tọa độ vị trí trong bán kính radiusKm (công thức Haversine).
     /// </summary>
     [HttpGet("nearby")]
     [AllowAnonymous]

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -13,20 +15,22 @@ namespace RentalManagement.Frontend.Controllers;
 public class RoomsController : Controller
 {
     private readonly BackendApiClient _apiClient;
+    private readonly IHttpClientFactory? _httpClientFactory;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
     };
 
-    public RoomsController(BackendApiClient apiClient)
+    public RoomsController(BackendApiClient apiClient, IHttpClientFactory? httpClientFactory = null)
     {
         _apiClient = apiClient;
+        _httpClientFactory = httpClientFactory;
     }
 
     [HttpGet("/Rooms/Map")]
     public IActionResult Map()
     {
-        ViewData["Title"] = "Bản Đồ Tìm Phòng Trọ Gần Trường ĐH";
+        ViewData["Title"] = "Bản Đồ Tìm Kiếm Phòng Trọ Theo Vị Trí";
         return View();
     }
 
@@ -42,10 +46,296 @@ public class RoomsController : Controller
         [FromQuery] double lng,
         [FromQuery] double radiusKm = 3)
     {
-        var latStr = lat.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var lngStr = lng.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var radStr = radiusKm.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var latStr = lat.ToString(CultureInfo.InvariantCulture);
+        var lngStr = lng.ToString(CultureInfo.InvariantCulture);
+        var radStr = radiusKm.ToString(CultureInfo.InvariantCulture);
         return await ProxyResponseAsync(() => _apiClient.GetAsync($"/api/branches/nearby?lat={latStr}&lng={lngStr}&radiusKm={radStr}"));
+    }
+
+    [HttpGet("/Rooms/Geocode")]
+    public async Task<IActionResult> Geocode([FromQuery] string? q)
+    {
+        var query = q?.Trim();
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return BadRequest(new ApiResponseDto<object>
+            {
+                Success = false,
+                StatusCode = 400,
+                Message = "Vui lòng nhập tên địa điểm hoặc địa chỉ cần tìm."
+            });
+        }
+
+        // Hỗ trợ nhập trực tiếp tọa độ dạng "lat, lng"
+        if (TryParseCoordinates(query, out var directLat, out var directLng))
+        {
+            var directResult = new[]
+            {
+                new
+                {
+                    displayName = $"Tọa độ ({directLat.ToString("F5", CultureInfo.InvariantCulture)}, {directLng.ToString("F5", CultureInfo.InvariantCulture)})",
+                    shortName = "Tọa độ đã nhập",
+                    lat = directLat,
+                    lng = directLng,
+                    type = "coordinates"
+                }
+            };
+            return Ok(new ApiResponseDto<object>
+            {
+                Success = true,
+                StatusCode = 200,
+                Message = "Đã xác định tọa độ.",
+                Data = directResult
+            });
+        }
+
+        if (_httpClientFactory == null)
+        {
+            return StatusCode(503, new ApiResponseDto<object>
+            {
+                Success = false,
+                StatusCode = 503,
+                Message = "Dịch vụ định vị địa điểm chưa sẵn sàng."
+            });
+        }
+
+        try
+        {
+            var encodedQuery = Uri.EscapeDataString(query);
+            var results = new List<object>();
+
+            try
+            {
+                var nominatimClient = _httpClientFactory.CreateClient("Geocoding");
+                results = await FetchNominatimResultsAsync(
+                    nominatimClient,
+                    $"search?format=jsonv2&addressdetails=1&limit=6&countrycodes=vn&accept-language=vi&q={encodedQuery}");
+
+                if (results.Count == 0)
+                {
+                    results = await FetchNominatimResultsAsync(
+                        nominatimClient,
+                        $"search?format=jsonv2&addressdetails=1&limit=6&accept-language=vi&q={encodedQuery}");
+                }
+            }
+            catch (Exception)
+            {
+                // Chuyển sang fallback Photon bên dưới
+            }
+
+            if (results.Count == 0)
+            {
+                var photonClient = _httpClientFactory.CreateClient("PhotonGeocoding");
+                results = await FetchPhotonResultsAsync(photonClient, $"api/?q={encodedQuery}&limit=6");
+            }
+
+            return Ok(new ApiResponseDto<object>
+            {
+                Success = true,
+                StatusCode = 200,
+                Message = results.Count > 0 ? $"Tìm thấy {results.Count} địa điểm phù hợp." : "Không tìm thấy địa điểm phù hợp.",
+                Data = results
+            });
+        }
+        catch (Exception)
+        {
+            return StatusCode(503, new ApiResponseDto<object>
+            {
+                Success = false,
+                StatusCode = 503,
+                Message = "Không thể kết nối dịch vụ bản đồ để xác định tọa độ địa điểm. Vui lòng thử lại sau."
+            });
+        }
+    }
+
+    [HttpGet("/Rooms/ReverseGeocode")]
+    public async Task<IActionResult> ReverseGeocode([FromQuery] double lat, [FromQuery] double lng)
+    {
+        if (lat < -90 || lat > 90 || lng < -180 || lng > 180)
+        {
+            return BadRequest(new ApiResponseDto<object>
+            {
+                Success = false,
+                StatusCode = 400,
+                Message = "Tọa độ GPS không hợp lệ."
+            });
+        }
+
+        var fallbackName = $"Vị trí của tôi ({lat.ToString("F5", CultureInfo.InvariantCulture)}, {lng.ToString("F5", CultureInfo.InvariantCulture)})";
+
+        if (_httpClientFactory == null)
+        {
+            return Ok(new ApiResponseDto<object>
+            {
+                Success = true,
+                StatusCode = 200,
+                Data = new { displayName = fallbackName, lat, lng }
+            });
+        }
+
+        try
+        {
+            var client = _httpClientFactory.CreateClient("Geocoding");
+            var latStr = lat.ToString(CultureInfo.InvariantCulture);
+            var lngStr = lng.ToString(CultureInfo.InvariantCulture);
+            using var resp = await client.GetAsync($"reverse?format=jsonv2&lat={latStr}&lon={lngStr}&accept-language=vi");
+            if (resp.IsSuccessStatusCode)
+            {
+                var content = await resp.Content.ReadAsStringAsync();
+                using var doc = JsonDocument.Parse(content);
+                if (doc.RootElement.TryGetProperty("display_name", out var displayProp))
+                {
+                    var displayName = displayProp.GetString();
+                    if (!string.IsNullOrWhiteSpace(displayName))
+                    {
+                        return Ok(new ApiResponseDto<object>
+                        {
+                            Success = true,
+                            StatusCode = 200,
+                            Data = new { displayName, lat, lng }
+                        });
+                    }
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // Fallback sang tọa độ khi dịch vụ reverse geocoding không khả dụng
+        }
+
+        return Ok(new ApiResponseDto<object>
+        {
+            Success = true,
+            StatusCode = 200,
+            Data = new { displayName = fallbackName, lat, lng }
+        });
+    }
+
+    private static bool TryParseCoordinates(string input, out double lat, out double lng)
+    {
+        lat = 0;
+        lng = 0;
+        var parts = input.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 2) return false;
+        if (!double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out lat)) return false;
+        if (!double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out lng)) return false;
+        return lat is >= -90 and <= 90 && lng is >= -180 and <= 180;
+    }
+
+    private static async Task<List<object>> FetchNominatimResultsAsync(HttpClient client, string relativeUrl)
+    {
+        var items = new List<object>();
+        using var resp = await client.GetAsync(relativeUrl);
+        if (!resp.IsSuccessStatusCode) return items;
+
+        var content = await resp.Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(content);
+        if (doc.RootElement.ValueKind != JsonValueKind.Array) return items;
+
+        foreach (var element in doc.RootElement.EnumerateArray())
+        {
+            var latStr = element.TryGetProperty("lat", out var latProp) ? latProp.GetString() : null;
+            var lonStr = element.TryGetProperty("lon", out var lonProp) ? lonProp.GetString() : null;
+            if (!double.TryParse(latStr, NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) ||
+                !double.TryParse(lonStr, NumberStyles.Float, CultureInfo.InvariantCulture, out var lng))
+            {
+                continue;
+            }
+
+            var displayName = element.TryGetProperty("display_name", out var dispProp)
+                ? dispProp.GetString() ?? string.Empty
+                : string.Empty;
+            var name = element.TryGetProperty("name", out var nameProp) ? nameProp.GetString() : null;
+            var shortName = !string.IsNullOrWhiteSpace(name)
+                ? name
+                : displayName.Split(',').FirstOrDefault()?.Trim() ?? displayName;
+            var type = element.TryGetProperty("type", out var typeProp) ? typeProp.GetString() ?? string.Empty : string.Empty;
+
+            items.Add(new
+            {
+                displayName,
+                shortName,
+                lat,
+                lng,
+                type
+            });
+        }
+
+        return items;
+    }
+
+    private static async Task<List<object>> FetchPhotonResultsAsync(HttpClient client, string relativeUrl)
+    {
+        var items = new List<object>();
+        using var resp = await client.GetAsync(relativeUrl);
+        if (!resp.IsSuccessStatusCode) return items;
+
+        var content = await resp.Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(content);
+        if (!doc.RootElement.TryGetProperty("features", out var features) || features.ValueKind != JsonValueKind.Array)
+        {
+            return items;
+        }
+
+        foreach (var feature in features.EnumerateArray())
+        {
+            if (!feature.TryGetProperty("geometry", out var geom) ||
+                !geom.TryGetProperty("coordinates", out var coords) ||
+                coords.ValueKind != JsonValueKind.Array ||
+                coords.GetArrayLength() < 2)
+            {
+                continue;
+            }
+
+            var lng = coords[0].GetDouble();
+            var lat = coords[1].GetDouble();
+
+            var parts = new List<string>();
+            var shortName = string.Empty;
+            var type = string.Empty;
+            if (feature.TryGetProperty("properties", out var props) && props.ValueKind == JsonValueKind.Object)
+            {
+                if (props.TryGetProperty("name", out var n) && !string.IsNullOrWhiteSpace(n.GetString()))
+                {
+                    shortName = n.GetString()!;
+                    parts.Add(shortName);
+                }
+                foreach (var field in new[] { "street", "district", "city", "county", "state", "country" })
+                {
+                    if (props.TryGetProperty(field, out var p) && !string.IsNullOrWhiteSpace(p.GetString()))
+                    {
+                        var val = p.GetString()!;
+                        if (!parts.Contains(val, StringComparer.OrdinalIgnoreCase))
+                        {
+                            parts.Add(val);
+                        }
+                    }
+                }
+                if (props.TryGetProperty("osm_value", out var t) && !string.IsNullOrWhiteSpace(t.GetString()))
+                {
+                    type = t.GetString()!;
+                }
+            }
+
+            var displayName = parts.Count > 0
+                ? string.Join(", ", parts)
+                : $"({lat.ToString("F5", CultureInfo.InvariantCulture)}, {lng.ToString("F5", CultureInfo.InvariantCulture)})";
+            if (string.IsNullOrWhiteSpace(shortName))
+            {
+                shortName = parts.FirstOrDefault() ?? displayName;
+            }
+
+            items.Add(new
+            {
+                displayName,
+                shortName,
+                lat,
+                lng,
+                type
+            });
+        }
+
+        return items;
     }
 
     [HttpPost("/Rooms/Reserve/{roomId:long}"), ValidateAntiForgeryToken]

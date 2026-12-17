@@ -1,5 +1,5 @@
 @{
-    ViewData["Title"] = "Bản Đồ Tìm Phòng Trọ Gần Trường ĐH";
+    ViewData["Title"] = "Bản Đồ Tìm Kiếm Phòng Trọ Theo Vị Trí";
     var isAuthenticated = !string.IsNullOrEmpty(Context.Session.GetString("AccessToken"));
     var role = Context.Session.GetString("Role") ?? string.Empty;
 }
@@ -14,7 +14,7 @@
     }
     .map-container-grid {
         display: grid;
-        grid-template-columns: 360px 1fr;
+        grid-template-columns: 370px 1fr;
         gap: 16px;
         min-height: 620px;
     }
@@ -41,6 +41,21 @@
     .branch-map-card:hover, .branch-map-card.active {
         border-color: #10b981;
         box-shadow: 0 4px 14px rgba(16, 185, 129, 0.12);
+    }
+    .branch-map-card.recommended {
+        border-color: #bbf7d0;
+        background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 42%);
+    }
+    .recommend-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 0.7rem;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 9999px;
+        background: #dcfce7;
+        color: #15803d;
     }
     #leafletMap {
         width: 100%;
@@ -77,6 +92,46 @@
         margin-top: 8px;
         background: #f8fafc;
     }
+    .location-search-wrapper {
+        position: relative;
+    }
+    .location-suggestions {
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        right: 0;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+        z-index: 1050;
+        max-height: 260px;
+        overflow-y: auto;
+        display: none;
+    }
+    .location-suggestions.show {
+        display: block;
+    }
+    .location-suggestion-item {
+        padding: 9px 12px;
+        cursor: pointer;
+        border-bottom: 1px solid #f1f5f9;
+        transition: background-color 0.12s ease;
+    }
+    .location-suggestion-item:last-child {
+        border-bottom: none;
+    }
+    .location-suggestion-item:hover {
+        background-color: #f0fdf4;
+    }
+    .gps-pulse-pin {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #2563eb;
+        border: 3px solid #ffffff;
+        box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.25), 0 2px 8px rgba(0, 0, 0, 0.3);
+    }
 </style>
 
 <div class="@(isAuthenticated ? "map-shell" : "container-fluid py-4 px-3 px-lg-4 map-shell")">
@@ -85,7 +140,7 @@
         <div class="d-flex flex-wrap justify-content-between align-items-center bg-white border rounded-3 px-3 py-2 shadow-sm">
             <div class="d-flex align-items-center gap-2">
                 <span class="badge bg-success rounded-pill px-2 py-1"><i class="bi bi-geo-alt-fill"></i></span>
-                <span class="fw-bold text-dark">Hệ Thống Tìm Phòng Trọ Sinh Viên - Quy Nhơn</span>
+                <span class="fw-bold text-dark">Hệ Thống Tìm Kiếm Phòng Trọ Theo Vị Trí</span>
             </div>
             <div class="d-flex gap-2">
                 <a href="/Auth/Login" class="btn btn-primary btn-sm">
@@ -97,9 +152,9 @@
 
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
-            <h3 class="fw-bold mb-1 text-slate-900">Bản đồ số tìm trọ gần trường Đại học</h3>
+            <h3 class="fw-bold mb-1 text-slate-900">Bản đồ tìm kiếm phòng trọ theo vị trí</h3>
             <p class="text-slate-500 mb-0 small">
-                Chọn trường đại học &amp; bán kính để tìm chi nhánh gần nhất, xem phòng trống thời gian thực và giữ chỗ 24h.
+                Tìm kiếm theo bất kỳ địa điểm nào (trường Đại học, bệnh viện, công ty, đường phố, địa chỉ cụ thể) hoặc dùng định vị GPS để xem phòng trống gần nhất.
             </p>
         </div>
         @if (isAuthenticated)
@@ -110,44 +165,125 @@
         }
     </div>
 
-    <!-- Bộ lọc trường ĐH & bán kính -->
+    <!-- Thanh tìm kiếm vị trí, định vị GPS & bán kính -->
     <div class="card border shadow-sm">
         <div class="card-body py-3">
-            <div class="row g-2 align-items-end">
-                <div class="col-md-5">
-                    <label class="form-label small fw-semibold mb-1">Mốc trường Đại học / Địa điểm</label>
-                    <select id="universitySelect" class="form-select form-select-sm" onchange="loadMapBranches()">
-                        <option value="13.7587,109.2185" data-name="Đại học Quy Nhơn" selected>Đại học Quy Nhơn (170 An Dương Vương)</option>
-                        <option value="13.7367,109.2089" data-name="Đại học Quang Trung">Đại học Quang Trung (Đào Tấn)</option>
-                        <option value="13.7652,109.2195" data-name="CĐ Kỹ thuật Công nghệ Quy Nhơn">CĐ Kỹ thuật Công nghệ Quy Nhơn</option>
-                        <option value="13.7525,109.2141" data-name="Bến xe Quy Nhơn">Bến xe Quy Nhơn</option>
-                        <option value="ALL" data-name="Tất cả khu vực">Tất cả chi nhánh (Không giới hạn bán kính)</option>
-                    </select>
+            <form id="locationSearchForm" onsubmit="handleLocationSearchSubmit(event)">
+                <div class="row g-2 align-items-end">
+                    <div class="col-lg-5 col-md-12">
+                        <label for="locationSearchInput" class="form-label small fw-semibold mb-1">
+                            Địa điểm tìm kiếm
+                        </label>
+                        <div class="location-search-wrapper">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-white text-muted">
+                                    <i class="bi bi-search"></i>
+                                </span>
+                                <input type="text"
+                                       id="locationSearchInput"
+                                       class="form-control"
+                                       autocomplete="off"
+                                       placeholder="Nhập tên địa điểm, trường ĐH, bệnh viện, công ty, đường phố hoặc địa chỉ..." />
+                                <button type="button"
+                                        id="clearLocationBtn"
+                                        class="btn btn-outline-secondary d-none"
+                                        title="Xóa địa điểm đang tìm"
+                                        onclick="resetToAllBranches()">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                                <button type="submit" id="searchLocationBtn" class="btn btn-success">
+                                    <i class="bi bi-geo-alt me-1"></i>Tìm
+                                </button>
+                            </div>
+                            <div id="locationSuggestions" class="location-suggestions" role="listbox" aria-label="Gợi ý địa điểm"></div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-2 col-md-4 col-sm-6">
+                        <label for="radiusSelect" class="form-label small fw-semibold mb-1">Bán kính tìm kiếm</label>
+                        <select id="radiusSelect" class="form-select form-select-sm" onchange="onRadiusChanged()">
+                            <option value="1">Trong vòng 1 km</option>
+                            <option value="2">Trong vòng 2 km</option>
+                            <option value="3" selected>Trong vòng 3 km</option>
+                            <option value="5">Trong vòng 5 km</option>
+                            <option value="10">Trong vòng 10 km</option>
+                            <option value="20">Trong vòng 20 km</option>
+                        </select>
+                    </div>
+
+                    <div class="col-lg-2 col-md-4 col-sm-6">
+                        <label for="maxPriceFilter" class="form-label small fw-semibold mb-1">Mức giá phòng</label>
+                        <select id="maxPriceFilter" class="form-select form-select-sm" onchange="renderBranchListAndPins()">
+                            <option value="">Tất cả mức giá</option>
+                            <option value="2000000">Dưới 2 triệu</option>
+                            <option value="3000000">Dưới 3 triệu</option>
+                            <option value="4000000">Dưới 4 triệu</option>
+                            <option value="5000000">Dưới 5 triệu</option>
+                        </select>
+                    </div>
+
+                    <div class="col-lg-3 col-md-4 d-flex gap-2 justify-content-lg-end align-items-center">
+                        <button type="button"
+                                id="gpsLocationBtn"
+                                class="btn btn-outline-primary btn-sm flex-grow-1 flex-lg-grow-0"
+                                onclick="useCurrentGpsLocation()">
+                            <i class="bi bi-crosshair me-1"></i>Vị trí của tôi (GPS)
+                        </button>
+                    </div>
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label small fw-semibold mb-1">Bán kính tìm kiếm</label>
-                    <select id="radiusSelect" class="form-select form-select-sm" onchange="loadMapBranches()">
-                        <option value="1">Trong vòng 1 km</option>
-                        <option value="2">Trong vòng 2 km</option>
-                        <option value="3" selected>Trong vòng 3 km</option>
-                        <option value="5">Trong vòng 5 km</option>
-                        <option value="10">Trong vòng 10 km</option>
-                    </select>
+            </form>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-2 border-top">
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" id="onlyAvailableFilter" onchange="renderBranchListAndPins()" />
+                        <label class="form-check-label small" for="onlyAvailableFilter">Chỉ hiện nhà trọ còn phòng trống</label>
+                    </div>
+                    <span class="small text-muted d-none d-md-inline">
+                        <i class="bi bi-info-circle me-1"></i>Mẹo: Nhấp trực tiếp lên bản đồ để chọn vị trí tâm tìm kiếm.
+                    </span>
                 </div>
-                <div class="col-md-4 d-flex gap-2 justify-content-md-end align-items-center">
+                <div class="d-flex align-items-center gap-2">
                     <span id="branchCountBadge" class="badge bg-light text-dark border px-3 py-2">Đang tải...</span>
-                    <button type="button" class="btn btn-success btn-sm" onclick="loadMapBranches()">
-                        <i class="bi bi-search me-1"></i>Tìm quanh đây
+                    <button type="button"
+                            id="showAllBranchesBtn"
+                            class="btn btn-light border btn-sm d-none"
+                            onclick="resetToAllBranches()">
+                        <i class="bi bi-globe2 me-1"></i>Xem tất cả
                     </button>
+                </div>
+            </div>
+
+            <!-- Thanh hiển thị tâm tìm kiếm đang áp dụng -->
+            <div id="activeLocationBanner" class="alert alert-primary py-2 px-3 small mb-0 mt-2 d-none">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <i id="activeLocationIcon" class="bi bi-geo-alt-fill me-1"></i>
+                        <strong>Tâm tìm kiếm:</strong> <span id="activeLocationLabel"></span>
+                        <span class="text-muted ms-1" id="activeLocationCoords"></span>
+                    </div>
+                    <span class="badge bg-primary" id="activeRadiusBadge"></span>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Grid: Danh sách bên trái + Bản đồ Leaflet bên phải -->
+    <!-- Grid: Danh sách gợi ý bên trái + Bản đồ Leaflet bên phải -->
     <div class="map-container-grid">
-        <div class="map-sidebar-list" id="branchListContainer">
-            <div class="text-center text-muted py-5 small">Đang tải danh sách chi nhánh...</div>
+        <div class="d-flex flex-column gap-2">
+            <div class="d-flex justify-content-between align-items-center gap-2 px-1">
+                <div class="fw-bold small text-dark" id="recommendationHeader">
+                    <i class="bi bi-stars text-success me-1"></i>Gợi ý nhà trọ phù hợp
+                </div>
+                <select id="sortBranchesSelect" class="form-select form-select-sm w-auto" onchange="renderBranchListAndPins()">
+                    <option value="recommended" selected>Gợi ý phù hợp nhất</option>
+                    <option value="nearest">Gần nhất</option>
+                    <option value="price_asc">Giá thấp nhất</option>
+                </select>
+            </div>
+            <div class="map-sidebar-list" id="branchListContainer">
+                <div class="text-center text-muted py-5 small">Đang tải danh sách nhà trọ...</div>
+            </div>
         </div>
         <div>
             <div id="leafletMap"></div>
@@ -248,11 +384,29 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
+    const DEFAULT_CENTER = [13.7587, 109.2185];
     let map;
     let markersLayer;
-    let uniLayer;
+    let centerLayer;
     let currentBranches = [];
+    let allBranchesCache = [];
+    let isShowingNearestFallback = false;
+    let selectedLocation = null; // { lat, lng, label, source: 'search' | 'gps' | 'map' }
+    let activeBranchId = null;
+    let suggestDebounceTimer = null;
     const markerById = {};
+
+    function calcDistanceKm(lat1, lon1, lat2, lon2) {
+        const R = 6371.0;
+        const toRad = d => d * Math.PI / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLon = toRad(lon2 - lon1);
+        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+            + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2))
+            * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        const c = 2 * Math.asin(Math.min(1.0, Math.sqrt(a)));
+        return Math.round(R * c * 100) / 100;
+    }
 
     function showMapToast(msg, isSuccess = true) {
         const toastEl = document.getElementById('mapToast');
@@ -273,49 +427,150 @@
     }
 
     function initMap() {
-        map = L.map('leafletMap').setView([13.7587, 109.2185], 14);
+        map = L.map('leafletMap').setView(DEFAULT_CENTER, 13);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
             attribution: '&copy; OpenStreetMap contributors'
         }).addTo(map);
-        uniLayer = L.layerGroup().addTo(map);
+        centerLayer = L.layerGroup().addTo(map);
         markersLayer = L.layerGroup().addTo(map);
+
+        map.on('click', async (e) => {
+            const { lat, lng } = e.latlng;
+            hideSuggestions();
+            let label = `Vị trí đã chọn (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+            try {
+                const res = await fetch(`/Rooms/ReverseGeocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`);
+                const payload = await res.json();
+                if (res.ok && payload.success && payload.data && payload.data.displayName) {
+                    label = payload.data.displayName;
+                }
+            } catch (_) {
+                // Giữ nhãn tọa độ mặc định
+            }
+            document.getElementById('locationSearchInput').value = label;
+            setSearchCenter(lat, lng, label, 'map');
+        });
+    }
+
+    function getSelectedRadiusKm() {
+        return Number(document.getElementById('radiusSelect').value || 3);
+    }
+
+    function getZoomForRadius(radiusKm) {
+        if (radiusKm <= 1) return 15;
+        if (radiusKm <= 2) return 14;
+        if (radiusKm <= 5) return 13;
+        if (radiusKm <= 10) return 12;
+        return 11;
+    }
+
+    function setSearchCenter(lat, lng, label, source = 'search') {
+        selectedLocation = { lat, lng, label, source };
+        document.getElementById('clearLocationBtn').classList.remove('d-none');
+        document.getElementById('showAllBranchesBtn').classList.remove('d-none');
+        updateActiveLocationBanner();
+        loadMapBranches();
+    }
+
+    function resetToAllBranches() {
+        selectedLocation = null;
+        activeBranchId = null;
+        document.getElementById('locationSearchInput').value = '';
+        document.getElementById('clearLocationBtn').classList.add('d-none');
+        document.getElementById('showAllBranchesBtn').classList.add('d-none');
+        document.getElementById('activeLocationBanner').classList.add('d-none');
+        hideSuggestions();
+        loadMapBranches();
+    }
+
+    function updateActiveLocationBanner() {
+        const banner = document.getElementById('activeLocationBanner');
+        if (!selectedLocation) {
+            banner.classList.add('d-none');
+            return;
+        }
+        const radiusKm = getSelectedRadiusKm();
+        const iconEl = document.getElementById('activeLocationIcon');
+        iconEl.className = selectedLocation.source === 'gps'
+            ? 'bi bi-crosshair me-1'
+            : 'bi bi-geo-alt-fill me-1';
+        document.getElementById('activeLocationLabel').textContent = selectedLocation.label;
+        document.getElementById('activeLocationCoords').textContent = `(${selectedLocation.lat.toFixed(5)}, ${selectedLocation.lng.toFixed(5)})`;
+        document.getElementById('activeRadiusBadge').textContent = `Bán kính ${radiusKm} km`;
+        banner.classList.remove('d-none');
+    }
+
+    function onRadiusChanged() {
+        if (selectedLocation) {
+            updateActiveLocationBanner();
+            loadMapBranches();
+        }
+    }
+
+    function renderCenterMarkerAndCircle() {
+        centerLayer.clearLayers();
+        if (!selectedLocation) return;
+
+        const { lat, lng, label, source } = selectedLocation;
+        const radiusKm = getSelectedRadiusKm();
+        const isGps = source === 'gps';
+
+        const centerIcon = isGps
+            ? L.divIcon({
+                className: 'gps-pin-wrapper',
+                html: `<div class="gps-pulse-pin"></div>`,
+                iconSize: [22, 22],
+                iconAnchor: [11, 11]
+            })
+            : L.divIcon({
+                className: 'location-center-pin',
+                html: `<div style="background:#4f46e5;color:#fff;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,0.35);font-size:15px;"><i class="bi bi-geo-alt-fill"></i></div>`,
+                iconSize: [32, 32],
+                iconAnchor: [16, 16]
+            });
+
+        const sourceText = isGps ? 'Vị trí hiện tại (GPS)' : 'Vị trí tìm kiếm';
+        L.marker([lat, lng], { icon: centerIcon })
+            .bindPopup(`<strong>${escapeHtml(sourceText)}</strong><br/><span class="small">${escapeHtml(label)}</span><br/><span class="text-muted small">Bán kính tìm kiếm: ${radiusKm} km</span>`)
+            .addTo(centerLayer);
+
+        L.circle([lat, lng], {
+            radius: radiusKm * 1000,
+            color: isGps ? '#2563eb' : '#4f46e5',
+            fillColor: isGps ? '#3b82f6' : '#6366f1',
+            fillOpacity: 0.08,
+            weight: 1.5,
+            dashArray: '5, 5'
+        }).addTo(centerLayer);
+
+        map.setView([lat, lng], getZoomForRadius(radiusKm));
+    }
+
+    async function ensureAllBranchesCache() {
+        if (allBranchesCache && allBranchesCache.length > 0) return allBranchesCache;
+        try {
+            const res = await fetch('/Rooms/MapBranches');
+            const payload = await res.json();
+            if (res.ok && payload.success) {
+                allBranchesCache = payload.data || [];
+            }
+        } catch (_) {
+            // Bỏ qua nếu không tải được
+        }
+        return allBranchesCache;
     }
 
     async function loadMapBranches() {
-        const uniSelect = document.getElementById('universitySelect');
-        const uniVal = uniSelect.value;
-        const uniName = uniSelect.options[uniSelect.selectedIndex].dataset.name || 'Mốc tìm kiếm';
-        const radiusKm = Number(document.getElementById('radiusSelect').value || 3);
-
-        uniLayer.clearLayers();
+        renderCenterMarkerAndCircle();
         markersLayer.clearLayers();
+        Object.keys(markerById).forEach(k => delete markerById[k]);
+        isShowingNearestFallback = false;
 
         let url = '/Rooms/MapBranches';
-        if (uniVal !== 'ALL') {
-            const [lat, lng] = uniVal.split(',').map(Number);
-            url = `/Rooms/NearbyBranches?lat=${lat}&lng=${lng}&radiusKm=${radiusKm}`;
-
-            const uniIcon = L.divIcon({
-                className: 'uni-pin',
-                html: `<div style="background:#4f46e5;color:#fff;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.3);font-weight:700;font-size:13px;">ĐH</div>`,
-                iconSize: [30, 30],
-                iconAnchor: [15, 15]
-            });
-            L.marker([lat, lng], { icon: uniIcon })
-                .bindPopup(`<strong>${escapeHtml(uniName)}</strong><br/><span class="text-muted small">Bán kính tìm kiếm: ${radiusKm} km</span>`)
-                .addTo(uniLayer);
-
-            L.circle([lat, lng], {
-                radius: radiusKm * 1000,
-                color: '#4f46e5',
-                fillColor: '#6366f1',
-                fillOpacity: 0.08,
-                weight: 1.5,
-                dashArray: '5, 5'
-            }).addTo(uniLayer);
-
-            map.setView([lat, lng], radiusKm <= 2 ? 15 : (radiusKm <= 5 ? 14 : 13));
+        if (selectedLocation) {
+            const radiusKm = getSelectedRadiusKm();
+            url = `/Rooms/NearbyBranches?lat=${encodeURIComponent(selectedLocation.lat)}&lng=${encodeURIComponent(selectedLocation.lng)}&radiusKm=${encodeURIComponent(radiusKm)}`;
         }
 
         try {
@@ -326,44 +581,143 @@
                 return;
             }
             currentBranches = payload.data || [];
+            if (!selectedLocation) {
+                allBranchesCache = currentBranches;
+            } else if (currentBranches.length === 0) {
+                // Tự động gợi ý các nhà trọ gần vị trí nhất nếu ngoài bán kính đã chọn
+                const all = await ensureAllBranchesCache();
+                if (all.length > 0) {
+                    currentBranches = all
+                        .filter(b => b.latitude != null && b.longitude != null)
+                        .map(b => ({
+                            ...b,
+                            distanceKm: calcDistanceKm(selectedLocation.lat, selectedLocation.lng, b.latitude, b.longitude)
+                        }))
+                        .sort((a, b) => a.distanceKm - b.distanceKm)
+                        .slice(0, 6);
+                    isShowingNearestFallback = currentBranches.length > 0;
+                }
+            }
+
             renderBranchListAndPins();
+
+            if (!selectedLocation && currentBranches.length > 0) {
+                const coords = currentBranches
+                    .filter(b => b.latitude != null && b.longitude != null)
+                    .map(b => [b.latitude, b.longitude]);
+                if (coords.length > 0) {
+                    map.fitBounds(coords, { padding: [40, 40], maxZoom: 15 });
+                }
+            }
         } catch (err) {
             showMapToast('Không thể kết nối máy chủ bản đồ.', false);
         }
     }
 
+    function getFilteredBranches() {
+        const onlyAvailable = document.getElementById('onlyAvailableFilter').checked;
+        const maxPriceVal = document.getElementById('maxPriceFilter').value;
+        const maxPrice = maxPriceVal ? Number(maxPriceVal) : null;
+        const sortBy = document.getElementById('sortBranchesSelect')?.value || 'recommended';
+
+        const filtered = currentBranches.filter(b => {
+            if (onlyAvailable && !(b.availableRoomsCount > 0)) {
+                return false;
+            }
+            if (maxPrice != null) {
+                if (b.minPrice == null || b.minPrice > maxPrice) {
+                    return false;
+                }
+            }
+            return true;
+        });
+
+        filtered.sort((a, b) => {
+            if (sortBy === 'nearest') {
+                return (a.distanceKm ?? 99999) - (b.distanceKm ?? 99999);
+            }
+            if (sortBy === 'price_asc') {
+                return (a.minPrice ?? Number.MAX_SAFE_INTEGER) - (b.minPrice ?? Number.MAX_SAFE_INTEGER);
+            }
+            // Mặc định: Gợi ý phù hợp nhất (ưu tiên còn phòng trống -> gần nhất -> giá thấp hơn)
+            const availDiff = (b.availableRoomsCount > 0 ? 1 : 0) - (a.availableRoomsCount > 0 ? 1 : 0);
+            if (availDiff !== 0) return availDiff;
+            const distDiff = (a.distanceKm ?? 99999) - (b.distanceKm ?? 99999);
+            if (Math.abs(distDiff) > 0.001) return distDiff;
+            return (a.minPrice ?? Number.MAX_SAFE_INTEGER) - (b.minPrice ?? Number.MAX_SAFE_INTEGER);
+        });
+
+        return filtered;
+    }
+
     function renderBranchListAndPins() {
         const listEl = document.getElementById('branchListContainer');
-        document.getElementById('branchCountBadge').textContent = `${currentBranches.length} chi nhánh phù hợp`;
+        const headerEl = document.getElementById('recommendationHeader');
+        markersLayer.clearLayers();
+        Object.keys(markerById).forEach(k => delete markerById[k]);
 
-        if (currentBranches.length === 0) {
-            listEl.innerHTML = `<div class="alert alert-light border text-center small py-4">Không tìm thấy chi nhánh nào trong bán kính này. Hãy thử tăng bán kính tìm kiếm.</div>`;
+        const filtered = getFilteredBranches();
+        document.getElementById('branchCountBadge').textContent = isShowingNearestFallback
+            ? `${filtered.length} gợi ý gần nhất`
+            : `${filtered.length} nhà trọ phù hợp`;
+
+        if (headerEl) {
+            headerEl.innerHTML = selectedLocation
+                ? `<i class="bi bi-stars text-success me-1"></i>Gợi ý nhà trọ phù hợp quanh vị trí`
+                : `<i class="bi bi-stars text-success me-1"></i>Gợi ý nhà trọ phù hợp`;
+        }
+
+        if (filtered.length === 0) {
+            const emptyHint = selectedLocation
+                ? 'Không tìm thấy nhà trọ phù hợp với bộ lọc hiện tại. Hãy thử tăng bán kính hoặc nới lỏng điều kiện lọc.'
+                : 'Không có nhà trọ nào phù hợp với điều kiện lọc hiện tại.';
+            listEl.innerHTML = `<div class="alert alert-light border text-center small py-4">${emptyHint}</div>`;
             return;
         }
 
         listEl.innerHTML = '';
-        currentBranches.forEach(b => {
+
+        if (isShowingNearestFallback && selectedLocation) {
+            const radiusKm = getSelectedRadiusKm();
+            const notice = document.createElement('div');
+            notice.className = 'alert alert-warning py-2 px-3 small mb-0';
+            notice.innerHTML = `<i class="bi bi-info-circle me-1"></i>Không có nhà trọ trong vòng <strong>${radiusKm} km</strong>. Hệ thống gợi ý các nhà trọ gần vị trí của bạn nhất:`;
+            listEl.appendChild(notice);
+        }
+
+        filtered.forEach((b, index) => {
             const hasAvail = b.availableRoomsCount > 0;
+            const isTopRecommended = hasAvail && index < 2;
             const priceText = (b.minPrice != null && b.maxPrice != null)
                 ? (b.minPrice === b.maxPrice ? formatVnd(b.minPrice) : `${formatVnd(b.minPrice)} - ${formatVnd(b.maxPrice)}`)
                 : 'Chưa có phòng trống';
-            const distText = b.distanceKm != null ? `<span class="badge bg-primary-subtle text-primary">${b.distanceKm} km</span>` : '';
+            const distText = b.distanceKm != null
+                ? `<span class="badge bg-primary-subtle text-primary text-nowrap"><i class="bi bi-signpost-2 me-1"></i>${b.distanceKm} km</span>`
+                : '';
+            const statusText = hasAvail
+                ? `${b.availableRoomsCount}/${b.totalRooms || b.availableRoomsCount} phòng trống`
+                : 'Hết phòng trống';
+            const recommendTag = isTopRecommended
+                ? `<div class="mb-1"><span class="recommend-badge"><i class="bi bi-star-fill"></i>${index === 0 ? 'Gợi ý phù hợp nhất' : 'Gợi ý phù hợp'}</span></div>`
+                : '';
 
             // Sidebar card
             const card = document.createElement('div');
-            card.className = 'branch-map-card';
+            card.className = `branch-map-card${isTopRecommended ? ' recommended' : ''}${activeBranchId === b.id ? ' active' : ''}`;
+            card.dataset.branchId = b.id;
             card.innerHTML = `
+                ${recommendTag}
                 <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
                     <div class="fw-bold text-dark">${escapeHtml(b.name)}</div>
                     ${distText}
                 </div>
                 <div class="small text-muted mb-1"><i class="bi bi-geo-alt me-1"></i>${escapeHtml(b.address)}</div>
                 ${b.landmark ? `<div class="small text-secondary mb-2">${escapeHtml(b.landmark)}</div>` : ''}
-                <div class="d-flex justify-content-between align-items-center">
+                <div class="d-flex justify-content-between align-items-center gap-2">
                     <span class="pin-badge ${hasAvail ? 'pin-badge-avail' : 'pin-badge-full'}">
-                        ${hasAvail ? `${b.availableRoomsCount} phòng trống` : 'Hết phòng trống'}
+                        ${statusText}
                     </span>
-                    <span class="small fw-semibold text-success">${priceText}</span>
+                    <span class="small fw-semibold text-success text-end">${priceText}</span>
                 </div>
             `;
             card.addEventListener('click', () => focusBranch(b.id));
@@ -372,11 +726,12 @@
             // Map marker
             if (b.latitude != null && b.longitude != null) {
                 const pinColor = hasAvail ? '#10b981' : '#64748b';
+                const pinText = hasAvail ? `${b.availableRoomsCount} trống` : 'Hết phòng';
                 const icon = L.divIcon({
                     className: 'branch-pin',
-                    html: `<div style="background:${pinColor};color:#fff;padding:3px 8px;border-radius:999px;font-weight:700;font-size:12px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);white-space:nowrap;">${b.availableRoomsCount} trống</div>`,
-                    iconSize: [70, 26],
-                    iconAnchor: [35, 13]
+                    html: `<div style="background:${pinColor};color:#fff;padding:3px 8px;border-radius:999px;font-weight:700;font-size:12px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);white-space:nowrap;">${pinText}</div>`,
+                    iconSize: [74, 26],
+                    iconAnchor: [37, 13]
                 });
 
                 const roomsHtml = (b.availableRooms && b.availableRooms.length > 0)
@@ -394,13 +749,16 @@
                             </div>
                         </div>
                     `).join('')
-                    : `<div class="small text-muted mt-2">Hiện chưa có phòng trống ở chi nhánh này.</div>`;
+                    : `<div class="small text-muted mt-2">Hiện chưa có phòng trống ở nhà trọ này.</div>`;
 
                 const popupHtml = `
                     <div>
                         <div class="fw-bold text-dark">${escapeHtml(b.name)}</div>
                         <div class="small text-muted">${escapeHtml(b.address)}</div>
-                        ${b.distanceKm != null ? `<div class="small text-primary fw-semibold mt-1">Cách mốc đã chọn: ${b.distanceKm} km</div>` : ''}
+                        <div class="small mt-1">
+                            <span class="pin-badge ${hasAvail ? 'pin-badge-avail' : 'pin-badge-full'}">${statusText}</span>
+                            ${b.distanceKm != null ? `<span class="text-primary fw-semibold ms-2">Cách vị trí tìm kiếm: ${b.distanceKm} km</span>` : ''}
+                        </div>
                         <div class="mt-2">${roomsHtml}</div>
                     </div>
                 `;
@@ -414,12 +772,174 @@
     }
 
     function focusBranch(branchId) {
+        activeBranchId = branchId;
+        document.querySelectorAll('.branch-map-card').forEach(el => {
+            el.classList.toggle('active', Number(el.dataset.branchId) === branchId);
+        });
         const b = currentBranches.find(x => x.id === branchId);
         const marker = markerById[branchId];
         if (b && b.latitude != null && b.longitude != null && marker) {
             map.setView([b.latitude, b.longitude], 16);
             marker.openPopup();
         }
+    }
+
+    function hideSuggestions() {
+        const box = document.getElementById('locationSuggestions');
+        box.classList.remove('show');
+        box.innerHTML = '';
+    }
+
+    function renderSuggestions(items) {
+        const box = document.getElementById('locationSuggestions');
+        if (!items || items.length === 0) {
+            hideSuggestions();
+            return;
+        }
+        box.innerHTML = '';
+        items.forEach(item => {
+            const div = document.createElement('div');
+            div.className = 'location-suggestion-item';
+            div.setAttribute('role', 'option');
+            div.innerHTML = `
+                <div class="fw-semibold small text-dark"><i class="bi bi-geo-alt text-success me-1"></i>${escapeHtml(item.shortName || item.displayName)}</div>
+                <div class="small text-muted text-truncate">${escapeHtml(item.displayName)}</div>
+            `;
+            div.addEventListener('click', () => {
+                document.getElementById('locationSearchInput').value = item.displayName;
+                hideSuggestions();
+                setSearchCenter(item.lat, item.lng, item.displayName, 'search');
+            });
+            box.appendChild(div);
+        });
+        box.classList.add('show');
+    }
+
+    async function fetchGeocode(query) {
+        const res = await fetch(`/Rooms/Geocode?q=${encodeURIComponent(query)}`);
+        const payload = await res.json();
+        if (!res.ok || !payload.success) {
+            throw new Error(payload.message || 'Không thể xác định tọa độ địa điểm.');
+        }
+        return payload.data || [];
+    }
+
+    function findLocalBranchFallback(query) {
+        const q = query.trim().toLowerCase();
+        if (!q || !allBranchesCache || allBranchesCache.length === 0) return null;
+        return allBranchesCache.find(b =>
+            b.latitude != null && b.longitude != null && (
+                (b.name && b.name.toLowerCase().includes(q)) ||
+                (b.address && b.address.toLowerCase().includes(q)) ||
+                (b.district && b.district.toLowerCase().includes(q)) ||
+                (b.landmark && b.landmark.toLowerCase().includes(q))
+            ));
+    }
+
+    async function handleLocationSearchSubmit(e) {
+        e.preventDefault();
+        const input = document.getElementById('locationSearchInput');
+        const query = input.value.trim();
+        if (!query) {
+            resetToAllBranches();
+            return;
+        }
+
+        const btn = document.getElementById('searchLocationBtn');
+        const originalHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang tìm...`;
+
+        try {
+            const results = await fetchGeocode(query);
+            if (results.length > 0) {
+                const top = results[0];
+                input.value = top.displayName;
+                if (results.length > 1) {
+                    renderSuggestions(results);
+                } else {
+                    hideSuggestions();
+                }
+                setSearchCenter(top.lat, top.lng, top.displayName, 'search');
+            } else {
+                const localMatch = findLocalBranchFallback(query);
+                if (localMatch) {
+                    hideSuggestions();
+                    setSearchCenter(localMatch.latitude, localMatch.longitude, `${localMatch.name} (${localMatch.address})`, 'search');
+                    showMapToast('Đã định vị theo dữ liệu địa chỉ nhà trọ trong hệ thống.', true);
+                } else {
+                    hideSuggestions();
+                    showMapToast('Không tìm thấy địa điểm phù hợp. Vui lòng nhập rõ hơn (kèm tên đường, quận/huyện hoặc tỉnh/thành).', false);
+                }
+            }
+        } catch (err) {
+            const localMatch = findLocalBranchFallback(query);
+            if (localMatch) {
+                hideSuggestions();
+                setSearchCenter(localMatch.latitude, localMatch.longitude, `${localMatch.name} (${localMatch.address})`, 'search');
+                showMapToast('Dịch vụ bản đồ trực tuyến tạm bận, đã định vị theo địa chỉ có sẵn.', true);
+            } else {
+                showMapToast(err.message || 'Không thể tìm kiếm địa điểm lúc này.', false);
+            }
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = originalHtml;
+        }
+    }
+
+    function useCurrentGpsLocation() {
+        if (!navigator.geolocation) {
+            showMapToast('Trình duyệt của bạn không hỗ trợ định vị GPS.', false);
+            return;
+        }
+
+        const gpsBtn = document.getElementById('gpsLocationBtn');
+        const originalHtml = gpsBtn.innerHTML;
+        gpsBtn.disabled = true;
+        gpsBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang định vị...`;
+        hideSuggestions();
+
+        navigator.geolocation.getCurrentPosition(
+            async (position) => {
+                const lat = position.coords.latitude;
+                const lng = position.coords.longitude;
+                let label = `Vị trí của tôi (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+
+                try {
+                    const res = await fetch(`/Rooms/ReverseGeocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`);
+                    const payload = await res.json();
+                    if (res.ok && payload.success && payload.data && payload.data.displayName) {
+                        label = payload.data.displayName;
+                    }
+                } catch (_) {
+                    // Fallback sang tọa độ GPS
+                }
+
+                document.getElementById('locationSearchInput').value = label;
+                setSearchCenter(lat, lng, label, 'gps');
+                showMapToast('Đã xác định vị trí GPS hiện tại của bạn.', true);
+                gpsBtn.disabled = false;
+                gpsBtn.innerHTML = originalHtml;
+            },
+            (error) => {
+                let msg = 'Không thể lấy vị trí GPS hiện tại.';
+                if (error.code === error.PERMISSION_DENIED) {
+                    msg = 'Bạn đã từ chối quyền truy cập vị trí. Vui lòng cấp quyền định vị cho trình duyệt để dùng GPS.';
+                } else if (error.code === error.POSITION_UNAVAILABLE) {
+                    msg = 'Không thể xác định tín hiệu vị trí hiện tại. Vui lòng kiểm tra GPS/mạng.';
+                } else if (error.code === error.TIMEOUT) {
+                    msg = 'Quá thời gian chờ định vị GPS. Vui lòng thử lại.';
+                }
+                showMapToast(msg, false);
+                gpsBtn.disabled = false;
+                gpsBtn.innerHTML = originalHtml;
+            },
+            {
+                enableHighAccuracy: true,
+                timeout: 10000,
+                maximumAge: 60000
+            }
+        );
     }
 
     function openReserveModal(roomId, roomCode) {
@@ -491,5 +1011,32 @@
     document.addEventListener('DOMContentLoaded', () => {
         initMap();
         loadMapBranches();
+
+        const searchInput = document.getElementById('locationSearchInput');
+        searchInput.addEventListener('input', () => {
+            const val = searchInput.value.trim();
+            document.getElementById('clearLocationBtn').classList.toggle('d-none', !val && !selectedLocation);
+
+            clearTimeout(suggestDebounceTimer);
+            if (val.length < 3) {
+                hideSuggestions();
+                return;
+            }
+            suggestDebounceTimer = setTimeout(async () => {
+                try {
+                    const results = await fetchGeocode(val);
+                    renderSuggestions(results);
+                } catch (_) {
+                    hideSuggestions();
+                }
+            }, 450);
+        });
+
+        document.addEventListener('click', (event) => {
+            const wrapper = document.querySelector('.location-search-wrapper');
+            if (wrapper && !wrapper.contains(event.target)) {
+                hideSuggestions();
+            }
+        });
     });
 </script>
