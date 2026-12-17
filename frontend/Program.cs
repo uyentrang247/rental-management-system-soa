@@ -24,6 +24,21 @@ builder.Services.AddHttpClient<BackendApiClient>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(120);
 });
+builder.Services.AddHttpClient("Geocoding", client =>
+{
+    client.BaseAddress = new Uri("https://nominatim.openstreetmap.org/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+    client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "RentalManagementSOA/1.0");
+    client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/json");
+    client.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "vi,en;q=0.8");
+});
+builder.Services.AddHttpClient("PhotonGeocoding", client =>
+{
+    client.BaseAddress = new Uri("https://photon.komoot.io/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+    client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "RentalManagementSOA/1.0");
+    client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/json");
+});
 
 var app = builder.Build();
 
