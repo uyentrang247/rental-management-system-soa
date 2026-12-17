@@ -1,0 +1,20 @@
+{
+  "run": "20261217-063725-07f569",
+  "mode": "NVIDIA evidence selection + verbatim child extraction",
+  "cases": [
+    {
+      "id": "Q18",
+      "question": "cọc",
+      "citedChunkIds": [
+        "doc2_v1_c006",
+        "doc2_v1_c007"
+      ],
+      "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 5. Chính sách đặt cọc, gia hạn và thanh lý trả phòng > 5.1. Tiền đặt cọc giữ chỗ và ký hợp đồng\n- **Đặt cọc giữ chỗ từ xa:** 500.000 VNĐ để giữ phòng tối đa 24 giờ. Nếu khách hủy giữ chỗ không lý do chính đáng thì không hoàn cọc giữ chỗ; nếu ký hợp đồng sẽ trừ thẳng vào tiền cọc thuê phòng.\n- **Tiền đặt cọc hợp đồng:** Bằng 01 tháng tiền phòng (ví dụ phòng 2.500.000 VNĐ thì cọc 2.500.000 VNĐ), đóng khi kích hoạt hợp đồng.\n\nNỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 5. Chính sách đặt cọc, gia hạn và thanh lý trả phòng > 5.2. Gia hạn và trả phòng đúng hạn\n- **Báo trước trả phòng:** Khách thuê phải thông báo cho chủ trọ trước tối thiểu **30 ngày** trước ngày dự kiến trả phòng.\n- **Hoàn trả tiền cọc:** Tiền cọc được hoàn lại **100%** trong vòng **03 ngày làm việc** sau khi hai bên ký biên bản bàn giao phòng, đối chiếu tài sản không hư hỏng và thanh toán đủ hóa đơn điện nước kỳ cuối.\n- **Trả phòng trước hạn hợp đồng:** Nếu khách tự ý chấm dứt hợp đồng trước thời hạn cam kết hoặc không báo trước đủ 30 ngày, tiền cọc sẽ không được hoàn lại (trừ trường hợp tìm được người sang nhượng hợp đồng hợp lệ được chủ trọ đồng ý).",
+      "supported": true,
+      "citationValid": true,
+      "guardAccepted": true,
+      "generationMs": 10961.5058,
+      "error": null
+    }
+  ]
+}

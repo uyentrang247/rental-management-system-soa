@@ -462,6 +462,32 @@ public class FullRagPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task DepositAnswerKeepsMultipleCompletePassagesWithoutFallback()
+    {
+        var policyText = await File.ReadAllTextAsync(
+            Path.Combine(AppContext.BaseDirectory, "Knowledge", "noi-quy-nha-tro-mau.md"));
+        await _ingestion.IngestTextAsync(0, null, "Nội quy mẫu 2026", "NOI_QUY",
+            "policy.md", policyText, "SYSTEM_PUBLIC", "test");
+        var (retrieved, _) = await _retriever.RetrieveAsync("cọc", null, null);
+        var evidence = retrieved.Where(c => c.Chunk.Content.Contains("5.1.") || c.Chunk.Content.Contains("5.2."))
+            .Take(2).ToArray();
+        Assert.Equal(2, evidence.Length);
+        var answer = string.Join("\n\n", evidence.Select(c => c.Chunk.Content));
+        using var http = new HttpClient(new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { response = System.Text.Json.JsonSerializer.Serialize(new
+            { supported = true, answer, cited_chunk_ids = evidence.Select(c => c.Chunk.ChunkKey).ToArray() }) })
+        }))) { BaseAddress = new Uri("http://ollama.test") };
+        var result = await BuildController(http).Ask(new("cọc"), default);
+        var data = result.Value!.Data!;
+        Assert.Equal(answer, data.Answer);
+        Assert.True(data.Verification!.Grounded);
+        Assert.True(data.Verification.NumericCheckPassed);
+        Assert.Equal(2, data.Sources.Count());
+        Assert.NotNull(data.MessageId);
+    }
+
+    [Fact]
     public async Task ValidGroundedAnswerPassesVerificationAndPersistsHistory()
     {
         var policyText = await File.ReadAllTextAsync(

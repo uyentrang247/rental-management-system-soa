@@ -51,11 +51,14 @@ public static class AnswerVerifier
         if (financial || policyPermission)
         {
             // An amount existing somewhere in a price table is insufficient: it must describe
-            // the same fee and conditions. Require the complete evidence passage; otherwise the
-            // controller returns the original evidence rather than an unchecked paraphrase.
+            // the same fee and conditions. Accept a complete passage, or the exact sequence
+            // of complete cited passages. Never accept a bag of numbers or sentence fragments.
             var claim = CanonicalText(answer);
-            if (claim.Length == 0 || !sources.Any(c =>
-                    string.Equals(CanonicalText(c.Content), claim, StringComparison.Ordinal)))
+            var completePassage = sources.Any(c =>
+                string.Equals(CanonicalText(c.Content), claim, StringComparison.Ordinal));
+            var completeCitedSequence = verified.Count > 1 && string.Equals(
+                CanonicalText(string.Join("\n\n", verified.Select(c => c.Content))), claim, StringComparison.Ordinal);
+            if (claim.Length == 0 || !(completePassage || completeCitedSequence))
                 return Fail("Nội dung chính sách chưa khớp nguyên văn điều kiện trong nguồn.", sources);
         }
         return new(true, true, sources, null);

@@ -82,3 +82,35 @@ context: CPU trung bình 57,30 giây; GPU lượt sau 20,32 giây, nhanh 2,82 l�
 lượt đầu có tải model gần 90 giây. API thật trả 200 sau 14,22 giây với nguồn
 FAQ-06 qua HybridRrf và fallback nguồn. 170 test RAG đạt.
 [Báo cáo chi tiết GPU và giới hạn](reports/2026-12-17-qwen3-gpu.md).
+
+
+## Đã chạy đủ 32 câu NVIDIA và so sánh Qwen 4B
+
+Run NVIDIA `20261217-053542-265f65`, 32/32 context khớp Qwen, không lỗi và
+không fallback inference: correctness 28/32, faithfulness 29/32, relevance31/32;
+trung bình 1,13 giây. Qwen CPU 32 câu đúng29/32, trung bình49,46 giây. Trên ba
+câu có GPU baseline tương ứng: NVIDIA1,24 giây so với GPU20,32 giây. Prompt và
+output cap khác nhau theo provider; chưa có chấm độc lập. Xem
+[báo cáo cùng rubric và các giới hạn](reports/2026-12-17-nvidia-vs-qwen4b.md).
+
+
+## Hồi quy NVIDIA sau sửa ngày/đơn vị/giá gài
+
+32 + 11 câu đã chạy, không lỗi API, 193 test đạt. Bốn lỗi mục tiêu Q12/Q16/Q27/Q28
+đã sửa trong lượt chạy đầy đủ; còn sai diễn đạt và giao thức từ chối ở bộ bổ sung.
+Thinking tăng trung bình từ 1,13 lên 6,61 giây. Xem
+[bằng chứng và giới hạn](reports/2026-12-17-nvidia-financial-fixes.md).
+
+
+## Sửa diễn đạt và giao thức từ chối bằng trích đoạn
+
+196 test đạt. Hai run mới 32 + 11 câu, không lỗi API; 8/8 negative từ chối,
+35/35 positive chọn bằng chứng. 34/35 positive qua strict verifier; câu hỏi ngắn
+“cọc” còn dẫn nhiều đoạn nên cần fallback. Đây là đầu ra adapter trích nguồn,
+không phải lời văn thô NVIDIA. Xem [báo cáo và giới hạn](reports/2026-12-17-nvidia-extractive-regressions.md).
+
+
+## Câu cọc nhiều nguồn
+
+Đã sửa hậu kiểm chuỗi nguyên văn nhiều nguồn. 201 test đạt; Q18 gọi NVIDIA thật
+với 2 nguồn qua guard, không cần fallback. Xem [báo cáo riêng](reports/2026-12-17-deposit-multi-source.md).

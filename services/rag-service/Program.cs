@@ -95,6 +95,12 @@ builder.Services.AddHttpClient<GeminiLlmClient>(client =>
     client.BaseAddress = new Uri(builder.Configuration["Gemini:BaseUrl"] ?? "https://generativelanguage.googleapis.com");
     client.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Gemini:TimeoutSeconds", 25));
 });
+builder.Services.AddHttpClient<NvidiaLlmClient>(client =>
+{
+    var baseUrl = builder.Configuration["Nvidia:BaseUrl"] ?? "https://integrate.api.nvidia.com/v1/";
+    client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(Math.Clamp(builder.Configuration.GetValue("Nvidia:TimeoutSeconds", 25), 1, 120));
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<ILlmGenerator, CompositeLlmClient>();
 builder.Services.AddHttpClient<IEmbeddingClient, OllamaEmbeddingClient>(client =>
 {
@@ -105,6 +111,8 @@ builder.Services.AddHttpClient<IEmbeddingClient, OllamaEmbeddingClient>(client =
 builder.Services.AddScoped<DocumentIngestionService>();
 builder.Services.AddScoped<HybridRetriever>();
 builder.Services.AddHttpClient("RagHealth", client => client.Timeout = TimeSpan.FromSeconds(3));
+builder.Services.AddHttpClient("NvidiaHealth", client => client.Timeout = TimeSpan.FromSeconds(3))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<RagReadinessHealth>();
 builder.Services.AddScoped<ITenantScopeResolver, TenantScopeResolver>();
 

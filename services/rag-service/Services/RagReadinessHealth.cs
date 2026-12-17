@@ -29,6 +29,8 @@ public sealed class RagReadinessHealth(RagVectorStore store,IHttpClientFactory c
             var mode=(configuration["Llm:Provider"]??"Auto").Trim().ToLowerInvariant();
             var key=(configuration["Gemini:ApiKey"]??Environment.GetEnvironmentVariable("GEMINI_API_KEY")??"").Trim();
             var gemini=(mode is "auto" or "gemini") && key.Length>0 ? ProbeGemini(key,token) : Task.FromResult(false);
+            var nvidiaConfigured = NvidiaLlmClient.ResolveApiKey(configuration).Length > 0;
+            var nvidia = mode == "nvidia" && nvidiaConfigured ? ProbeNvidia(token) : Task.FromResult(false);
             int documents=0,chunks=0,embedded=0;
             var database="Available";
             try
@@ -37,15 +39,16 @@ public sealed class RagReadinessHealth(RagVectorStore store,IHttpClientFactory c
                 documents=stats.ActiveDocuments;chunks=stats.ActiveChunks;embedded=stats.EmbeddedChunks;
             }
             catch (Microsoft.Data.Sqlite.SqliteException) { database="Unavailable"; }
-            await Task.WhenAll(auth,contract,models,gemini);
+            await Task.WhenAll(auth,contract,models,gemini,nvidia);
             cancellationToken.ThrowIfCancellationRequested();
             var installed=await models;
             bool HasModel(string name)=>installed?.Any(n=>string.Equals(WithoutLatest(n),WithoutLatest(name),StringComparison.OrdinalIgnoreCase))==true;
             var local=HasModel(configuration["Ollama:Model"]??"qwen3:4b-instruct-2507-q4_K_M");
-            var cloud=await gemini;
-            var generation=mode switch {"ollama"=>local,"gemini"=>cloud,"auto"=>local||cloud,_=>false};
+            var cloud=mode=="nvidia" ? await nvidia : await gemini;
+            var generation=mode switch {"ollama"=>local,"gemini"=>cloud,"auto"=>local||cloud,"nvidia"=>local||cloud,_=>false};
             var embedding=HasModel(configuration["Ollama:EmbeddingModel"]??"bge-m3");
             var generationFailure=mode switch {
+                "nvidia" => nvidiaConfigured?"Unavailable":"NotConfigured",
                 "gemini" => key.Length==0?"NotConfigured":"Unavailable",
                 "ollama" => installed is null?"Unavailable":"MissingModel",
                 "auto" => key.Length>0||installed is null?"Unavailable":"MissingModel",
@@ -57,12 +60,13 @@ public sealed class RagReadinessHealth(RagVectorStore store,IHttpClientFactory c
                 ["generation"]=generation?"Available":generationFailure,
                 ["generationProbe"]="ModelMetadataOnly",
                 ["localGeneration"]=local?"ModelAvailable":installed is null?"Unavailable":"MissingModel",
-                ["cloudGeneration"]=mode=="ollama"?"NotUsed":key.Length==0?"NotConfigured":cloud?"ModelAccessible":"Unavailable",
+                ["nvidiaGeneration"]=mode!="nvidia"?"NotUsed":!nvidiaConfigured?"NotConfigured":cloud?"ModelAccessible":"Unavailable",
+                ["cloudGeneration"]=mode=="nvidia"?(!nvidiaConfigured?"NotConfigured":cloud?"ModelAccessible":"Unavailable"):mode=="ollama"?"NotUsed":key.Length==0?"NotConfigured":cloud?"ModelAccessible":"Unavailable",
                 ["embedding"]=embedding?"ModelAvailable":"Unavailable",
                 ["vectorCoverage"]=chunks>0&&embedded==chunks?"Complete":"SparseFallback"
             };
             var ready=database=="Available"&&chunks>0&&await auth&&await contract&&generation;
-            var status=!ready?"Unhealthy":!embedding||embedded<chunks||(mode=="auto"&&key.Length>0&&!cloud)?"Degraded":"Healthy";
+            var status=!ready?"Unhealthy":!embedding||embedded<chunks||(mode=="auto"&&key.Length>0&&!cloud)||(mode=="nvidia"&&!cloud)?"Degraded":"Healthy";
             cached=new("rag-service",status,ready,checks,documents,chunks,embedded);
             expires=DateTimeOffset.UtcNow.AddSeconds(5);
             return cached;
@@ -90,6 +94,23 @@ public sealed class RagReadinessHealth(RagVectorStore store,IHttpClientFactory c
             return body.GetProperty("models").EnumerateArray().Select(m=>m.GetProperty("name").GetString()??"").ToList();
         }
         catch(Exception e) when(e is HttpRequestException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException or UriFormatException) {return null;}
+    }
+    private async Task<bool> ProbeNvidia(CancellationToken token)
+    {
+        try
+        {
+            var endpoint = new Uri((configuration["Nvidia:BaseUrl"] ?? "https://integrate.api.nvidia.com/v1/").TrimEnd('/') + "/");
+            if (endpoint.Scheme != "https") return false;
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint, "models"));
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", NvidiaLlmClient.ResolveApiKey(configuration));
+            using var response = await clients.CreateClient("NvidiaHealth").SendAsync(request, token);
+            if (!response.IsSuccessStatusCode) return false;
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(token);
+            var model = configuration["Nvidia:Model"] ?? NvidiaLlmClient.DefaultModel;
+            return body.GetProperty("data").EnumerateArray().Any(m => m.GetProperty("id").GetString() == model);
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException
+            or KeyNotFoundException or InvalidOperationException or FormatException) { return false; }
     }
     private async Task<bool> ProbeGemini(string key,CancellationToken token)
     {

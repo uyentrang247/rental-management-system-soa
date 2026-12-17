@@ -5,7 +5,8 @@ namespace RentalManagement.Services.Rag.Services;
 
 /// <summary>
 /// Bộ điều phối LLM đa nhà cung cấp (Strategy + Graceful Fallback):
-/// - Llm:Provider = "Auto" (mặc định): Ưu tiên Gemini API (1-2s) nếu có Gemini:ApiKey, tự động fallback về Ollama local nếu lỗi mạng/quota.
+/// - Llm:Provider = "Nvidia": NVIDIA Nemotron, fallback về Ollama nếu thiếu key hoặc lỗi.
+/// - Llm:Provider = "Auto": Ưu tiên Gemini API (1-2s) nếu có Gemini:ApiKey, tự động fallback về Ollama local nếu lỗi mạng/quota.
 /// - Llm:Provider = "Gemini": Chỉ dùng Gemini API.
 /// - Llm:Provider = "Ollama": Chỉ dùng Ollama local (100% offline).
 /// </summary>
@@ -13,12 +14,14 @@ public class CompositeLlmClient(
     GeminiLlmClient gemini,
     OllamaClient ollama,
     IConfiguration configuration,
-    ILogger<CompositeLlmClient> logger) : ILlmGenerator
+    ILogger<CompositeLlmClient> logger,
+    NvidiaLlmClient? nvidia = null) : ILlmGenerator
 {
     private string ConfiguredMode => (configuration["Llm:Provider"] ?? "Auto").Trim();
 
     public string ProviderName => ConfiguredMode.ToLowerInvariant() switch
     {
+        "nvidia" => nvidia?.IsConfigured == true ? $"{nvidia.ProviderName} -> Fallback {ollama.ProviderName}" : ollama.ProviderName,
         "gemini" => gemini.ProviderName,
         "ollama" => ollama.ProviderName,
         _ => gemini.IsConfigured ? $"{gemini.ProviderName} -> Fallback {ollama.ProviderName}" : ollama.ProviderName
@@ -33,6 +36,21 @@ public class CompositeLlmClient(
         CancellationToken cancellationToken)
     {
         var mode = ConfiguredMode.ToLowerInvariant();
+
+        if (mode == "nvidia")
+        {
+            if (nvidia?.IsConfigured == true)
+            {
+                try { return await nvidia.GenerateGroundedAsync(question, chunks, history, cancellationToken); }
+                catch (Exception ex) when ((ex is HttpRequestException or JsonException or NotSupportedException
+                    or KeyNotFoundException or InvalidOperationException or FormatException or OperationCanceledException) && !cancellationToken.IsCancellationRequested)
+                {
+                    logger.LogWarning("NVIDIA inference failed ({FailureType}); using local Ollama.", ex.GetType().Name);
+                }
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            return await ollama.GenerateGroundedAsync(question, chunks, history, cancellationToken);
+        }
 
         if (mode == "ollama")
             return await ollama.GenerateGroundedAsync(question, chunks, history, cancellationToken);

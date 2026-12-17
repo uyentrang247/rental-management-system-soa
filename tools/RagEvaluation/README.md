@@ -1,6 +1,6 @@
 # Đánh giá RAG theo tài liệu giảng viên
 
-Công cụ dùng backend thật, embedding Ollama thật và database thí nghiệm riêng. Không sửa database demo, cấu hình provider của web hoặc dữ liệu người thuê. Không gọi Gemini hay tải model. Cần Ollama đang chạy và đã có model embedding/generation cấu hình trong `services/rag-service/appsettings.json`.
+Công cụ dùng backend thật, embedding Ollama thật và database thí nghiệm riêng. Không sửa database demo, cấu hình provider của web hoặc dữ liệu người thuê. Mặc định không gọi cloud và không tải model; `--provider Nvidia` bật gọi NVIDIA rõ ràng. Không gọi Gemini. Cần Ollama đang chạy và đã có model embedding/generation cấu hình trong `services/rag-service/appsettings.json`.
 
 ## Chạy
 
@@ -100,3 +100,41 @@ dotnet run --project tools/RagEvaluation -- --run --generate --force-llm --model
 Sau khi web chuyển mặc định sang GPU24/4B, muốn tái lập baseline CPU cũ cần
 chỉ định cả `--model qwen3:1.7b --gpu-layers 0` hoặc model 4B và GPU0. Summary
 mới lưu gpuLayers. So sánh cùng câu/context; ghi riêng lần đầu và lượt đã nạp.
+
+## Đánh giá NVIDIA với cùng context Qwen
+
+```powershell
+dotnet run --project tools/RagEvaluation -- --run --generate --force-llm --provider Nvidia --reference-run "C:/Users/X/AppData/Local/RentalSystem/rag-evaluation/<Qwen-4B-run>"
+```
+
+Chỉ chế độ Nvidia mới nạp User Secrets của assembly RAG cùng environment;
+key không nằm trong argument, output hoặc summary. Cần đã lưu key bằng script
+Set-NvidiaApiKey. Chỉ corpus mẫu được gửi cloud; database thí nghiệm riêng.
+Generator được chọn trực tiếp, **không có fallback sang Ollama để tránh ghi nhầm
+kết quả local thành NVIDIA**. Lỗi từng lần được lưu, kể cả HTTP status khi có.
+`--force-llm` bỏ router/gate/FAQ cho cả 32 câu; không dùng câu bị chặn để tăng điểm.
+
+NVIDIA được giãn cách tối thiểu 2 giây giữa thời điểm bắt đầu hai request;
+phần chờ chủ động không tính vào latency inference. Tổng thời gian gọi model
+không bằng tổng thời gian chạy công cụ. Không tự retry lỗi quota.
+
+Lượt so sánh provider dùng prompt và output cap của client sản phẩm: NVIDIA
+lượt baseline tắt thinking dùng 512 token; cấu hình mới bật thinking dùng ngân sách suy luận 512 và output cap 1536. Qwen dùng 150 token. Cùng context và rubric chưa phải cùng mọi tham số;
+không suy ra ưu thế kiến trúc model từ kết quả này. Ghi rõ CPU hay GPU và số
+mẫu tương ứng khi so sánh tốc độ; không lấy GPU 3 câu làm baseline GPU 32 câu.
+
+
+## Hồi quy cách hỏi giá/phí
+
+`--dataset tools/RagEvaluation/financial-regressions.json` chạy 11 câu diễn đạt
+khác về biên ngày, mẫu số đơn vị, điều kiện thu phí và ưu đãi không có bằng chứng.
+Dùng cùng `--run --generate --force-llm --provider Nvidia`. Không truyền
+`--reference-run` của bộ 32 câu vì hash dataset khác. Đây là bộ hồi quy do người
+phát triển bổ sung, chưa phải bộ kiểm định độc lập.
+
+
+Khi `Nvidia:ExtractiveAnswers=true`, trường `answer` là **kết quả adapter trích
+nguyên văn nguồn model đã chọn**, không phải câu chữ thô của model. Summary ghi
+`nvidiaExtractiveAnswers`. Không so sánh điểm diễn đạt chế độ này với raw output
+của model rồi quy toàn bộ cải thiện cho năng lực model. Cờ supported và lựa chọn
+nguồn vẫn cần kiểm thử với câu thiếu chính sách và nguồn gây nhiễu.

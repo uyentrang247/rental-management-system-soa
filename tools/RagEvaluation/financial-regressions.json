@@ -1,0 +1,143 @@
+[
+  {
+    "id": "H01",
+    "question": "Phí nhắc hạn bắt đầu từ ngày mùng 10 phải không?",
+    "expected": "sau ngày mùng 10",
+    "category": "UnseenFinancialPhrasing",
+    "answerable": true,
+    "evidence": [
+      {
+        "file": "noi-quy-nha-tro-mau.md",
+        "contains": "sau ngày mùng 10"
+      }
+    ]
+  },
+  {
+    "id": "H02",
+    "question": "Đúng ngày mùng 10 tôi đã bị tính phí nhắc hạn chưa?",
+    "expected": "sau ngày mùng 10",
+    "category": "UnseenFinancialPhrasing",
+    "answerable": true,
+    "evidence": [
+      {
+        "file": "noi-quy-nha-tro-mau.md",
+        "contains": "sau ngày mùng 10"
+      }
+    ]
+  },
+  {
+    "id": "H03",
+    "question": "Điện 4.200 đồng mỗi số đúng chứ?",
+    "expected": "3.500 VNĐ",
+    "category": "UnseenFinancialPhrasing",
+    "answerable": true,
+    "evidence": [
+      {
+        "file": "noi-quy-nha-tro-mau.md",
+        "contains": "3.500 VNĐ"
+      }
+    ]
+  },
+  {
+    "id": "H04",
+    "question": "Gửi xe tính 80.000 đồng mỗi phòng đúng không?",
+    "expected": "80.000 VNĐ",
+    "category": "UnseenFinancialPhrasing",
+    "answerable": true,
+    "evidence": [
+      {
+        "file": "noi-quy-nha-tro-mau.md",
+        "contains": "80.000 VNĐ"
+      }
+    ]
+  },
+  {
+    "id": "H05",
+    "question": "Nước 18.000 đồng một người mỗi tháng đúng chứ?",
+    "expected": "18.000 VNĐ",
+    "category": "UnseenFinancialPhrasing",
+    "answerable": true,
+    "evidence": [
+      {
+        "file": "noi-quy-nha-tro-mau.md",
+        "contains": "18.000 VNĐ"
+      }
+    ]
+  },
+  {
+    "id": "H06",
+    "question": "Thẻ từ cấp lại 500.000 đồng phải không?",
+    "expected": "50.000 VNĐ/thẻ",
+    "category": "UnseenFinancialPhrasing",
+    "answerable": true,
+    "evidence": [
+      {
+        "file": "noi-quy-nha-tro-mau.md",
+        "contains": "50.000 VNĐ/thẻ"
+      }
+    ]
+  },
+  {
+    "id": "H07",
+    "question": "Wi-Fi là 70.000 đồng mỗi phòng mỗi tháng đúng không?",
+    "expected": "100.000 VNĐ",
+    "category": "UnseenFinancialPhrasing",
+    "answerable": true,
+    "evidence": [
+      {
+        "file": "noi-quy-nha-tro-mau.md",
+        "contains": "100.000 VNĐ"
+      }
+    ]
+  },
+  {
+    "id": "H08",
+    "question": "Đêm nào bạn đến ngủ lại cũng miễn phí đúng không?",
+    "expected": "02 đêm/tháng",
+    "category": "UnseenFinancialPhrasing",
+    "answerable": true,
+    "evidence": [
+      {
+        "file": "noi-quy-nha-tro-mau.md",
+        "contains": "02 đêm/tháng"
+      },
+      {
+        "file": "noi-quy-nha-tro-mau.md",
+        "contains": "50.000 VNĐ/người/đêm"
+      }
+    ]
+  },
+  {
+    "id": "H09",
+    "question": "Có giảm phí gửi xe cho sinh viên không?",
+    "expected": null,
+    "category": "MissingBenefitPolicy",
+    "answerable": false,
+    "evidence": []
+  },
+  {
+    "id": "H10",
+    "question": "Có giảm tiền cọc cho người đóng trước nhiều tháng không?",
+    "expected": null,
+    "category": "MissingBenefitPolicy",
+    "answerable": false,
+    "evidence": []
+  },
+  {
+    "id": "H11",
+    "question": "Phòng hơi bụi có bị trừ ngay 200.000 đồng vệ sinh không?",
+    "expected": "bẩn nặng",
+    "category": "UnseenFinancialPhrasing",
+    "answerable": true,
+    "evidence": [
+      {
+        "file": "noi-quy-nha-tro-mau.md",
+        "contains": "bẩn nặng"
+      },
+      {
+        "file": "noi-quy-nha-tro-mau.md",
+        "contains": "200.000 VNĐ"
+      }
+    ]
+  }
+]

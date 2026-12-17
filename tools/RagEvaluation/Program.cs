@@ -13,7 +13,7 @@ using RentalManagement.Services.Rag.Services;
 Console.OutputEncoding = Encoding.UTF8;
 if (!args.Contains("--run"))
 {
-    Console.WriteLine("--run [--ablation] [--generate] : local Ollama only; isolated corpus, JSON report and human-review CSV under LOCALAPPDATA/RentalSystem/rag-evaluation.");
+    Console.WriteLine("--run [--ablation] [--generate] [--force-llm] [--provider Ollama|Nvidia] : defaults to local Ollama; Nvidia explicitly sends sample context to cloud. Isolated corpus and reports under LOCALAPPDATA/RentalSystem/rag-evaluation.");
     return;
 }
 var root = new DirectoryInfo(AppContext.BaseDirectory);
@@ -21,6 +21,12 @@ while (root is not null && !File.Exists(Path.Combine(root.FullName, "RentalSyste
 if (root is null) throw new InvalidOperationException("Repository not found.");
 var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
 var datasetPath = Path.Combine(root.FullName, "tools/RagEvaluation/dataset.json");
+var datasetOption = Array.IndexOf(args, "--dataset");
+if (datasetOption >= 0)
+{
+    if (datasetOption + 1 >= args.Length) throw new ArgumentException("--dataset requires a JSON file path.");
+    datasetPath = Path.GetFullPath(args[datasetOption + 1]);
+}
 var cases = JsonSerializer.Deserialize<List<GoldenCase>>(await File.ReadAllTextAsync(datasetPath), jsonOptions)!;
 var caseOption = Array.IndexOf(args, "--cases");
 if (caseOption >= 0)
@@ -31,12 +37,19 @@ if (caseOption >= 0)
     cases = cases.Where(c => selected.Contains(c.Id)).ToList();
 }
 var configBuilder = new ConfigurationBuilder().AddJsonFile(Path.Combine(root.FullName, "services/rag-service/appsettings.json"));
+var providerOption = Array.IndexOf(args, "--provider");
+var provider = providerOption < 0 ? "Ollama" : providerOption + 1 < args.Length ? args[providerOption + 1] : "";
+if (!new[] { "Ollama", "Nvidia" }.Contains(provider, StringComparer.OrdinalIgnoreCase))
+    throw new ArgumentException("--provider must be Ollama or Nvidia.");
+var useNvidia = provider.Equals("Nvidia", StringComparison.OrdinalIgnoreCase);
+if (useNvidia)
+    configBuilder.AddUserSecrets(typeof(NvidiaLlmClient).Assembly, optional: true).AddEnvironmentVariables();
 var modelOption = Array.IndexOf(args, "--model");
 if (modelOption >= 0)
 {
     if (modelOption + 1 >= args.Length || string.IsNullOrWhiteSpace(args[modelOption + 1]))
-        throw new ArgumentException("--model requires an installed Ollama model tag.");
-    configBuilder.AddInMemoryCollection(new Dictionary<string, string?> { ["Ollama:Model"] = args[modelOption + 1] });
+        throw new ArgumentException("--model requires a model ID for the selected provider.");
+    configBuilder.AddInMemoryCollection(new Dictionary<string, string?> { [useNvidia ? "Nvidia:Model" : "Ollama:Model"] = args[modelOption + 1] });
 }
 var gpuOption = Array.IndexOf(args, "--gpu-layers");
 if (gpuOption >= 0)
@@ -46,6 +59,16 @@ if (gpuOption >= 0)
     configBuilder.AddInMemoryCollection(new Dictionary<string, string?> { ["Ollama:GpuLayers"] = args[gpuOption + 1] });
 }
 var config = configBuilder.Build();
+using var nvidiaHttp = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+{
+    BaseAddress = new Uri((config["Nvidia:BaseUrl"] ?? "https://integrate.api.nvidia.com/v1/").TrimEnd('/') + "/"),
+    Timeout = TimeSpan.FromSeconds(Math.Clamp(config.GetValue("Nvidia:TimeoutSeconds", 25), 1, 120))
+};
+var nvidiaGenerator = new NvidiaLlmClient(nvidiaHttp, config);
+if (useNvidia && !nvidiaGenerator.IsConfigured)
+    throw new InvalidOperationException("NVIDIA key missing in User Secrets/environment. No cloud requests sent.");
+var generationClock = Stopwatch.StartNew();
+long lastCloudRequestMs = -2000;
 Dictionary<string, JsonElement>? referenceCases = null;
 var referenceOption = Array.IndexOf(args, "--reference-run");
 if (referenceOption >= 0)
@@ -60,7 +83,7 @@ if (referenceOption >= 0)
     referenceCases = referenceData.RootElement.EnumerateArray().ToDictionary(c => c.GetProperty("id").GetString()!, c => c.Clone());
 }
 var endpoint = new Uri(config["Ollama:BaseUrl"] ?? "http://127.0.0.1:11434");
-if (!endpoint.IsLoopback) throw new InvalidOperationException("Only local Ollama is allowed; no corpus is sent to cloud providers.");
+if (!endpoint.IsLoopback) throw new InvalidOperationException("Embedding endpoint must be local. Cloud generation requires explicit --provider Nvidia.");
 using var http = new HttpClient { BaseAddress = endpoint, Timeout = TimeSpan.FromMinutes(3) };
 using var tagsResponse = await http.GetAsync("/api/tags");
 tagsResponse.EnsureSuccessStatusCode();
@@ -149,7 +172,16 @@ foreach (var experiment in configurations)
             watch.Restart();
             try
             {
-                var generated = await new OllamaClient(http, experimentConfig).GenerateGroundedAsync(item.Question, retrieved, null, default);
+                if (useNvidia)
+                {
+                    var waitMs = 2000 - (generationClock.ElapsedMilliseconds - lastCloudRequestMs);
+                    if (waitMs > 0) await Task.Delay((int)waitMs);
+                    lastCloudRequestMs = generationClock.ElapsedMilliseconds;
+                }
+                // Exclude deliberate quota pacing from inference latency. No fallback in model evaluation.
+                watch.Restart();
+                ILlmGenerator generator = useNvidia ? nvidiaGenerator : new OllamaClient(http, experimentConfig);
+                var generated = await generator.GenerateGroundedAsync(item.Question, retrieved, null, default);
                 row.Answer = generated.Answer;
                 row.Supported = generated.Supported;
                 row.CitedChunkIds = generated.CitedChunkIds;
@@ -158,7 +190,10 @@ foreach (var experiment in configurations)
                 row.ReferenceSubstringHit = generated.Supported && item.Expected is not null && generated.Answer.Contains(item.Expected, StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException or NotSupportedException)
-            { row.Error = ex.GetType().Name; }
+            {
+                row.Error = ex.GetType().Name;
+                row.HttpStatus = ex is HttpRequestException httpError ? (int?)httpError.StatusCode : null;
+            }
             row.GenerationMs = watch.Elapsed.TotalMilliseconds;
         }
         rows.Add(row);
@@ -193,9 +228,9 @@ var summary = rows.GroupBy(r => r.Configuration).Select(group =>
 await File.WriteAllTextAsync(Path.Combine(output, "summary.json"), JsonSerializer.Serialize(new
 {
     datasetSha256 = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(datasetPath))),
-    embeddingModel = embedding.ModelName, generationModel = config["Ollama:Model"], gpuLayers = config.GetValue("Ollama:GpuLayers", 0), generated = args.Contains("--generate"), forceLlm = args.Contains("--force-llm"), referenceContextMatched = referenceCases is not null,
+    embeddingModel = embedding.ModelName, generationProvider = provider, generationModel = useNvidia ? config["Nvidia:Model"] ?? NvidiaLlmClient.DefaultModel : config["Ollama:Model"], outputTokenCap = useNvidia ? config.GetValue("Nvidia:MaxOutputTokens", 512) : 150, nvidiaExtractiveAnswers = useNvidia && config.GetValue("Nvidia:ExtractiveAnswers", false), nvidiaThinking = useNvidia && config.GetValue("Nvidia:EnableThinking", false), nvidiaReasoningBudget = useNvidia ? config.GetValue("Nvidia:ReasoningBudget", 512) : (int?)null, gpuLayers = config.GetValue("Ollama:GpuLayers", 0), generated = args.Contains("--generate"), forceLlm = args.Contains("--force-llm"), referenceContextMatched = referenceCases is not null,
     repeats = 1, queryEmbeddingCache = "prewarmed for every configuration", queryWarmupMs = queryWarmup.Elapsed.TotalMilliseconds, topK = 5, generationTopK = 4, candidatePool = 15, chunkTokensEstimate = 320, corpora, summary,
-    limitations = "Binary passage relevance is resolved from manually maintained file/text/heading annotations. Labels need review when corpus changes. Automated guard and substring matches are NOT faithfulness or correctness scores. No FAQ shortcut; generation uses Ollama directly. First request may include cold-start cost. No statistical significance from one run."
+    limitations = "Binary passage relevance is resolved from manually maintained file/text/heading annotations. Labels need review when corpus changes. Automated guard and substring matches are NOT faithfulness or correctness scores. No FAQ/router shortcut with --force-llm. Provider-specific production prompts/output limits differ; no inference fallback. NVIDIA pacing is excluded from latency. First request may include cold-start cost. No statistical significance from one run."
 }, jsonOptions));
 string Csv(string? s) => "\"" + (s ?? "").Replace("\"", "\"\"") + "\"";
 await File.WriteAllLinesAsync(Path.Combine(output, "human-review.csv"),
@@ -223,4 +258,5 @@ record CaseResult(string Id, string Configuration, string Question, bool Answera
     public bool? ReferenceSubstringHit { get; set; }
     public double? GenerationMs { get; set; }
     public string? Error { get; set; }
+    public int? HttpStatus { get; set; }
 }

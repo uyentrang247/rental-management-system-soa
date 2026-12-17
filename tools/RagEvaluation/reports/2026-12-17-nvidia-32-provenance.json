@@ -1,0 +1,91 @@
+{
+  "runId": "20261217-053542-265f65",
+  "baselineRunId": "20261216-162841-1f8d19",
+  "gpuSubsetRunId": "20261216-170338-6f0dc1",
+  "runSummary": {
+    "datasetSha256": "4DF0916663130FFABA821FFC2C414F202A9C6CE70113C980EF0CF7901C7A75B1",
+    "embeddingModel": "bge-m3",
+    "generationProvider": "Nvidia",
+    "generationModel": "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "outputTokenCap": 512,
+    "gpuLayers": 24,
+    "generated": true,
+    "forceLlm": true,
+    "referenceContextMatched": true,
+    "repeats": 1,
+    "queryEmbeddingCache": "prewarmed for every configuration",
+    "queryWarmupMs": 3294.8973,
+    "topK": 5,
+    "generationTopK": 4,
+    "candidatePool": 15,
+    "chunkTokensEstimate": 320,
+    "corpora": [
+      {
+        "label": "StructureAware-HybridRrf",
+        "file": "faq-demo.md",
+        "sha256": "F51DA50F4C4FD8BC17BEB3409A55DCAD430C8DC995D49CE43189E1A561034FFF"
+      },
+      {
+        "label": "StructureAware-HybridRrf",
+        "file": "noi-quy-nha-tro-mau.md",
+        "sha256": "C02EECFCE562E3C95020F0BAEF9A444DABC676ACCD88A0AB8EFA13F80A27404E"
+      }
+    ],
+    "summary": [
+      {
+        "configuration": "StructureAware-HybridRrf",
+        "count": 32,
+        "answerable": 26,
+        "noAnswerCases": 6,
+        "recallAt5": 0.9903846153846154,
+        "precisionAt5": 0.2230769230769232,
+        "mrrAt5": 1,
+        "ndcgAt5": 0.9877702034746922,
+        "hitAt5": 1,
+        "contextEvidenceCoverage": 1,
+        "rawRetrievalFalsePositiveRate": 1,
+        "routerBlockedNegativeRate": 0.6666666666666666,
+        "evidenceCoverageRejected": 7,
+        "generationAttempted": 32,
+        "generationErrors": 0,
+        "generationMeanMs": 1128.614678125,
+        "citationValidCount": 25,
+        "guardAcceptedCount": 6,
+        "noAnswerFalseSupportCount": 0,
+        "retrievalMedianMs": 2.5079,
+        "retrievalP95Ms": 439.7886
+      }
+    ],
+    "limitations": "Binary passage relevance is resolved from manually maintained file/text/heading annotations. Labels need review when corpus changes. Automated guard and substring matches are NOT faithfulness or correctness scores. No FAQ/router shortcut with --force-llm. Provider-specific production prompts/output limits differ; no inference fallback. NVIDIA pacing is excluded from latency. First request may include cold-start cost. No statistical significance from one run."
+  },
+  "comparison": {
+    "questionAndContextMatched": 32,
+    "sameDataset": true,
+    "sameRubric": true,
+    "providerPromptsDiffer": true,
+    "nvidiaOutputCap": 512,
+    "qwenOutputCap": 150,
+    "nvidiaHasNoInferenceFallback": true,
+    "nvidiaPacingMs": 2000,
+    "pacingExcludedFromInferenceMs": true,
+    "reviewer": "Assistant; not independent human assessment"
+  },
+  "latency": {
+    "meanSeconds": 1.128614678125,
+    "medianSeconds": 1.0196767,
+    "p95Seconds": 1.7646991,
+    "totalInferenceSeconds": 36.115669700000005,
+    "nvidiaMatchedGpuSubsetMeanSeconds": 1.2374980333333334,
+    "qwenGpuSubsetMeanSeconds": 20.318072566666665
+  },
+  "filesSha256": {
+    "cases.json": "534f83842086ba6c1de7f15b19d4c7521a62a44c97961f4b47ebaa76cc38a0fd",
+    "summary.json": "601fef4352c01eb12dbb2d3ac4424d682f6b9e0b993386af1f28f13f0b0532b1"
+  },
+  "sourceSha256": {
+    "services/rag-service/Services/NvidiaLlmClient.cs": "3c743885a9408744ac5bae3a08bca79ebd135b87ea1c96fac2a2beb01c070740",
+    "services/rag-service/OllamaClient.cs": "f849803e8b32f097620af5d036444e677720c82d0a88cfe068d064c3ab08867e",
+    "tools/RagEvaluation/Program.cs": "16cd60bc027299739a292a3bcf51071ae61695f8930aca8b30285154dc012661",
+    "tools/RagEvaluation/dataset.json": "4df0916663130ffaba821ffc2c414f202a9c6ce70113c980ef0cf7901c7a75b1"
+  }
+}
