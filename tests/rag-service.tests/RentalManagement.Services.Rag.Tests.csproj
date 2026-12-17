@@ -11,4 +11,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
     <ProjectReference Include="../../services/rag-service/RentalManagement.Services.Rag.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../../tools/RagEvaluation/dataset.json" Link="Evaluation/dataset.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

@@ -52,6 +52,7 @@ public class RoomsController : Controller
         return await ProxyResponseAsync(() => _apiClient.GetAsync($"/api/branches/nearby?lat={latStr}&lng={lngStr}&radiusKm={radStr}"));
     }
 
+<<<<<<< HEAD
     [HttpGet("/Rooms/Geocode")]
     public async Task<IActionResult> Geocode([FromQuery] string? q)
     {
@@ -339,8 +340,13 @@ public class RoomsController : Controller
     }
 
     [HttpPost("/Rooms/Reserve/{roomId:long}")]
+=======
+    [HttpPost("/Rooms/Reserve/{roomId:long}"), ValidateAntiForgeryToken]
+>>>>>>> origin/dev
     public async Task<IActionResult> Reserve(long roomId, [FromBody] JsonElement payload)
     {
+        if (string.IsNullOrEmpty(HttpContext.Session.GetString("AccessToken")))
+            return Unauthorized(new { success = false, message = "Vui lòng đăng nhập để giữ chỗ phòng." });
         return await ProxyResponseAsync(() => _apiClient.PostAsync($"/api/rooms/{roomId}/reserve", payload));
     }
 

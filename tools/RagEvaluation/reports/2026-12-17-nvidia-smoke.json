@@ -1,0 +1,88 @@
+{
+  "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "metadataStatus": "ModelAccessible",
+  "readinessStatus": "Healthy",
+  "directInference": {
+    "httpStatus": 200,
+    "seconds": 1.26,
+    "sampleOnly": true,
+    "answer": "3.500 VNĐ/kWh"
+  },
+  "cases": [
+    {
+      "question": "Điều kiện đặt hàng cho phòng đang thuê là gì?",
+      "httpStatus": 200,
+      "seconds": 1.484,
+      "answer": "Theo Hướng dẫn sử dụng Cổng Khách Thuê (FAQ):\nFAQ demo cho khách thuê > FAQ-06 Điều kiện đặt tiện ích\nCần có hợp đồng thuê đang hiệu lực để xem danh mục đặt hàng cho phòng đang thuê.",
+      "sources": [
+        {
+          "id": "FAQ-06",
+          "title": "FAQ demo cho khách thuê > FAQ-06 Điều kiện đặt tiện ích",
+          "documentTitle": "Hướng dẫn sử dụng Cổng Khách Thuê (FAQ)",
+          "pageNumber": null
+        }
+      ],
+      "verification": {
+        "grounded": true,
+        "numericCheckPassed": false,
+        "retrievalMode": "HybridRrf",
+        "topScore": 2.6599,
+        "rewrittenQuery": "Điều kiện đặt hàng cho phòng đang thuê là gì?",
+        "intent": "POLICY_QUERY"
+      }
+    },
+    {
+      "question": "Tôi được chọn số lượng hàng vượt tồn kho không?",
+      "httpStatus": 200,
+      "seconds": 0.976,
+      "answer": "Nếu số lượng đặt vượt tồn kho, hệ thống từ chối đơn. Xem lại lượng còn hiển thị rồi chọn số lượng phù hợp.",
+      "sources": [
+        {
+          "id": "FAQ-05",
+          "title": "FAQ demo cho khách thuê > FAQ-05 Không đủ hàng",
+          "documentTitle": "Hướng dẫn sử dụng Cổng Khách Thuê (FAQ)",
+          "pageNumber": null
+        }
+      ],
+      "verification": {
+        "grounded": true,
+        "numericCheckPassed": true,
+        "retrievalMode": "HybridRrf",
+        "topScore": 2.4424,
+        "rewrittenQuery": "Tôi được chọn số lượng hàng vượt tồn kho không?",
+        "intent": "POLICY_QUERY"
+      }
+    },
+    {
+      "question": "Nhà trọ cho phép sơn lại tường phòng màu khác không?",
+      "httpStatus": 200,
+      "seconds": 0.137,
+      "answer": "Mình chưa có đủ thông tin trong tài liệu nội quy hiện tại để trả lời câu hỏi này. Bạn vui lòng liên hệ trực tiếp quản lý khu trọ để được xác nhận.",
+      "sources": [],
+      "verification": {
+        "grounded": false,
+        "numericCheckPassed": true,
+        "retrievalMode": "HybridRrf",
+        "topScore": 0,
+        "rewrittenQuery": "Nhà trọ cho phép sơn lại tường phòng màu khác không?",
+        "intent": "POLICY_QUERY"
+      }
+    },
+    {
+      "question": "Giá điện trọ tôi bao nhiêu một kWh?",
+      "httpStatus": 200,
+      "seconds": 0.027,
+      "answer": "Mình chưa có đủ thông tin trong tài liệu nội quy hiện tại để trả lời câu hỏi này. Bạn vui lòng liên hệ trực tiếp quản lý khu trọ để được xác nhận.",
+      "sources": [],
+      "verification": {
+        "grounded": false,
+        "numericCheckPassed": true,
+        "retrievalMode": "NoPolicyEvidence",
+        "topScore": 0,
+        "rewrittenQuery": "Giá điện trọ tôi bao nhiêu một kWh?",
+        "intent": "POLICY_QUERY"
+      }
+    }
+  ],
+  "scope": "Four authenticated synthetic demo questions; not full RAG benchmark. FAQ-06 uses safe source fallback after verification, FAQ-05 passes verification. Credentials are not included."
+}

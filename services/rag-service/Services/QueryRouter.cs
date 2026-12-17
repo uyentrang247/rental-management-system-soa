@@ -49,7 +49,7 @@ public static class QueryRouter
     [
         "toi nay an gi", "an com chua", "ke chuyen cuoi", "thoi tiet", "world cup",
         "ket qua xo so", "bong da", "gia vang", "chung khoan", "lich cat dien ngay mai",
-        "dich tieng anh", "bai hat", "xem phim"
+        "dich tieng anh", "bai hat", "xem phim", "bai van ve"
     ];
 
     // Các từ khóa chủ đề độc lập: nếu câu hỏi chứa một trong các chủ đề này (VD: "thế còn tiền cọc?", "vậy mấy giờ đóng cửa?")

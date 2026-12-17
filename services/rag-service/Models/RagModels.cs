@@ -142,10 +142,13 @@ public record RagStatsSummary(
     int TotalQuestions,
     int UnansweredOrDisliked);
 
+public enum ScopeResolution { Resolved, NoActiveContract, Unavailable, Unauthorized, Forbidden, ContractNotFound, Ambiguous }
+
 public record TenantScope(
     long TenantUserId,
     long? LandlordId,
     long? BranchId,
     long? ContractId,
     string? RoomCode = null,
-    string? ContractCode = null);
+    string? ContractCode = null,
+    ScopeResolution Resolution = ScopeResolution.Resolved);

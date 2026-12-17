@@ -1,0 +1,179 @@
+{
+  "runId": "20261216-162841-1f8d19",
+  "baselineRunId": "20261216-160602-c685bc",
+  "runSummary": {
+    "datasetSha256": "4DF0916663130FFABA821FFC2C414F202A9C6CE70113C980EF0CF7901C7A75B1",
+    "embeddingModel": "bge-m3",
+    "generationModel": "qwen3:4b-instruct-2507-q4_K_M",
+    "generated": true,
+    "forceLlm": true,
+    "referenceContextMatched": true,
+    "repeats": 1,
+    "queryEmbeddingCache": "prewarmed for every configuration",
+    "queryWarmupMs": 3093.9122,
+    "topK": 5,
+    "generationTopK": 4,
+    "candidatePool": 15,
+    "chunkTokensEstimate": 320,
+    "corpora": [
+      {
+        "label": "StructureAware-HybridRrf",
+        "file": "faq-demo.md",
+        "sha256": "F51DA50F4C4FD8BC17BEB3409A55DCAD430C8DC995D49CE43189E1A561034FFF"
+      },
+      {
+        "label": "StructureAware-HybridRrf",
+        "file": "noi-quy-nha-tro-mau.md",
+        "sha256": "C02EECFCE562E3C95020F0BAEF9A444DABC676ACCD88A0AB8EFA13F80A27404E"
+      }
+    ],
+    "summary": [
+      {
+        "configuration": "StructureAware-HybridRrf",
+        "count": 32,
+        "answerable": 26,
+        "noAnswerCases": 6,
+        "recallAt5": 0.9903846153846154,
+        "precisionAt5": 0.2230769230769232,
+        "mrrAt5": 1,
+        "ndcgAt5": 0.9877702034746922,
+        "hitAt5": 1,
+        "contextEvidenceCoverage": 1,
+        "rawRetrievalFalsePositiveRate": 1,
+        "routerBlockedNegativeRate": 0.6666666666666666,
+        "evidenceCoverageRejected": 7,
+        "generationAttempted": 32,
+        "generationErrors": 0,
+        "generationMeanMs": 49464.261,
+        "citationValidCount": 26,
+        "guardAcceptedCount": 6,
+        "noAnswerFalseSupportCount": 0,
+        "retrievalMedianMs": 3.3296,
+        "retrievalP95Ms": 468.9678
+      }
+    ],
+    "limitations": "Binary passage relevance is resolved from manually maintained file/text/heading annotations. Labels need review when corpus changes. Automated guard and substring matches are NOT faithfulness or correctness scores. No FAQ shortcut; generation uses Ollama directly. First request may include cold-start cost. No statistical significance from one run."
+  },
+  "modelMetadata": {
+    "models": [
+      {
+        "name": "qwen3:4b-instruct-2507-q4_K_M",
+        "model": "qwen3:4b-instruct-2507-q4_K_M",
+        "modified_at": "2026-12-16T23:28:36.113965+07:00",
+        "size": 2497293803,
+        "digest": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "qwen3",
+          "families": [
+            "qwen3"
+          ],
+          "parameter_size": "4.0B",
+          "quantization_level": "Q4_K_M",
+          "context_length": 262144,
+          "embedding_length": 2560,
+          "runner": "ggml"
+        },
+        "capabilities": [
+          "tools",
+          "thinking",
+          "completion"
+        ]
+      },
+      {
+        "name": "qwen3:1.7b",
+        "model": "qwen3:1.7b",
+        "modified_at": "2026-12-14T19:23:55.1137343+07:00",
+        "size": 1359293444,
+        "digest": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "qwen3",
+          "families": [
+            "qwen3"
+          ],
+          "parameter_size": "2.0B",
+          "quantization_level": "Q4_K_M",
+          "context_length": 40960,
+          "embedding_length": 2048,
+          "runner": "ggml"
+        },
+        "capabilities": [
+          "completion",
+          "tools",
+          "thinking"
+        ]
+      },
+      {
+        "name": "bge-m3:latest",
+        "model": "bge-m3:latest",
+        "modified_at": "2026-12-14T18:05:15.1710109+07:00",
+        "size": 1157672605,
+        "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab",
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "bert",
+          "families": [
+            "bert"
+          ],
+          "parameter_size": "566.70M",
+          "quantization_level": "F16",
+          "context_length": 8192,
+          "embedding_length": 1024,
+          "runner": "ggml"
+        },
+        "capabilities": [
+          "embedding"
+        ]
+      },
+      {
+        "name": "qwen3:4b",
+        "model": "qwen3:4b",
+        "modified_at": "2026-10-17T11:19:58.9607974+07:00",
+        "size": 2497293931,
+        "digest": "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7",
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "qwen3",
+          "families": [
+            "qwen3"
+          ],
+          "parameter_size": "4.0B",
+          "quantization_level": "Q4_K_M",
+          "context_length": 262144,
+          "embedding_length": 2560,
+          "runner": "ggml"
+        },
+        "capabilities": [
+          "completion",
+          "tools",
+          "thinking"
+        ]
+      }
+    ]
+  },
+  "reviewer": "Assistant qualitative review against sent context and sample source documents; not independent human assessment",
+  "comparisonValidation": {
+    "caseCount": 32,
+    "identicalQuestionAndContextCount": 32,
+    "datasetHashMatches": true,
+    "productionPromptVerifierGateHashesMatch": true,
+    "settings": "Same production generator: temperature=0, num_predict=150, dynamic UTF-8 context budget, CPU num_gpu=0. Only model override changed; baseline is prior run, not a simultaneous or randomized repeated trial."
+  },
+  "rawFilesSha256": {
+    "cases.json": "4ac172342d028646162953f9726ee7045da8b6c780ad1eca976df76425cc1a31",
+    "summary.json": "8fe6f057abed6edb9c3c366021561043cf5024f95f2476c123d08d5f61cee1fe",
+    "models.json": "3008ecf49281313a705dab4d0b48ca9d99dc6f13ba3d015d08b48c8f4529e0ea"
+  },
+  "sourceSha256": {
+    "services/rag-service/OllamaClient.cs": "f68d10a6d666733e4cab24b429952a963a68c81e169454884068d70537fe73f6",
+    "services/rag-service/Services/AnswerVerifier.cs": "805bb06fc5a83d8b4e08b271606955691228567033ad71059fe45d8837b5b1f4",
+    "services/rag-service/Services/EvidenceCoverage.cs": "97b574adfe5ec9f95eacf3a13e9e8de86c503c013ba1a2b60d88db224f5eaee0",
+    "tools/RagEvaluation/dataset.json": "4df0916663130ffaba821ffc2c414f202a9c6ce70113c980ef0cf7901c7a75b1",
+    "tools/RagEvaluation/Program.cs": "cf82ba24639b450471c245a74719a1f7eb2d8999507b365b799a341bea89edbb"
+  }
+}

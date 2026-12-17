@@ -214,6 +214,7 @@ public class WaitlistService : IWaitlistService
                 .Where(r => r.Id == room.Id && r.ReservedUntil != null && r.ReservedUntil <= now)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(r => r.ReservedUntil, (DateTime?)null)
+                    .SetProperty(r => r.ReservedByUserId, (long?)null)
                     .SetProperty(r => r.ReservedByName, (string?)null)
                     .SetProperty(r => r.ReservedByPhone, (string?)null)
                     .SetProperty(r => r.Status, r => r.ActiveContractId == null && r.Status == RoomStatuses.Available ? RoomStatuses.Available : r.Status)

@@ -12,6 +12,8 @@ public class BillingDbContext : DbContext
     public DbSet<MeterReading> MeterReadings => Set<MeterReading>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<LandlordBankAccount> LandlordBankAccounts => Set<LandlordBankAccount>();
+    public DbSet<InvoiceReminderLog> InvoiceReminderLogs => Set<InvoiceReminderLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -31,6 +33,9 @@ public class BillingDbContext : DbContext
             .HasIndex(i => new { i.RoomId, i.BillingMonth, i.BillingYear })
             .IsUnique();
 
+        modelBuilder.Entity<Invoice>()
+            .HasIndex(i => i.LandlordId);
+
         // Chống thanh toán trùng lặp bằng IdempotencyKey (AC-05)
         modelBuilder.Entity<Payment>()
             .HasIndex(p => p.IdempotencyKey)
@@ -41,5 +46,13 @@ public class BillingDbContext : DbContext
             .WithMany(i => i.Payments)
             .HasForeignKey(p => p.InvoiceId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        // Mỗi chủ trọ có 1 cấu hình STK VietQR
+        modelBuilder.Entity<LandlordBankAccount>()
+            .HasIndex(b => b.LandlordId)
+            .IsUnique();
+
+        modelBuilder.Entity<InvoiceReminderLog>()
+            .HasIndex(r => new { r.LandlordId, r.InvoiceId });
     }
 }

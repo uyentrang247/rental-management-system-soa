@@ -15,17 +15,27 @@ namespace RentalManagement.Services.Billing.Controllers;
 public class InvoicesController : ControllerBase
 {
     private readonly IInvoiceService _invoiceService;
+    private readonly IBillingReminderService? _reminderService;
 
-    public InvoicesController(IInvoiceService invoiceService)
+    public InvoicesController(IInvoiceService invoiceService, IBillingReminderService? reminderService = null)
     {
         _invoiceService = invoiceService;
+        _reminderService = reminderService;
+    }
+
+    private (long? UserId, string Role) GetActor()
+    {
+        long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId);
+        var role = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        return (userId > 0 ? userId : null, role);
     }
 
     [HttpPost("generate")]
     [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
     public async Task<IActionResult> Generate([FromBody] GenerateInvoiceRequest request)
     {
-        var result = await _invoiceService.GenerateMonthlyInvoiceAsync(request);
+        var (userId, role) = GetActor();
+        var result = await _invoiceService.GenerateMonthlyInvoiceAsync(request, userId, role);
         return StatusCode(result.StatusCode, result);
     }
 
@@ -33,7 +43,8 @@ public class InvoicesController : ControllerBase
     [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
     public async Task<IActionResult> GenerateBatch([FromBody] BatchGenerateInvoiceRequest request)
     {
-        var result = await _invoiceService.GenerateBatchInvoicesAsync(request);
+        var (userId, role) = GetActor();
+        var result = await _invoiceService.GenerateBatchInvoicesAsync(request, userId, role);
         return StatusCode(result.StatusCode, result);
     }
 
@@ -41,7 +52,8 @@ public class InvoicesController : ControllerBase
     [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
     public async Task<IActionResult> Update(long id, [FromBody] UpdateInvoiceRequest request)
     {
-        var result = await _invoiceService.UpdateInvoiceAsync(id, request);
+        var (userId, role) = GetActor();
+        var result = await _invoiceService.UpdateInvoiceAsync(id, request, userId, role);
         return StatusCode(result.StatusCode, result);
     }
 
@@ -49,27 +61,48 @@ public class InvoicesController : ControllerBase
     [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
     public async Task<IActionResult> Delete(long id)
     {
-        var result = await _invoiceService.DeleteInvoiceAsync(id);
+        var (userId, role) = GetActor();
+        var result = await _invoiceService.DeleteInvoiceAsync(id, userId, role);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpPost("{id:long}/remind")]
+    [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
+    public async Task<IActionResult> SendReminder(long id, [FromBody] SendInvoiceReminderRequest? request = null)
+    {
+        if (_reminderService == null)
+            return StatusCode(503, ApiResponse<object>.Fail("Dịch vụ gửi nhắc nợ chưa sẵn sàng.", 503));
+
+        var (userId, role) = GetActor();
+        var result = await _reminderService.SendReminderAsync(id, request, userId, role);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpGet("reminder-logs")]
+    [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
+    public async Task<IActionResult> GetReminderLogs()
+    {
+        if (_reminderService == null)
+            return StatusCode(503, ApiResponse<object>.Fail("Dịch vụ gửi nhắc nợ chưa sẵn sàng.", 503));
+
+        var (userId, role) = GetActor();
+        var result = await _reminderService.GetReminderLogsAsync(userId, role);
         return StatusCode(result.StatusCode, result);
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] int? month, [FromQuery] int? year, [FromQuery] string? status)
+    public async Task<IActionResult> GetAll([FromQuery] int? month, [FromQuery] int? year, [FromQuery] string? status, [FromQuery] long? roomId)
     {
-        long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId);
-        var role = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-
-        var result = await _invoiceService.GetInvoicesAsync(userId > 0 ? userId : null, role, month, year, status);
+        var (userId, role) = GetActor();
+        var result = await _invoiceService.GetInvoicesAsync(userId, role, month, year, status, roomId);
         return StatusCode(result.StatusCode, result);
     }
 
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetById(long id)
     {
-        long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId);
-        var role = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
-
-        var result = await _invoiceService.GetInvoiceByIdAsync(id, userId > 0 ? userId : null, role);
+        var (userId, role) = GetActor();
+        var result = await _invoiceService.GetInvoiceByIdAsync(id, userId, role);
         return StatusCode(result.StatusCode, result);
     }
 }

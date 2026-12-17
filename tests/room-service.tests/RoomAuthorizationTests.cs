@@ -13,6 +13,15 @@ namespace RentalManagement.Services.Room.Tests;
 public class RoomAuthorizationTests(RoomApiFixture api) : IClassFixture<RoomApiFixture>
 {
     [Fact]
+    public async Task AnonymousReservationIsRejectedButPublicMapRemainsAvailable()
+    {
+        using var response=await api.Client.PostAsJsonAsync("/api/rooms/1/reserve",new {fullName="Test",phoneNumber="0911111111"});
+        Assert.Equal(HttpStatusCode.Unauthorized,response.StatusCode);
+        using var map=await api.Client.GetAsync("/api/branches/map");
+        Assert.Equal(HttpStatusCode.OK,map.StatusCode);
+    }
+
+    [Fact]
     public void UserContext_DoesNotTrustGatewayHeaders()
     {
         var http = new DefaultHttpContext();

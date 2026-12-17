@@ -140,10 +140,10 @@ public static class TextChunker
                 ? sec.Body
                 : $"{sec.HeadingPath}\n{sec.Body}";
 
-            // Parent content capped reasonably (~700 tokens) so LLM gets full clause context without overflow
+            // Expand only a complete small section; a cropped parent can lose exceptions.
             var parentContent = EstimateTokens(fullSectionText) <= 700
                 ? fullSectionText
-                : fullSectionText[..Math.Min(fullSectionText.Length, 2600)];
+                : string.Empty;
 
             if (EstimateTokens(fullSectionText) <= maxTokens)
             {
