@@ -5,89 +5,124 @@
     var error = TempData["ExpenseError"] as string ?? ViewData["ExpenseError"] as string;
 }
 
-<h2 class="mb-3">Chi phí nhà cung cấp</h2>
+<div class="portal-page-header">
+    <div>
+        <h2>Chi phí EVN / Nước / Rác &amp; Nhà cung cấp</h2>
+        <p>Ghi nhận chi phí vận hành thực trả theo tháng để tự động tổng hợp vào báo cáo lãi/lỗ (P&amp;L).</p>
+    </div>
+    <a class="btn btn-outline-primary btn-sm" asp-controller="Profit" asp-action="Index">
+        <i class="bi bi-graph-up-arrow me-1"></i>Xem báo cáo lãi/lỗ
+    </a>
+</div>
+
 @if (TempData["ExpenseSuccess"] is string success)
 {
-    <div class="alert alert-success" role="status">@success</div>
+    <div class="alert alert-success alert-dismissible fade show py-2 small" role="status">@success<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>
 }
 @if (error is not null)
 {
-    <div class="alert alert-danger" role="alert">@error</div>
+    <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">@error<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>
 }
 
-<form method="get" asp-action="Index" class="d-flex flex-wrap align-items-center gap-2 mb-3">
-    <label for="expensePeriod">Kỳ chi phí</label>
-    <input class="form-control w-auto" id="expensePeriod" name="period" type="month" value="@period" required />
-    <button class="btn btn-outline-primary">Xem kỳ</button>
+<form method="get" asp-action="Index" class="portal-filter-bar d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <label for="expensePeriod" class="small fw-semibold mb-0">Kỳ chi phí:</label>
+        <input class="form-control form-control-sm w-auto" id="expensePeriod" name="period" type="month" value="@period" required />
+        <button class="btn btn-primary btn-sm">Xem kỳ</button>
+    </div>
+    @if (ViewData["ExpenseError"] is null)
+    {
+        <div class="small text-muted">
+            Tổng chi kỳ @Model.Month.ToString("D2")/@Model.Year:
+            <strong id="expenseTotal" class="text-danger fs-6 ms-1">@Model.TotalAmount.ToString("N0") đ</strong>
+        </div>
+    }
 </form>
 
-<section class="card card-body mb-4">
-    <h3 class="h5">Ghi khoản chi</h3>
-    <form method="post" asp-action="Create" class="row g-3">
-        <input type="hidden" name="period" value="@period" />
-        <div class="col-sm-6 col-lg-3">
-            <label class="form-label" for="category">Loại chi phí</label>
-            <select class="form-select" name="category" id="category" required>
-                <option value="ELECTRICITY">Điện EVN</option>
-                <option value="WATER">Nước</option>
-                <option value="OTHER">Khác</option>
-            </select>
-        </div>
-        <div class="col-sm-6 col-lg-3">
-            <label class="form-label" for="supplierName">Nhà cung cấp</label>
-            <input class="form-control" id="supplierName" name="supplierName" maxlength="200" required />
-        </div>
-        <div class="col-sm-6 col-lg-3">
-            <label class="form-label" for="paidOn">Ngày thực trả</label>
-            <input class="form-control" id="paidOn" name="paidOn" type="date" value="@ViewData["Today"]" required />
-        </div>
-        <div class="col-sm-6 col-lg-3">
-            <label class="form-label" for="amount">Số tiền (đ)</label>
-            <input class="form-control" id="amount" name="amount" type="number" min="1" step="1" required />
-        </div>
-        <div class="col-12">
-            <label class="form-label" for="note">Ghi chú</label>
-            <input class="form-control" id="note" name="note" maxlength="500" />
-        </div>
-        <div><button class="btn btn-primary">Lưu khoản chi</button></div>
-    </form>
+<section class="card shadow-sm mb-4">
+    <div class="card-header bg-white py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-receipt-cutoff me-2 text-success"></i>Ghi khoản chi mới</h3>
+    </div>
+    <div class="card-body">
+        <form method="post" asp-action="Create" class="row g-3">
+            <input type="hidden" name="period" value="@period" />
+            <div class="col-sm-6 col-lg-3">
+                <label class="form-label small fw-semibold" for="category">Loại chi phí</label>
+                <select class="form-select form-select-sm" name="category" id="category" required>
+                    <option value="ELECTRICITY">Điện EVN</option>
+                    <option value="WATER">Nước</option>
+                    <option value="OTHER">Khác</option>
+                </select>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <label class="form-label small fw-semibold" for="supplierName">Nhà cung cấp</label>
+                <input class="form-control form-control-sm" id="supplierName" name="supplierName" maxlength="200" placeholder="VD: Điện lực Quy Nhơn" required />
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <label class="form-label small fw-semibold" for="paidOn">Ngày thực trả</label>
+                <input class="form-control form-control-sm" id="paidOn" name="paidOn" type="date" value="@ViewData["Today"]" required />
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <label class="form-label small fw-semibold" for="amount">Số tiền (đ)</label>
+                <input class="form-control form-control-sm" id="amount" name="amount" type="number" min="1" step="1" required />
+            </div>
+            <div class="col-12">
+                <label class="form-label small fw-semibold" for="note">Ghi chú</label>
+                <input class="form-control form-control-sm" id="note" name="note" maxlength="500" placeholder="Mã hóa đơn nhà cung cấp hoặc ghi chú thêm..." />
+            </div>
+            <div><button class="btn btn-primary btn-sm px-4"><i class="bi bi-save me-1"></i>Lưu khoản chi</button></div>
+        </form>
+    </div>
 </section>
 
 @if (ViewData["ExpenseError"] is null)
 {
-    <h3 class="h5">Khoản chi kỳ @Model.Month.ToString("D2")/@Model.Year</h3>
-    <p>Tổng chi phí <strong id="expenseTotal">@Model.TotalAmount.ToString("N0") đ</strong></p>
     @if (Model.Items.Count == 0)
     {
-        <p class="text-muted">Kỳ này chưa có khoản chi.</p>
+        <div class="portal-empty">
+            <i class="bi bi-wallet2"></i>
+            Kỳ @Model.Month.ToString("D2")/@Model.Year chưa có khoản chi nào.
+        </div>
     }
     else
     {
-        <div class="table-responsive">
-            <table class="table align-middle">
-                <thead>
-                    <tr><th>Ngày thực trả</th><th>Loại</th><th>Nhà cung cấp</th><th>Ghi chú</th><th class="text-end">Số tiền</th><th>Thao tác</th></tr>
-                </thead>
-                <tbody>
-                    @foreach (var item in Model.Items)
-                    {
+        <div class="card shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
                         <tr>
-                            <td>@item.PaidOn.ToString("dd/MM/yyyy")</td>
-                            <td>@item.CategoryLabel</td>
-                            <td class="text-break">@item.SupplierName</td>
-                            <td class="text-break">@item.Note</td>
-                            <td class="text-end text-nowrap">@item.Amount.ToString("N0") đ</td>
-                            <td><div class="d-flex gap-2">
-                                <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@item.Id">Sửa</a>
-                                <form method="post" asp-action="Delete" onsubmit="return confirm('Xóa khoản chi này? Báo cáo lãi/lỗ sẽ được cập nhật.');">
-                                    <input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="period" value="@period" />
-                                    <button class="btn btn-sm btn-outline-danger">Xóa</button>
-                                </form>
-                            </div></td>
+                            <th>Ngày thực trả</th>
+                            <th>Loại</th>
+                            <th>Nhà cung cấp</th>
+                            <th>Ghi chú</th>
+                            <th class="text-end">Số tiền</th>
+                            <th class="text-end">Thao tác</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model.Items)
+                        {
+                            <tr>
+                                <td class="text-nowrap small">@item.PaidOn.ToString("dd/MM/yyyy")</td>
+                                <td><span class="badge bg-light text-dark border">@item.CategoryLabel</span></td>
+                                <td class="fw-semibold text-break">@item.SupplierName</td>
+                                <td class="small text-muted text-break">@item.Note</td>
+                                <td class="text-end fw-semibold text-nowrap">@item.Amount.ToString("N0") đ</td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex gap-2">
+                                        <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@item.Id">Sửa</a>
+                                        <form method="post" asp-action="Delete" onsubmit="return confirm('Xóa khoản chi này? Báo cáo lãi/lỗ sẽ được cập nhật.');">
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <input type="hidden" name="period" value="@period" />
+                                            <button class="btn btn-sm btn-outline-danger">Xóa</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         </div>
     }
 }
