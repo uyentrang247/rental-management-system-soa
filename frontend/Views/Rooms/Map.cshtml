@@ -134,36 +134,21 @@
     }
 </style>
 
-<div class="@(isAuthenticated ? "map-shell" : "container-fluid py-4 px-3 px-lg-4 map-shell")">
-    @if (!isAuthenticated)
-    {
-        <div class="d-flex flex-wrap justify-content-between align-items-center bg-white border rounded-3 px-3 py-2 shadow-sm">
-            <div class="d-flex align-items-center gap-2">
-                <span class="badge bg-success rounded-pill px-2 py-1"><i class="bi bi-geo-alt-fill"></i></span>
-                <span class="fw-bold text-dark">Hệ Thống Tìm Kiếm Phòng Trọ Theo Vị Trí</span>
+<div class="map-shell">
+    <section class="portal-summary">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h1>Bản đồ tìm kiếm phòng trọ theo vị trí</h1>
+                <p>Nhập bất kỳ địa điểm nào (trường ĐH, bệnh viện, công ty, tên đường...) hoặc bật định vị GPS để xem nhà trọ gần nhất và giữ chỗ 24h không cần đăng nhập.</p>
             </div>
-            <div class="d-flex gap-2">
-                <a href="/Auth/Login" class="btn btn-primary btn-sm">
-                    <i class="bi bi-box-arrow-in-right me-1"></i>Đăng nhập
+            @if (isAuthenticated && (role == "ADMIN" || role == "LANDLORD"))
+            {
+                <a href="/Rooms" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-grid me-1"></i>Quay lại Sơ đồ phòng
                 </a>
-            </div>
+            }
         </div>
-    }
-
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
-            <h3 class="fw-bold mb-1 text-slate-900">Bản đồ tìm kiếm phòng trọ theo vị trí</h3>
-            <p class="text-slate-500 mb-0 small">
-                Tìm kiếm theo bất kỳ địa điểm nào (trường Đại học, bệnh viện, công ty, đường phố, địa chỉ cụ thể) hoặc dùng định vị GPS để xem phòng trống gần nhất.
-            </p>
-        </div>
-        @if (isAuthenticated)
-        {
-            <a href="/Rooms" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-grid me-1"></i>Quay lại Sơ đồ phòng
-            </a>
-        }
-    </div>
+    </section>
 
     <!-- Thanh tìm kiếm vị trí, định vị GPS & bán kính -->
     <div class="card border shadow-sm">
@@ -734,6 +719,7 @@
                     iconAnchor: [37, 13]
                 });
 
+                const canGuestBook = @(!isAuthenticated ? "true" : "false");
                 const roomsHtml = (b.availableRooms && b.availableRooms.length > 0)
                     ? b.availableRooms.map(r => `
                         <div class="popup-room-item">
@@ -743,10 +729,11 @@
                             </div>
                             <div class="small text-muted">${r.area} m² &bull; Tầng ${r.floor} &bull; Tối đa ${r.maxOccupants} người</div>
                             ${r.amenities ? `<div class="small text-secondary text-truncate">${escapeHtml(r.amenities)}</div>` : ''}
+                            ${canGuestBook ? `
                             <div class="d-flex gap-1 mt-2">
-                                <button type="button" class="btn btn-success btn-sm flex-fill" onclick="openReserveModal(${r.id}, '${escapeHtml(r.roomCode)}')">Giữ chỗ 24h</button>
+                                <button type="button" class="btn btn-primary btn-sm flex-fill" onclick="openReserveModal(${r.id}, '${escapeHtml(r.roomCode)}')">Giữ chỗ 24h</button>
                                 <button type="button" class="btn btn-outline-primary btn-sm flex-fill" onclick="openMapWaitlistModal(${r.id}, '${escapeHtml(r.roomCode)}')">Đăng ký chờ</button>
-                            </div>
+                            </div>` : ''}
                         </div>
                     `).join('')
                     : `<div class="small text-muted mt-2">Hiện chưa có phòng trống ở nhà trọ này.</div>`;
@@ -943,10 +930,6 @@
     }
 
     function openReserveModal(roomId, roomCode) {
-        if (!@(isAuthenticated ? "true" : "false")) {
-            window.location.href = '@Url.Action("Login", "Auth")';
-            return;
-        }
         document.getElementById('reserveForm').reset();
         document.getElementById('resRoomId').value = roomId;
         document.getElementById('resRoomLabel').textContent = roomCode;
