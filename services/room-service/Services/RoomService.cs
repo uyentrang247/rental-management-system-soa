@@ -384,20 +384,27 @@ public class RoomService : IRoomService
         return ApiResponse<bool>.Ok(true, $"Đã xóa phòng {room.RoomCode} thành công.");
     }
 
+    private static string CanonicalizePhone(string phone)
+    {
+        var trimmed = phone.Trim();
+        return trimmed.StartsWith("+84", StringComparison.Ordinal) ? "0" + trimmed[3..] : trimmed;
+    }
+
     public async Task<ApiResponse<RoomResponseDto>> ReserveRoomAsync(long roomId, ReserveRoomDto dto, UserContext user)
     {
-        if (!user.IsAuthenticated || user.UserId <= 0) return ApiResponse<RoomResponseDto>.Fail("Vui lòng đăng nhập để giữ chỗ phòng.", 401);
-        if (!user.IsAdmin && !user.IsLandlord && !user.IsTenant) return ApiResponse<RoomResponseDto>.Fail("Không có quyền giữ chỗ.", 403);
+        if (user.IsAuthenticated && !user.IsAdmin && !user.IsLandlord && !user.IsTenant)
+            return ApiResponse<RoomResponseDto>.Fail("Không có quyền giữ chỗ.", 403);
         if (string.IsNullOrWhiteSpace(dto.FullName))
         {
             return ApiResponse<RoomResponseDto>.Fail("Họ tên người giữ chỗ không được để trống.", 400);
         }
 
-        var normalizedPhone = dto.PhoneNumber?.Trim() ?? string.Empty;
-        if (!PhoneRegex.IsMatch(normalizedPhone))
+        var rawPhone = dto.PhoneNumber?.Trim() ?? string.Empty;
+        if (!PhoneRegex.IsMatch(rawPhone))
         {
             return ApiResponse<RoomResponseDto>.Fail("Số điện thoại không hợp lệ (cần 10 chữ số, bắt đầu bằng 0 hoặc +84).", 400);
         }
+        var normalizedPhone = CanonicalizePhone(rawPhone);
 
         await _waitlistService.ReleaseExpiredReservationsAndPrioritizeWaitlistAsync();
 
@@ -413,15 +420,19 @@ public class RoomService : IRoomService
 
         if (user.IsLandlord && room.Branch.LandlordId != user.UserId)
             return ApiResponse<RoomResponseDto>.Fail("Bạn chỉ được giữ chỗ phòng thuộc chi nhánh của mình.", 403);
-        if (await _db.Rooms.AnyAsync(r => r.ReservedByUserId == user.UserId && r.ReservedUntil > DateTime.UtcNow))
+
+        var now = DateTime.UtcNow;
+        long? reservedByUserId = user.IsAuthenticated && user.UserId > 0 ? user.UserId : null;
+        if (reservedByUserId.HasValue && await _db.Rooms.AnyAsync(r => r.ReservedByUserId == reservedByUserId.Value && r.ReservedUntil > now))
             return ApiResponse<RoomResponseDto>.Fail("Tài khoản đã có một phòng đang giữ chỗ. Vui lòng hoàn tất hoặc chờ hết hạn.", 409);
+        if (await _db.Rooms.AnyAsync(r => r.ReservedByPhone == normalizedPhone && r.ReservedUntil > now))
+            return ApiResponse<RoomResponseDto>.Fail("Số điện thoại này hiện đã giữ chỗ một phòng khác. Mỗi SĐT chỉ được giữ tối đa 1 phòng cùng lúc.", 409);
 
         if (!room.Branch.IsActive)
         {
             return ApiResponse<RoomResponseDto>.Fail("Chi nhánh hiện đang ngừng hoạt động.", 400);
         }
 
-        var now = DateTime.UtcNow;
         var reservedUntil = now.AddHours(24);
         var trimmedName = dto.FullName.Trim();
 
@@ -436,7 +447,7 @@ public class RoomService : IRoomService
                     && (r.ReservedUntil == null || r.ReservedUntil <= now))
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(r => r.ReservedUntil, reservedUntil)
-                    .SetProperty(r => r.ReservedByUserId, (long?)user.UserId)
+                    .SetProperty(r => r.ReservedByUserId, reservedByUserId)
                     .SetProperty(r => r.ReservedByName, trimmedName)
                     .SetProperty(r => r.ReservedByPhone, normalizedPhone)
                     .SetProperty(r => r.UpdatedAt, now));
