@@ -13,12 +13,21 @@ namespace RentalManagement.Services.Room.Tests;
 public class RoomAuthorizationTests(RoomApiFixture api) : IClassFixture<RoomApiFixture>
 {
     [Fact]
-    public async Task AnonymousReservationIsRejectedButPublicMapRemainsAvailable()
+    public async Task AnonymousGuestCanReserveOneRoomPerPhoneAndPublicMapRemainsAvailable()
     {
-        using var response=await api.Client.PostAsJsonAsync("/api/rooms/1/reserve",new {fullName="Test",phoneNumber="0911111111"});
-        Assert.Equal(HttpStatusCode.Unauthorized,response.StatusCode);
-        using var map=await api.Client.GetAsync("/api/branches/map");
-        Assert.Equal(HttpStatusCode.OK,map.StatusCode);
+        using var map = await api.Client.GetAsync("/api/branches/map");
+        Assert.Equal(HttpStatusCode.OK, map.StatusCode);
+
+        using var first = await api.Client.PostAsJsonAsync("/api/rooms/1/reserve", new { fullName = "Khách Vãng Lai", phoneNumber = "0911111111" });
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+        // Cùng SĐT (kể cả viết +84) không được giữ đồng thời 2 phòng
+        using var second = await api.Client.PostAsJsonAsync("/api/rooms/4/reserve", new { fullName = "Khách Vãng Lai", phoneNumber = "+84911111111" });
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+
+        // Dọn dẹp trạng thái giữ chỗ bằng Landlord chủ sở hữu chi nhánh 1
+        using var release = await api.SendAsync(HttpMethod.Post, "/api/rooms/1/release-reservation", api.Token("LANDLORD", "2"));
+        Assert.Equal(HttpStatusCode.OK, release.StatusCode);
     }
 
     [Fact]

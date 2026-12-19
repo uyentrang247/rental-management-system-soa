@@ -158,11 +158,13 @@ public class MapAndReservationTests : IDisposable
     }
 
     [Fact]
-    public async Task AnonymousCannotLockRoom()
+    public async Task AnonymousGuestCanReserveOneRoomPerPhone()
     {
-        await SeedSampleMapDataAsync();await using var db=OpenDb();
-        var result=await new RoomService(db).ReserveRoomAsync(1,new ReserveRoomDto{FullName="Test",PhoneNumber="0911111111"},new UserContext());
-        Assert.Equal(401,result.StatusCode);Assert.Null((await db.Rooms.FindAsync(1L))!.ReservedUntil);
+        await SeedSampleMapDataAsync();await using var db=OpenDb();var service=new RoomService(db);
+        var first=await service.ReserveRoomAsync(1,new ReserveRoomDto{FullName="Khách Vãng Lai",PhoneNumber="0911111111"},new UserContext());
+        Assert.Equal(200,first.StatusCode);Assert.NotNull((await db.Rooms.FindAsync(1L))!.ReservedUntil);
+        var second=await service.ReserveRoomAsync(2,new ReserveRoomDto{FullName="Khách Vãng Lai",PhoneNumber="+84911111111"},new UserContext());
+        Assert.Equal(409,second.StatusCode);
     }
     [Fact]
     public async Task LandlordCannotReserveAnotherOwnersRoom()
@@ -291,11 +293,11 @@ public class MapAndReservationTests : IDisposable
     }
 
     [Fact]
-    public void PublicMapAndWaitlistRemainPublicButReservationRequiresAccount()
+    public void PublicMapWaitlistAndGuestReservationRemainPublic()
     {
         Assert.NotNull(typeof(BranchesController).GetMethod(nameof(BranchesController.GetMapBranches))!.GetCustomAttribute<AllowAnonymousAttribute>());
         Assert.NotNull(typeof(BranchesController).GetMethod(nameof(BranchesController.GetNearbyBranches))!.GetCustomAttribute<AllowAnonymousAttribute>());
-        Assert.Null(typeof(RoomsController).GetMethod(nameof(RoomsController.ReserveRoom))!.GetCustomAttribute<AllowAnonymousAttribute>());
+        Assert.NotNull(typeof(RoomsController).GetMethod(nameof(RoomsController.ReserveRoom))!.GetCustomAttribute<AllowAnonymousAttribute>());
         Assert.NotNull(typeof(RoomsController).GetMethod(nameof(RoomsController.RegisterWaitlist))!.GetCustomAttribute<AllowAnonymousAttribute>());
 
         var getWaitlistsAuth = typeof(RoomsController).GetMethod(nameof(RoomsController.GetWaitlists))!.GetCustomAttribute<AuthorizeAttribute>();

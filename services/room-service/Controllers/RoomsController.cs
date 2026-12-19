@@ -92,10 +92,10 @@ public class RoomsController : ControllerBase
     }
 
     /// <summary>
-    /// Giữ chỗ phòng trọ trong 24h (Soft-lock chống tranh chấp đồng thời - FR-05).
+    /// Giữ chỗ phòng trọ trong 24h cho Khách vãng lai (Guest) hoặc người tìm phòng (Soft-lock chống tranh chấp đồng thời - FR-05).
     /// </summary>
     [HttpPost("{id:long}/reserve")]
-    [Authorize(Roles = "ADMIN,LANDLORD,TENANT")]
+    [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<RoomResponseDto>>> ReserveRoom(long id, [FromBody] ReserveRoomDto dto)
     {
         var result = await _roomService.ReserveRoomAsync(id, dto, UserContext.FromHttpContext(HttpContext));

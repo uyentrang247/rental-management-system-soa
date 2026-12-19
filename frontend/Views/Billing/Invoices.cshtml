@@ -13,40 +13,39 @@
     var totalRemaining = Model.Invoices.Sum(i => i.RemainingAmount);
 }
 
-<div class="container-fluid py-3">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div>
-            <h3 class="mb-0">Hóa đơn &amp; Thanh toán VietQR</h3>
-            <small class="text-muted">Phát hành hóa đơn định kỳ, cộng phí sửa chữa, VietQR đa chủ trọ &amp; Webhook tự gạch nợ</small>
+<div class="portal-page-header">
+    <div>
+        <h2>Hóa đơn &amp; Thanh toán VietQR</h2>
+        <p>Phát hành hóa đơn định kỳ, cộng phí sửa chữa, VietQR đa chủ trọ &amp; Webhook tự gạch nợ.</p>
+    </div>
+    @if (isManager)
+    {
+        <div class="d-flex flex-wrap gap-2">
+            @if (isLandlord)
+            {
+                <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#bankAccountModal">
+                    <i class="bi bi-bank me-1"></i>Cấu hình STK VietQR
+                </button>
+            }
+            <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#batchInvoiceModal">
+                Lập hàng loạt (@uninvoicedCount phòng chờ)
+            </button>
+            <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createInvoiceModal">
+                <i class="bi bi-plus-lg me-1"></i>Lập lẻ 1 phòng
+            </button>
         </div>
-        @if (isManager)
-        {
-            <div class="d-flex flex-wrap gap-2">
-                @if (isLandlord)
-                {
-                    <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#bankAccountModal">
-                        <i class="bi bi-bank me-1"></i>Cấu hình STK VietQR
-                    </button>
-                }
-                <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#batchInvoiceModal">
-                    Lập hàng loạt (@uninvoicedCount phòng chờ)
-                </button>
-                <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createInvoiceModal">
-                    + Lập lẻ 1 phòng
-                </button>
-            </div>
-        }
-    </div>
+    }
+</div>
 
-    <!-- 3 Thẻ thống kê -->
-    <div class="row g-3 mb-3">
-        <div class="col-md-4"><div class="card border-0 shadow-sm p-3"><small class="text-muted">Tổng cước phát hành (@Model.Invoices.Count hóa đơn)</small><h4 class="mb-0 fw-bold text-dark">@totalBilled.ToString("N0") đ</h4></div></div>
-        <div class="col-md-4"><div class="card border-0 shadow-sm p-3"><small class="text-muted">Đã thực thu</small><h4 class="mb-0 fw-bold text-success">@totalPaid.ToString("N0") đ</h4></div></div>
-        <div class="col-md-4"><div class="card border-0 shadow-sm p-3"><small class="text-muted">Công nợ còn thiếu</small><h4 class="mb-0 fw-bold text-danger">@totalRemaining.ToString("N0") đ</h4></div></div>
-    </div>
+<!-- 3 Thẻ thống kê -->
+<div class="row g-3 mb-3">
+    <div class="col-md-4"><div class="portal-metric"><dl class="mb-0"><dt>Tổng cước phát hành (@Model.Invoices.Count hóa đơn)</dt><dd class="text-dark">@totalBilled.ToString("N0") đ</dd></dl></div></div>
+    <div class="col-md-4"><div class="portal-metric"><dl class="mb-0"><dt>Đã thực thu</dt><dd class="text-success">@totalPaid.ToString("N0") đ</dd></dl></div></div>
+    <div class="col-md-4"><div class="portal-metric"><dl class="mb-0"><dt>Công nợ còn thiếu</dt><dd class="text-danger">@totalRemaining.ToString("N0") đ</dd></dl></div></div>
+</div>
 
-    <!-- Bộ lọc (có thêm lọc theo Phòng roomId - Sprint 2 4.3) -->
-    <form method="get" action="/Billing/Invoices" class="row g-2 align-items-end mb-3 bg-white p-3 rounded shadow-sm">
+<!-- Bộ lọc (có thêm lọc theo Phòng roomId - Sprint 2 4.3) -->
+<form method="get" action="/Billing/Invoices" class="portal-filter-bar row g-2 align-items-end">
         <div class="col-md-2">
             <label class="form-label small text-muted">Tháng</label>
             <select name="month" class="form-select form-select-sm">
@@ -83,8 +82,8 @@
                 <option value="PAID" selected="@(Model.FilterStatus == "PAID")">Đã thu đủ</option>
             </select>
         </div>
-        <div class="col-md-3">
-            <button type="submit" class="btn btn-sm btn-secondary">Lọc hóa đơn</button>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-sm btn-primary">Lọc hóa đơn</button>
             <a href="/Billing/Invoices" class="btn btn-sm btn-outline-secondary">Đặt lại</a>
         </div>
     </form>
@@ -93,7 +92,7 @@
     <div class="card shadow-sm mb-4">
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
+                <thead>
                     <tr>
                         <th>Mã HĐ</th>
                         <th>Phòng / Khách</th>
@@ -220,7 +219,6 @@
             </div>
         </div>
     }
-</div>
 
 <partial name="_InvoiceModals" model="Model" />
 
