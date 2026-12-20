@@ -13,12 +13,13 @@ namespace RentalManagement.Services.Contract.Services;
 
 public interface IContractOrchestrationService
 {
-    Task<ApiResponse<List<TenancyContract>>> GetContractsAsync(long? landlordId, long? tenantUserId, string? status, int? skip = null, int? take = null);
+    Task<ApiResponse<List<TenancyContract>>> GetContractsAsync(long? landlordId, long? tenantUserId, string? status, int? skip = null, int? take = null, string? search = null);
     Task<ApiResponse<TenancyContract>> GetByIdAsync(long id);
     Task<ApiResponse<TenancyContract>> CreateDraftAsync(CreateContractDto dto);
     Task<ApiResponse<object>> ActivateContractAsync(long id);
     Task<ApiResponse<TenancyContract>> RenewContractAsync(long id, RenewContractDto dto);
     Task<ApiResponse<object>> TerminateContractAsync(long id, TerminateContractDto dto);
+    Task<ApiResponse<SettlementPreviewDto>> GetSettlementPreviewAsync(long id);
 }
 
 public class ContractOrchestrationService : IContractOrchestrationService
@@ -32,7 +33,7 @@ public class ContractOrchestrationService : IContractOrchestrationService
         _externalClient = externalClient;
     }
 
-    public async Task<ApiResponse<List<TenancyContract>>> GetContractsAsync(long? landlordId, long? tenantUserId, string? status, int? skip = null, int? take = null)
+    public async Task<ApiResponse<List<TenancyContract>>> GetContractsAsync(long? landlordId, long? tenantUserId, string? status, int? skip = null, int? take = null, string? search = null)
     {
         var query = _db.TenancyContracts
             .Include(c => c.Tenant)
@@ -45,13 +46,30 @@ public class ContractOrchestrationService : IContractOrchestrationService
         if (tenantUserId.HasValue)
             query = query.Where(c => c.Tenant != null && c.Tenant.UserId == tenantUserId.Value);
 
-        if (!string.IsNullOrWhiteSpace(status))
-            query = query.Where(c => c.Status == status.ToUpper());
+        // Sprint 2 - 3.3: hỗ trợ lọc nhiều trạng thái "A,B,C"; TERMINATED là tên nghiệp vụ của ENDED
+        var statuses = ContractStatusFilter.Parse(status);
+        if (statuses.Count > 0)
+            query = query.Where(c => statuses.Contains(c.Status));
 
         query = query.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id);
-        if (skip.HasValue) query = query.Skip(skip.Value);
-        if (take.HasValue) query = query.Take(take.Value);
-        var list = await query.ToListAsync();
+
+        List<TenancyContract> list;
+        var keyword = ContractSearch.Normalize(search);
+        if (keyword.Length == 0)
+        {
+            if (skip.HasValue) query = query.Skip(skip.Value);
+            if (take.HasValue) query = query.Take(take.Value);
+            list = await query.ToListAsync();
+        }
+        else
+        {
+            // Tìm không dấu/không phân biệt hoa thường (SQLite không hỗ trợ bỏ dấu tiếng Việt):
+            // lọc trong phạm vi đã giới hạn theo chủ trọ/khách thuê rồi mới phân trang.
+            IEnumerable<TenancyContract> matched = (await query.ToListAsync()).Where(c => ContractSearch.Matches(c, keyword));
+            if (skip.HasValue) matched = matched.Skip(skip.Value);
+            if (take.HasValue) matched = matched.Take(take.Value);
+            list = matched.ToList();
+        }
         return ApiResponse<List<TenancyContract>>.Ok(list);
     }
 
@@ -246,16 +264,18 @@ public class ContractOrchestrationService : IContractOrchestrationService
         if (contract.Status != "ACTIVE")
             return ApiResponse<object>.Fail("Chỉ có thể thanh lý hợp đồng đang ở trạng thái ACTIVE.", 400);
 
-        // AC-05: Chặn thanh lý nếu còn hóa đơn chưa quyết toán
-        var hasUnpaid = await _externalClient.HasUnpaidInvoicesAsync(contract.RoomId);
-        if (hasUnpaid)
-            return ApiResponse<object>.Fail("Vui lòng chốt điện nước và quyết toán toàn bộ hóa đơn trước khi thanh lý.", 400);
+        if (dto.ActualEndDate.Date < contract.StartDate.Date)
+            return ApiResponse<object>.Fail("Ngày trả phòng không được trước ngày bắt đầu hợp đồng.", 400);
 
-        if (dto.ActualEndDate.Date < contract.StartDate.Date || dto.UnpaidInvoiceAmount != 0)
-            return ApiResponse<object>.Fail("Ngày trả phòng không được trước ngày bắt đầu. Công nợ phải được thanh toán qua hóa đơn trước khi thanh lý.", 400);
+        // AC-05: Kỳ trả phòng phải đã chốt điện nước và lập hóa đơn để công nợ bao gồm cả tháng cuối
+        if (!await _externalClient.IsFinalPeriodBilledAsync(contract.Id, contract.RoomId, dto))
+            return ApiResponse<object>.Fail("Chưa chốt kỳ trả phòng. Cần ghi chỉ số điện/nước cuối khớp với số nhập ở đây và lập hóa đơn của hợp đồng cho tháng trả phòng trước khi thanh lý.", 400);
 
-        if (!await _externalClient.IsFinalPeriodSettledAsync(contract.Id, contract.RoomId, dto))
-            return ApiResponse<object>.Fail("Chưa xác minh được quyết toán kỳ trả phòng. Cần hóa đơn đã thanh toán của hợp đồng trong tháng trả phòng và chỉ số điện/nước cuối khớp kỳ đã chốt.", 400);
+        // BR-03 (Sprint 2 - 3.2): Tự động lấy công nợ chưa thanh toán từ Billing thay vì nhập tay
+        var debt = await _externalClient.GetOutstandingDebtAsync(contract.Id);
+        if (debt == null)
+            return ApiResponse<object>.Fail("Chưa lấy được công nợ từ Billing Service. Không thể tính tiền hoàn cọc, vui lòng thử lại sau.", 503);
+        dto.UnpaidInvoiceAmount = debt.TotalOutstanding;
 
         // Lưu dấu vết trước các thao tác liên dịch vụ để không mất trạng thái nếu tiến trình dừng.
         contract.Status = "TERMINATING";
@@ -276,16 +296,31 @@ public class ContractOrchestrationService : IContractOrchestrationService
             contract.TerminationNote = dto.TerminationNote;
             contract.UpdatedAt = DateTime.UtcNow;
 
-            // Lưu biên bản bàn giao trả phòng (CHECK_OUT)
-            contract.HandoverRecords.Add(new HandoverRecord
+            // Lưu biên bản bàn giao trả phòng (CHECK_OUT). Nếu chủ trọ đã lập biên bản kiểm kê
+            // trả phòng từ trước (Sprint 2 - 3.1) thì chốt số liệu vào biên bản đó, giữ nguyên danh sách thiết bị.
+            var checkOut = await _db.HandoverRecords
+                .FirstOrDefaultAsync(h => h.ContractId == contract.Id && h.HandoverType == "CHECK_OUT");
+            if (checkOut == null)
             {
-                HandoverType = "CHECK_OUT",
-                HandoverDate = dto.ActualEndDate,
-                ElectricMeterReading = dto.FinalElectricReading,
-                WaterMeterReading = dto.FinalWaterReading,
-                DamageCompensation = dto.DamageCompensation,
-                Notes = dto.TerminationNote ?? "Biên bản bàn giao thanh lý hợp đồng"
-            });
+                contract.HandoverRecords.Add(new HandoverRecord
+                {
+                    HandoverType = "CHECK_OUT",
+                    HandoverDate = dto.ActualEndDate,
+                    ElectricMeterReading = dto.FinalElectricReading,
+                    WaterMeterReading = dto.FinalWaterReading,
+                    DamageCompensation = dto.DamageCompensation,
+                    Notes = dto.TerminationNote ?? "Biên bản bàn giao thanh lý hợp đồng"
+                });
+            }
+            else
+            {
+                checkOut.HandoverDate = dto.ActualEndDate;
+                checkOut.ElectricMeterReading = dto.FinalElectricReading;
+                checkOut.WaterMeterReading = dto.FinalWaterReading;
+                checkOut.DamageCompensation = dto.DamageCompensation;
+                checkOut.Notes = dto.TerminationNote ?? checkOut.Notes;
+                checkOut.UpdatedAt = DateTime.UtcNow;
+            }
 
             // BR-02: Trả phòng về trạng thái AVAILABLE
             if (!await _externalClient.UpdateRoomStatusAsync(contract.RoomId, "AVAILABLE", contract.Id))
@@ -309,9 +344,14 @@ public class ContractOrchestrationService : IContractOrchestrationService
             {
                 ContractCode = contract.ContractCode,
                 DepositAmount = contract.DepositAmount,
+                UnpaidDebt = dto.UnpaidInvoiceAmount,
+                DamageCompensation = dto.DamageCompensation,
                 TotalDeduction = totalDeduction,
-                FinalSettlement = refund // Dương: trả lại khách; Âm: khách đóng thêm
-            }, "Thanh lý hợp đồng thành công, phòng đã chuyển về AVAILABLE và khóa tài khoản khách thuê.");
+                FinalSettlement = refund, // Dương: trả lại khách; Âm: khách đóng thêm
+                UnpaidInvoices = debt.Invoices
+            }, refund >= 0
+                ? $"Thanh lý hợp đồng thành công. Hoàn cọc cho khách {refund:N0} đ; phòng đã chuyển về AVAILABLE và khóa tài khoản khách thuê."
+                : $"Thanh lý hợp đồng thành công. Khách cần đóng thêm {-refund:N0} đ; phòng đã chuyển về AVAILABLE và khóa tài khoản khách thuê.");
         }
         catch (Exception error)
         {
@@ -335,6 +375,47 @@ public class ContractOrchestrationService : IContractOrchestrationService
                 : "Thanh lý chưa hoàn tất, cần quản trị viên đối soát Room/Auth trước khi tiếp tục.", 503);
         }
     }
+    // Sprint 2 - 3.2: Bảng quyết toán cọc. HĐ đang hiệu lực: tính tạm từ công nợ Billing hiện tại và
+    // phí bồi thường ở biên bản trả phòng (nếu đã lập). HĐ đã thanh lý: trả đúng số liệu đã chốt.
+    public async Task<ApiResponse<SettlementPreviewDto>> GetSettlementPreviewAsync(long id)
+    {
+        var contract = await _db.TenancyContracts.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
+        if (contract == null) return ApiResponse<SettlementPreviewDto>.Fail("Không tìm thấy hợp đồng", 404);
+
+        var checkOut = await _db.HandoverRecords.AsNoTracking()
+            .FirstOrDefaultAsync(h => h.ContractId == id && h.HandoverType == "CHECK_OUT");
+        var preview = new SettlementPreviewDto
+        {
+            ContractId = contract.Id,
+            ContractCode = contract.ContractCode,
+            Status = contract.Status,
+            DepositAmount = contract.DepositAmount,
+            DamageCompensation = checkOut?.DamageCompensation ?? 0,
+            ActualEndDate = contract.ActualEndDate ?? checkOut?.HandoverDate,
+            FinalElectricReading = checkOut?.ElectricMeterReading,
+            FinalWaterReading = checkOut?.WaterMeterReading
+        };
+
+        if (contract.Status == "ENDED" && contract.DeductionAmount.HasValue)
+        {
+            preview.IsFinal = true;
+            preview.TotalDeduction = contract.DeductionAmount.Value;
+            preview.UnpaidDebt = Math.Max(0, contract.DeductionAmount.Value - preview.DamageCompensation);
+            preview.RefundAmount = contract.DepositRefundAmount ?? contract.DepositAmount - contract.DeductionAmount.Value;
+            return ApiResponse<SettlementPreviewDto>.Ok(preview);
+        }
+
+        var debt = await _externalClient.GetOutstandingDebtAsync(contract.Id);
+        preview.DebtAvailable = debt != null;
+        preview.UnpaidDebt = debt?.TotalOutstanding ?? 0;
+        preview.UnpaidInvoices = debt?.Invoices ?? new List<SettlementInvoiceDto>();
+        preview.TotalDeduction = preview.UnpaidDebt + preview.DamageCompensation;
+        preview.RefundAmount = preview.DepositAmount - preview.TotalDeduction;
+        return ApiResponse<SettlementPreviewDto>.Ok(preview, debt == null
+            ? "Chưa lấy được công nợ từ Billing Service, số liệu công nợ tạm tính bằng 0."
+            : "Bảng quyết toán cọc tạm tính");
+    }
+
     private static bool IsUnknown(Exception error) => error is UnknownRemoteOutcomeException or HttpRequestException or TaskCanceledException;
     private static async Task<bool> Compensate(Func<Task<bool>> action)
     {

@@ -9,8 +9,15 @@ using Xunit;
 
 namespace RentalManagement.Services.Billing.Tests;
 
-public class VietQrWebhookAndBankAccountTests(VietQrWebhookFixture api) : IClassFixture<VietQrWebhookFixture>
+public class VietQrWebhookAndBankAccountTests : IAsyncLifetime
 {
+    // Mỗi test dùng DB riêng: các test cùng ghi chỉ số phòng 1 nên không được phụ thuộc thứ tự chạy.
+    private readonly VietQrWebhookFixture api = new();
+
+    public Task InitializeAsync() => api.InitializeAsync();
+
+    public Task DisposeAsync() => api.DisposeAsync();
+
     private async Task<(long Id, string Code, decimal Total)> SeedInvoiceAsync(int month)
     {
         var owner = api.Token("LANDLORD", "1");

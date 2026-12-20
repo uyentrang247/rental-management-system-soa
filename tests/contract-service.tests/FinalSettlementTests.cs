@@ -9,15 +9,15 @@ public class FinalSettlementTests
 {
     [Theory]
     [InlineData(true, 11, 12, 10, true)]
-    [InlineData(false, 11, 12, 10, false)]
+    [InlineData(false, 11, 12, 10, true)]
     [InlineData(true, 99, 12, 10, false)]
     [InlineData(true, 11, 11, 10, false)]
     [InlineData(true, 11, 12, 9, false)]
-    public async Task RequiresPaidInvoiceForContractAndMatchingFinalMeter(bool paid, long contractId, int month, int reading, bool expected)
+    public async Task RequiresFinalPeriodInvoiceForContractAndMatchingFinalMeter(bool paid, long contractId, int month, int reading, bool expected)
     {
         using var client = new HttpClient(new Handler(paid, contractId, month, reading)) { BaseAddress = new Uri("http://billing.test") };
         var service = new ExternalServiceClient(new Factory(client));
-        Assert.Equal(expected, await service.IsFinalPeriodSettledAsync(11, 1, new TerminateContractDto
+        Assert.Equal(expected, await service.IsFinalPeriodBilledAsync(11, 1, new TerminateContractDto
         {
             ActualEndDate = new DateTime(2026, 12, 8), FinalElectricReading = 10, FinalWaterReading = 2
         }));
