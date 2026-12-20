@@ -95,6 +95,23 @@ Kiểm tra hồi quy phân quyền bằng `dotnet test tests/room-service.tests`
 Các test HTTP chạy một Room instance trên cổng tạm và SQLite riêng trong thư
 mục tạm, không dùng dữ liệu phòng đang chạy ở cổng 5002.
 
+### Giữ chỗ phòng và chống thu tiền trùng
+
+Bản đồ và đăng ký chờ vẫn công khai. Giữ chỗ 24 giờ yêu cầu đăng nhập;
+Admin được thao tác toàn hệ thống, chủ trọ chỉ được giữ phòng thuộc mình.
+Mỗi tài khoản được có tối đa một phòng đang giữ, được bảo vệ bằng ràng buộc
+unique trong Room DB kể cả khi gửi nhiều request đồng thời. Hết hạn, giải
+phóng hoặc kích hoạt hợp đồng sẽ xóa liên kết người giữ. Bản ghi giữ chỗ cũ
+chưa có UserId được giữ nguyên đến hết hạn hoặc chủ trọ giải phóng. Đây là
+kiểm soát theo tài khoản, chưa phải xác minh số điện thoại bằng OTP.
+Danh sách chờ hiện ưu tiên liên hệ FIFO; chưa tự cấp quyền đặt phòng độc quyền.
+
+Thanh toán dùng `IdempotencyKey` cùng hóa đơn, số tiền, phương thức, ghi chú
+và tài khoản ghi nhận. Retry đúng payload trả lại phiếu thu đã có, không đổi
+thời điểm thu. Tái sử dụng key với payload hoặc người ghi nhận khác trả 409,
+không trả dữ liệu phiếu thu cũ. Phương thức và key được chuẩn hóa trước khi
+đối chiếu; giao dịch đồng thời được kiểm tra lại trong transaction SQLite.
+
 ### Phân quyền Contract API
 
 `/api/contracts` yêu cầu JWT cùng cấu hình và cách xác minh như Room. LANDLORD

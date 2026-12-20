@@ -1,68 +1,51 @@
 ﻿@model RentalManagement.Frontend.Models.BillingPageViewModel
 @{
-    var isManager = Model.CurrentRole == "ADMIN" || Model.CurrentRole == "LANDLORD";
+    var isManager = Model.CurrentRole is "ADMIN" or "LANDLORD";
+    var isLandlord = Model.CurrentRole == "LANDLORD";
     var now = DateTime.Now;
     var invoicedKeys = Model.Invoices.Select(i => $"{i.RoomId}-{i.BillingMonth}-{i.BillingYear}").ToHashSet();
     var activeRoomIds = Model.ActiveContracts.Select(c => c.RoomId).ToHashSet();
-    var uninvoicedMeters = Model.MeterReadings
-        .Where(m => !invoicedKeys.Contains($"{m.RoomId}-{m.BillingMonth}-{m.BillingYear}")
-                    && (!activeRoomIds.Any() || activeRoomIds.Contains(m.RoomId)))
-        .ToList();
+    var uninvoicedCount = Model.MeterReadings.Count(m =>
+        !invoicedKeys.Contains($"{m.RoomId}-{m.BillingMonth}-{m.BillingYear}")
+        && (!activeRoomIds.Any() || activeRoomIds.Contains(m.RoomId)));
     var totalBilled = Model.Invoices.Sum(i => i.TotalAmount);
     var totalPaid = Model.Invoices.Sum(i => i.PaidAmount);
     var totalRemaining = Model.Invoices.Sum(i => i.RemainingAmount);
 }
 
-<div class="container-fluid py-3">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <h3 class="mb-0">Hóa đơn & Thanh toán VietQR</h3>
-            <small class="text-muted">Phát hành hóa đơn định kỳ, quét mã VietQR Napas247 và đối soát công nợ</small>
-        </div>
-        @if (isManager)
-        {
-            <div>
-                <button class="btn btn-outline-primary me-2" data-bs-toggle="modal" data-bs-target="#batchInvoiceModal">
-                    Lập hàng loạt (@uninvoicedMeters.Count phòng chờ)
+<div class="portal-page-header">
+    <div>
+        <h2>Hóa đơn &amp; Thanh toán VietQR</h2>
+        <p>Phát hành hóa đơn định kỳ, cộng phí sửa chữa, VietQR đa chủ trọ &amp; Webhook tự gạch nợ.</p>
+    </div>
+    @if (isManager)
+    {
+        <div class="d-flex flex-wrap gap-2">
+            @if (isLandlord)
+            {
+                <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#bankAccountModal">
+                    <i class="bi bi-bank me-1"></i>Cấu hình STK VietQR
                 </button>
-                <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createInvoiceModal">+ Lập lẻ 1 phòng</button>
-            </div>
-        }
-    </div>
-
-    @if (TempData["SuccessMessage"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show">@TempData["SuccessMessage"] <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+            }
+            <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#batchInvoiceModal">
+                Lập hàng loạt (@uninvoicedCount phòng chờ)
+            </button>
+            <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createInvoiceModal">
+                <i class="bi bi-plus-lg me-1"></i>Lập lẻ 1 phòng
+            </button>
+        </div>
     }
-    @if (TempData["ErrorMessage"] != null)
-    {
-        <div class="alert alert-danger alert-dismissible fade show">@TempData["ErrorMessage"] <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
-    }
+</div>
 
-    <!-- 3 Thẻ thống kê -->
-    <div class="row g-3 mb-3">
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm p-3">
-                <small class="text-muted">Tổng cước phát hành (@Model.Invoices.Count hóa đơn)</small>
-                <h4 class="mb-0 fw-bold text-dark">@totalBilled.ToString("N0") đ</h4>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm p-3">
-                <small class="text-muted">Đã thực thu</small>
-                <h4 class="mb-0 fw-bold text-success">@totalPaid.ToString("N0") đ</h4>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm p-3">
-                <small class="text-muted">Công nợ còn thiếu</small>
-                <h4 class="mb-0 fw-bold text-danger">@totalRemaining.ToString("N0") đ</h4>
-            </div>
-        </div>
-    </div>
+<!-- 3 Thẻ thống kê -->
+<div class="row g-3 mb-3">
+    <div class="col-md-4"><div class="portal-metric"><dl class="mb-0"><dt>Tổng cước phát hành (@Model.Invoices.Count hóa đơn)</dt><dd class="text-dark">@totalBilled.ToString("N0") đ</dd></dl></div></div>
+    <div class="col-md-4"><div class="portal-metric"><dl class="mb-0"><dt>Đã thực thu</dt><dd class="text-success">@totalPaid.ToString("N0") đ</dd></dl></div></div>
+    <div class="col-md-4"><div class="portal-metric"><dl class="mb-0"><dt>Công nợ còn thiếu</dt><dd class="text-danger">@totalRemaining.ToString("N0") đ</dd></dl></div></div>
+</div>
 
-    <!-- Bộ lọc -->
-    <form method="get" action="/Billing/Invoices" class="row g-2 align-items-end mb-3 bg-white p-3 rounded shadow-sm">
+<!-- Bộ lọc (có thêm lọc theo Phòng roomId - Sprint 2 4.3) -->
+<form method="get" action="/Billing/Invoices" class="portal-filter-bar row g-2 align-items-end">
         <div class="col-md-2">
             <label class="form-label small text-muted">Tháng</label>
             <select name="month" class="form-select form-select-sm">
@@ -77,26 +60,39 @@
             <label class="form-label small text-muted">Năm</label>
             <input type="number" name="year" class="form-control form-control-sm" value="@Model.FilterYear" placeholder="@now.Year" />
         </div>
-        <div class="col-md-3">
+        @if (isManager)
+        {
+            <div class="col-md-3">
+                <label class="form-label small text-muted">Phòng</label>
+                <select name="roomId" class="form-select form-select-sm">
+                    <option value="">-- Tất cả phòng --</option>
+                    @foreach (var r in Model.Rooms)
+                    {
+                        <option value="@r.Id" selected="@(Model.FilterRoomId == r.Id)">@r.RoomCode - @r.Name</option>
+                    }
+                </select>
+            </div>
+        }
+        <div class="col-md-2">
             <label class="form-label small text-muted">Trạng thái</label>
             <select name="status" class="form-select form-select-sm">
-                <option value="">-- Tất cả trạng thái --</option>
-                <option value="ISSUED" selected="@(Model.FilterStatus == "ISSUED")">Chưa thanh toán (ISSUED)</option>
-                <option value="PARTIALLY_PAID" selected="@(Model.FilterStatus == "PARTIALLY_PAID")">Nộp một phần (PARTIALLY_PAID)</option>
-                <option value="PAID" selected="@(Model.FilterStatus == "PAID")">Đã thu đủ (PAID)</option>
+                <option value="">-- Tất cả --</option>
+                <option value="ISSUED" selected="@(Model.FilterStatus == "ISSUED")">Chưa thanh toán</option>
+                <option value="PARTIALLY_PAID" selected="@(Model.FilterStatus == "PARTIALLY_PAID")">Nộp một phần</option>
+                <option value="PAID" selected="@(Model.FilterStatus == "PAID")">Đã thu đủ</option>
             </select>
         </div>
-        <div class="col-md-3">
-            <button type="submit" class="btn btn-sm btn-secondary">Lọc hóa đơn</button>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-sm btn-primary">Lọc hóa đơn</button>
             <a href="/Billing/Invoices" class="btn btn-sm btn-outline-secondary">Đặt lại</a>
         </div>
     </form>
 
     <!-- Bảng hóa đơn -->
-    <div class="card shadow-sm">
+    <div class="card shadow-sm mb-4">
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
+                <thead>
                     <tr>
                         <th>Mã HĐ</th>
                         <th>Phòng / Khách</th>
@@ -117,7 +113,13 @@
                     {
                         var badge = inv.Status == "PAID" ? "bg-success" : (inv.Status == "PARTIALLY_PAID" ? "bg-warning text-dark" : "bg-danger");
                         <tr>
-                            <td class="fw-semibold">@inv.InvoiceCode</td>
+                            <td class="fw-semibold">
+                                @inv.InvoiceCode
+                                @if (inv.MaintenanceCharge > 0)
+                                {
+                                    <div><span class="badge bg-info-subtle text-info-emphasis border" style="font-size:.7rem;">+Sửa chữa @inv.MaintenanceCharge.ToString("N0")đ</span></div>
+                                }
+                            </td>
                             <td>
                                 <div class="fw-semibold">@inv.RoomCode</div>
                                 <small class="text-muted">@inv.TenantName</small>
@@ -128,37 +130,41 @@
                             <td class="text-end text-danger fw-bold">@inv.RemainingAmount.ToString("N0") đ</td>
                             <td><span class="badge @badge">@inv.Status</span></td>
                             <td class="text-center text-nowrap">
-                                <button class="btn btn-sm btn-outline-secondary me-1"
-                                        data-invoice-action="detail"
-                                        data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RoomCode, inv.TenantName, inv.Status, (long)inv.TotalAmount, (long)inv.PaidAmount, inv.RoomCharge.ToString("N0"), inv.ElectricityCharge.ToString("N0"), inv.WaterCharge.ToString("N0"), inv.ServiceCharge.ToString("N0"), inv.TotalAmount.ToString("N0"), inv.PaidAmount.ToString("N0"), inv.RemainingAmount.ToString("N0"), inv.DueDate.ToString("dd/MM/yyyy"), inv.Notes ?? "" })">
+                                <button class="btn btn-sm btn-outline-secondary me-1" data-invoice-action="detail"
+                                        data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RoomCode, inv.TenantName, inv.Status, (long)inv.TotalAmount, (long)inv.PaidAmount, inv.RoomCharge.ToString("N0"), inv.ElectricityCharge.ToString("N0"), inv.WaterCharge.ToString("N0"), inv.ServiceCharge.ToString("N0"), inv.MaintenanceCharge.ToString("N0"), inv.TotalAmount.ToString("N0"), inv.PaidAmount.ToString("N0"), inv.RemainingAmount.ToString("N0"), inv.DueDate.ToString("dd/MM/yyyy"), inv.Notes ?? "" })">
                                     Chi tiết
                                 </button>
                                 @if (inv.Status != "PAID")
                                 {
-                                    <button class="btn btn-sm btn-outline-info me-1"
-                                            data-invoice-action="qr"
-                                            data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.InvoiceCode, inv.RoomCode, inv.RemainingAmount.ToString("N0"), inv.VietQrImageUrl })">
+                                    <button class="btn btn-sm btn-outline-info me-1" data-invoice-action="qr"
+                                            data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.InvoiceCode, inv.RoomCode, inv.RemainingAmount.ToString("N0"), inv.VietQrImageUrl ?? "", inv.BankId ?? "", inv.BankAccountNo ?? "", inv.BankAccountName ?? "" })">
                                         VietQR
                                     </button>
                                     @if (isManager)
                                     {
-                                        <button class="btn btn-sm btn-success me-1"
-                                                data-invoice-action="pay"
+                                        <button class="btn btn-sm btn-success me-1" data-invoice-action="pay"
                                                 data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, (long)inv.RemainingAmount })">
                                             Thu tiền
                                         </button>
-                                        <button class="btn btn-sm btn-outline-primary me-1"
-                                                data-invoice-action="edit"
+                                        <button class="btn btn-sm btn-outline-success me-1" data-invoice-action="sim"
+                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RemainingAmount.ToString("N0"), (long)inv.RemainingAmount })"
+                                                title="Mô phỏng ngân hàng bắn Webhook báo có">
+                                            Webhook
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-warning text-dark me-1" data-invoice-action="remind"
+                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RoomCode, inv.TenantName, inv.RemainingAmount.ToString("N0") })">
+                                            Nhắc nợ
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-primary me-1" data-invoice-action="edit"
                                                 data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, (long)inv.ServiceCharge, inv.Notes ?? "" })">
                                             Sửa
                                         </button>
                                         @if (inv.PaidAmount == 0)
                                         {
-                                            <form method="post" asp-action="DeleteInvoice" class="d-inline" onsubmit="return confirm('Xóa hóa đơn này?');">
-                                                @Html.AntiForgeryToken()
-                                                <input type="hidden" name="id" value="@inv.Id" />
-                                                <button type="submit" class="btn btn-sm btn-outline-danger">Xóa</button>
-                                            </form>
+                                            <button class="btn btn-sm btn-outline-danger" data-invoice-action="del"
+                                                    data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode })">
+                                                Xóa
+                                            </button>
                                         }
                                     }
                                 }
@@ -169,331 +175,53 @@
             </table>
         </div>
     </div>
-</div>
 
-<!-- MODAL LẬP HÓA ĐƠN HÀNG LOẠT -->
-<div class="modal fade" id="batchInvoiceModal" tabindex="-1">
-    <div class="modal-dialog">
-        <form method="post" asp-action="GenerateBatchInvoices" class="modal-content">
-            @Html.AntiForgeryToken()
-            <div class="modal-header">
-                <h5 class="modal-title">Lập hóa đơn hàng loạt theo kỳ</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    @if (isManager)
+    {
+        <!-- Nhật ký gửi Email nhắc nợ (Sprint 2 4.3) -->
+        <div class="card shadow-sm">
+            <div class="card-header bg-white fw-semibold">
+                <i class="bi bi-envelope-paper me-1"></i> Nhật ký gửi Email nhắc nợ VietQR (@Model.ReminderLogs.Count)
             </div>
-            <div class="modal-body row g-2">
-                <div class="col-12">
-                    <div class="alert alert-info py-2 small mb-2">
-                        Tự động lấy tên khách & giá phòng từ Hợp đồng ACTIVE (Contract Service) cho <strong>tất cả các phòng đã chốt điện nước</strong> trong kỳ.
-                    </div>
-                </div>
-                <div class="col-6"><label class="form-label">Tháng</label><input type="number" name="billingMonth" class="form-control" value="@now.Month" min="1" max="12" required /></div>
-                <div class="col-6"><label class="form-label">Năm</label><input type="number" name="billingYear" class="form-control" value="@now.Year" required /></div>
-                <div class="col-6"><label class="form-label">Tiền phòng dự phòng (đ)</label><input type="number" name="defaultMonthlyRent" class="form-control" value="2500000" required /></div>
-                <div class="col-6"><label class="form-label">Phí dịch vụ (đ)</label><input type="number" name="defaultServiceCharge" class="form-control" value="100000" required /></div>
-                <div class="col-6"><label class="form-label">Giá điện (đ/kWh)</label><input type="number" name="defaultElectricityUnitPrice" class="form-control" value="3500" required /></div>
-                <div class="col-6"><label class="form-label">Giá nước (đ/m³)</label><input type="number" name="defaultWaterUnitPrice" class="form-control" value="15000" required /></div>
-                <div class="col-12"><label class="form-label">Ghi chú chung</label><input type="text" name="notes" class="form-control" placeholder="VD: Hóa đơn định kỳ tháng này" /></div>
-            </div>
-            <div class="modal-footer"><button type="submit" class="btn btn-primary">Phát hành tất cả</button></div>
-        </form>
-    </div>
-</div>
-
-<!-- MODAL LẬP LẺ 1 PHÒNG -->
-<div class="modal fade" id="createInvoiceModal" tabindex="-1">
-    <div class="modal-dialog">
-        <form method="post" asp-action="GenerateInvoice" class="modal-content">
-            @Html.AntiForgeryToken()
-            <input type="hidden" name="roomId" id="invRoomId" />
-            <input type="hidden" name="roomCode" id="invRoomCode" />
-            <input type="hidden" name="tenantUserId" id="invTenantUserId" />
-
-            <div class="modal-header">
-                <h5 class="modal-title">Lập & Phát hành Hóa đơn (1 phòng)</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body row g-2">
-                @if (uninvoicedMeters.Any())
-                {
-                    <div class="col-12">
-                        <label class="form-label fw-semibold">Chọn phòng đã chốt điện nước</label>
-                        <select class="form-select" onchange="fillFromMeter(this)" required>
-                            <option value="">-- Chọn phòng/kỳ cần lập hóa đơn --</option>
-                            @foreach (var m in uninvoicedMeters)
-                            {
-                                var ct = Model.ActiveContracts.FirstOrDefault(c => c.RoomId == m.RoomId);
-                                var tenantName = ct?.Tenant?.FullName ?? $"Khách phòng {m.RoomCode}";
-                                var tenantUid = ct?.Tenant?.UserId?.ToString() ?? "";
-                                var rent = (long)(ct?.MonthlyRent ?? 2500000m);
-                                <option value="@m.RoomId|@m.RoomCode|@m.BillingMonth|@m.BillingYear|@tenantName|@tenantUid|@rent">
-                                    @m.RoomCode — @tenantName (Kỳ @m.BillingMonth/@m.BillingYear • Điện: @m.ElectricityUsed kWh, Nước: @m.WaterUsed m³)
-                                </option>
-                            }
-                        </select>
-                    </div>
-                }
-                else
-                {
-                    <div class="col-12">
-                        <div class="alert alert-warning py-2 small mb-0">
-                            Chưa có phòng đang thuê nào đã chốt điện nước mà chưa lập hóa đơn. Vui lòng ghi chỉ số điện nước trước.
-                        </div>
-                    </div>
-                }
-
-                <div class="col-4"><label class="form-label">Mã phòng</label><input type="text" id="invRoomCodeDisplay" class="form-control bg-light" readonly placeholder="Tự điền" /></div>
-                <div class="col-8"><label class="form-label">Tên khách thuê</label><input type="text" name="tenantName" id="invTenantName" class="form-control bg-light" readonly required /></div>
-                <div class="col-6"><label class="form-label">Tháng</label><input type="number" name="billingMonth" id="invMonth" class="form-control bg-light" readonly required /></div>
-                <div class="col-6"><label class="form-label">Năm</label><input type="number" name="billingYear" id="invYear" class="form-control bg-light" readonly required /></div>
-                <div class="col-6"><label class="form-label">Tiền phòng (đ)</label><input type="number" name="monthlyRent" id="invMonthlyRent" class="form-control" value="2500000" required /></div>
-                <div class="col-6"><label class="form-label">Phí dịch vụ (đ)</label><input type="number" name="serviceCharge" class="form-control" value="100000" required /></div>
-                <div class="col-6"><label class="form-label">Giá điện (đ/kWh)</label><input type="number" name="electricityUnitPrice" class="form-control" value="3500" required /></div>
-                <div class="col-6"><label class="form-label">Giá nước (đ/m³)</label><input type="number" name="waterUnitPrice" class="form-control" value="15000" required /></div>
-                <div class="col-12"><label class="form-label">Ghi chú</label><input type="text" name="notes" class="form-control" /></div>
-            </div>
-            <div class="modal-footer">
-                <button type="submit" class="btn btn-primary" @(uninvoicedMeters.Any() ? "" : "disabled")>Phát hành & Tạo VietQR</button>
-            </div>
-        </form>
-    </div>
-</div>
-<!-- MODAL SỬA HÓA ĐƠN -->
-<div class="modal fade" id="editInvoiceModal" tabindex="-1">
-    <div class="modal-dialog">
-        <form method="post" asp-action="UpdateInvoice" class="modal-content">
-            @Html.AntiForgeryToken()
-            <input type="hidden" name="id" id="editInvId" />
-            <div class="modal-header">
-                <h5 class="modal-title">Sửa hóa đơn <span id="editInvCode"></span></h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="mb-3"><label class="form-label">Phí dịch vụ / phụ phí (đ)</label><input type="number" name="serviceCharge" id="editInvService" class="form-control" min="0" required /></div>
-                <div class="mb-2"><label class="form-label">Ghi chú</label><input type="text" name="notes" id="editInvNotes" class="form-control" /></div>
-            </div>
-            <div class="modal-footer"><button type="submit" class="btn btn-primary">Lưu thay đổi</button></div>
-        </form>
-    </div>
-</div>
-
-<!-- MODAL CHI TIẾT & LỊCH SỬ THANH TOÁN -->
-<div class="modal fade" id="detailModal" tabindex="-1">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header bg-light">
-                <div>
-                    <h5 class="modal-title mb-0">Hóa đơn <span id="dtCode" class="text-primary fw-bold"></span> <span id="dtStatusBadge" class="badge ms-2"></span></h5>
-                    <small class="text-muted">Phòng <strong id="dtRoom"></strong> • Khách thuê: <strong id="dtTenant"></strong> • Hạn nộp: <strong id="dtDue"></strong></small>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="mb-3">
-                    <div class="d-flex justify-content-between small mb-1">
-                        <span class="fw-semibold">Tiến độ thanh toán</span>
-                        <span id="dtProgressText" class="fw-bold">0%</span>
-                    </div>
-                    <div class="progress" style="height: 10px;">
-                        <div id="dtProgressBar" class="progress-bar" role="progressbar" style="width: 0%;"></div>
-                    </div>
-                </div>
-
-                <h6 class="fw-bold text-secondary mb-2">1. Bảng kê chi tiết cước phí</h6>
-                <table class="table table-sm table-bordered align-middle mb-3">
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Thời gian</th>
+                            <th>Mã HĐ</th>
+                            <th>Người nhận</th>
+                            <th>Email</th>
+                            <th class="text-end">Số nợ nhắc</th>
+                            <th>Kênh / Trạng thái</th>
+                        </tr>
+                    </thead>
                     <tbody>
-                        <tr><td>Tiền phòng</td><td class="text-end" id="dtRoomCharge"></td></tr>
-                        <tr><td>Tiền điện tiêu thụ</td><td class="text-end" id="dtElec"></td></tr>
-                        <tr><td>Tiền nước tiêu thụ</td><td class="text-end" id="dtWater"></td></tr>
-                        <tr><td>Phí dịch vụ / phụ phí</td><td class="text-end" id="dtService"></td></tr>
-                        <tr class="table-light fw-bold"><td>Tổng cộng phải thu</td><td class="text-end" id="dtTotal"></td></tr>
-                        <tr class="text-success"><td>Đã thanh toán</td><td class="text-end fw-semibold" id="dtPaid"></td></tr>
-                        <tr class="table-danger text-danger fw-bold"><td>Còn nợ lại</td><td class="text-end" id="dtRem"></td></tr>
+                        @if (!Model.ReminderLogs.Any())
+                        {
+                            <tr><td colspan="6" class="text-center text-muted py-3">Chưa có lịch sử gửi email nhắc nợ.</td></tr>
+                        }
+                        @foreach (var log in Model.ReminderLogs)
+                        {
+                            <tr>
+                                <td class="text-nowrap text-muted">@log.SentAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="fw-semibold">@log.InvoiceCode</td>
+                                <td>@log.RecipientName</td>
+                                <td><code>@log.RecipientEmail</code></td>
+                                <td class="text-end fw-semibold text-danger">@log.RemainingAmount.ToString("N0") đ</td>
+                                <td class="text-nowrap">
+                                    <span class="badge bg-light text-dark border me-1">@log.DeliveryMode</span>
+                                    <span class="badge @(log.Status == "SENT" ? "bg-success" : "bg-danger")">@log.Status</span>
+                                </td>
+                            </tr>
+                        }
                     </tbody>
                 </table>
-                <p class="small text-muted mb-4"><strong>Ghi chú:</strong> <span id="dtNotes"></span></p>
-
-                <h6 class="fw-bold text-secondary mb-2">2. Lịch sử các lần nộp tiền</h6>
-                <div class="table-responsive">
-                    <table class="table table-sm table-striped table-bordered align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th class="text-center" style="width: 50px;">Lần</th>
-                                <th>Thời gian nộp</th>
-                                <th>Hình thức</th>
-                                <th class="text-end">Số tiền</th>
-                                <th>Ghi chú</th>
-                            </tr>
-                        </thead>
-                        <tbody id="dtPaymentHistoryBody">
-                            <tr><td colspan="5" class="text-center text-muted py-3">Đang tải lịch sử...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
             </div>
         </div>
-    </div>
-</div>
+    }
 
-<!-- MODAL VIETQR -->
-<div class="modal fade" id="qrModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content text-center">
-            <div class="modal-header">
-                <h5 class="modal-title">Quét mã VietQR Napas247</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <p class="mb-1">Hóa đơn: <strong id="qrInvoiceCode"></strong> - Phòng <strong id="qrRoomCode"></strong></p>
-                <p class="text-danger fs-5 fw-bold mb-3">Cần thanh toán: <span id="qrAmount"></span> đ</p>
-                <img id="qrImage" src="" alt="VietQR" class="img-fluid rounded border p-2" style="max-height: 320px;" />
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- MODAL THU TIỀN -->
-<div class="modal fade" id="payModal" tabindex="-1">
-    <div class="modal-dialog">
-        <form method="post" asp-action="PayInvoice" class="modal-content">
-            @Html.AntiForgeryToken()
-            <input type="hidden" name="invoiceId" id="payInvoiceId" />
-            <input type="hidden" name="idempotencyKey" id="payIdempotencyKey" />
-            <div class="modal-header">
-                <h5 class="modal-title">Thu tiền Hóa đơn <span id="payInvoiceCode"></span></h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="mb-3"><label class="form-label">Số tiền thực thu (đ)</label><input type="number" name="amount" id="payAmount" class="form-control" min="1" required /></div>
-                <div class="mb-3">
-                    <label class="form-label">Hình thức</label>
-                    <select name="paymentMethod" class="form-select">
-                        <option value="VIETQR">Chuyển khoản VietQR</option>
-                        <option value="CASH">Tiền mặt</option>
-                    </select>
-                </div>
-                <div class="mb-2"><label class="form-label">Ghi chú</label><input type="text" name="notes" class="form-control" /></div>
-            </div>
-            <div class="modal-footer"><button type="submit" class="btn btn-success">Xác nhận thu tiền</button></div>
-        </form>
-    </div>
-</div>
+<partial name="_InvoiceModals" model="Model" />
 
 @section Scripts {
-    <script>
-        document.querySelectorAll('[data-invoice-action]').forEach(button => {
-            button.addEventListener('click', () => {
-                const actions = { detail: showDetailModal, qr: showQrModal, pay: showPayModal, edit: openEditInvoiceModal };
-                const action = actions[button.dataset.invoiceAction];
-                if (action) action(...JSON.parse(button.dataset.args));
-            });
-        });
-        function fillFromMeter(sel) {
-              if (!sel.value) {
-                  document.getElementById('invRoomId').value = '';
-                  document.getElementById('invRoomCode').value = '';
-                  document.getElementById('invRoomCodeDisplay').value = '';
-                  document.getElementById('invMonth').value = '';
-                  document.getElementById('invYear').value = '';
-                  document.getElementById('invTenantName').value = '';
-                  document.getElementById('invTenantUserId').value = '';
-                  return;
-              }
-              const [roomId, roomCode, month, year, tenantName, tenantUid, rent] = sel.value.split('|');
-              document.getElementById('invRoomId').value = roomId;
-              document.getElementById('invRoomCode').value = roomCode;
-              document.getElementById('invRoomCodeDisplay').value = roomCode;
-              document.getElementById('invMonth').value = month;
-              document.getElementById('invYear').value = year;
-              document.getElementById('invTenantName').value = tenantName;
-              document.getElementById('invTenantUserId').value = tenantUid;
-              document.getElementById('invMonthlyRent').value = rent;
-          }
-        function openEditInvoiceModal(id, code, serviceCharge, notes) {
-            document.getElementById('editInvId').value = id;
-            document.getElementById('editInvCode').innerText = code;
-            document.getElementById('editInvService').value = serviceCharge;
-            document.getElementById('editInvNotes').value = notes;
-            new bootstrap.Modal(document.getElementById('editInvoiceModal')).show();
-        }
-
-        async function showDetailModal(id, code, room, tenant, status, totalRaw, paidRaw, rCharge, eCharge, wCharge, sCharge, total, paid, rem, due, notes) {
-            document.getElementById('dtCode').innerText = code;
-            document.getElementById('dtRoom').innerText = room;
-            document.getElementById('dtTenant').innerText = tenant;
-            document.getElementById('dtDue').innerText = due;
-            document.getElementById('dtRoomCharge').innerText = rCharge + ' đ';
-            document.getElementById('dtElec').innerText = eCharge + ' đ';
-            document.getElementById('dtWater').innerText = wCharge + ' đ';
-            document.getElementById('dtService').innerText = sCharge + ' đ';
-            document.getElementById('dtTotal').innerText = total + ' đ';
-            document.getElementById('dtPaid').innerText = paid + ' đ';
-            document.getElementById('dtRem').innerText = rem + ' đ';
-            document.getElementById('dtNotes').innerText = notes || 'Không có';
-
-            const badge = document.getElementById('dtStatusBadge');
-            badge.innerText = status;
-            badge.className = 'badge ms-2 ' + (status === 'PAID' ? 'bg-success' : (status === 'PARTIALLY_PAID' ? 'bg-warning text-dark' : 'bg-danger'));
-
-            const percent = totalRaw > 0 ? Math.min(100, Math.round((paidRaw / totalRaw) * 100)) : 0;
-            const bar = document.getElementById('dtProgressBar');
-            bar.style.width = percent + '%';
-            bar.className = 'progress-bar ' + (percent >= 100 ? 'bg-success' : (percent > 0 ? 'bg-warning' : 'bg-danger'));
-            document.getElementById('dtProgressText').innerText = percent + '% (' + paid + ' / ' + total + ' đ)';
-
-            const tbody = document.getElementById('dtPaymentHistoryBody');
-            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Đang tải lịch sử thanh toán...</td></tr>';
-            new bootstrap.Modal(document.getElementById('detailModal')).show();
-
-            try {
-                const resp = await fetch('/Billing/PaymentHistory/' + id);
-                const json = await resp.json();
-                const list = json.data || [];
-
-                if (!list.length) {
-                    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Chưa có giao dịch thanh toán nào cho hóa đơn này.</td></tr>';
-                    return;
-                }
-
-                tbody.replaceChildren();
-                list.forEach((p, idx) => {
-                    const timeStr = new Date(p.paidAt).toLocaleString('vi-VN');
-                    const amountStr = Number(p.amount).toLocaleString('vi-VN') + ' đ';
-                    const row = document.createElement('tr');
-                    const values = [list.length - idx, timeStr,
-                        p.paymentMethod === 'VIETQR' ? 'VietQR' : 'Tiền mặt',
-                        '+' + amountStr, p.notes || '-'];
-                    values.forEach((value, index) => {
-                        const cell = document.createElement('td');
-                        cell.textContent = String(value);
-                        if (index === 0) cell.className = 'text-center fw-semibold';
-                        if (index === 3) cell.className = 'text-end fw-bold text-success';
-                        row.appendChild(cell);
-                    });
-                    tbody.appendChild(row);
-                });
-            } catch (err) {
-                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger py-3">Không tải được lịch sử thanh toán.</td></tr>';
-            }
-        }
-
-        function showQrModal(code, room, amount, imgUrl) {
-            document.getElementById('qrInvoiceCode').innerText = code;
-            document.getElementById('qrRoomCode').innerText = room;
-            document.getElementById('qrAmount').innerText = amount;
-            document.getElementById('qrImage').src = imgUrl;
-            new bootstrap.Modal(document.getElementById('qrModal')).show();
-        }
-
-        function showPayModal(id, code, remaining) {
-            document.getElementById('payInvoiceId').value = id;
-            document.getElementById('payInvoiceCode').innerText = code;
-            document.getElementById('payAmount').value = remaining;
-            document.getElementById('payAmount').max = remaining;
-            document.getElementById('payIdempotencyKey').value = 'pay-' + id + '-' + Date.now();
-            new bootstrap.Modal(document.getElementById('payModal')).show();
-        }
-    </script>
+    <script src="~/js/billing-invoices.js" asp-append-version="true"></script>
 }

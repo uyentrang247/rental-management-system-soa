@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
 using RentalManagement.Common;
 using RentalManagement.Services.Room.Common;
 using RentalManagement.Services.Room.Data;
@@ -20,6 +21,9 @@ public interface IRoomService
     Task<ApiResponse<RoomResponseDto>> UpdateRoomAsync(long id, UpdateRoomDto dto, UserContext user);
     Task<ApiResponse<RoomResponseDto>> UpdateRoomStatusAsync(long id, UpdateRoomStatusDto dto, UserContext user);
     Task<ApiResponse<bool>> DeleteRoomAsync(long id, UserContext user);
+    Task<ApiResponse<RoomResponseDto>> ReserveRoomAsync(long roomId, ReserveRoomDto dto, UserContext user);
+    Task<ApiResponse<RoomResponseDto>> ReleaseReservationAsync(long roomId, UserContext user);
+    Task<int> ReleaseExpiredReservationsAsync();
     Task<ApiResponse<WaitlistResponseDto>> RegisterWaitlistAsync(long roomId, CreateWaitlistDto dto);
     Task<ApiResponse<List<WaitlistResponseDto>>> GetWaitlistsAsync(UserContext user, long? branchId = null, long? roomId = null, string? status = null);
     Task<ApiResponse<WaitlistResponseDto>> UpdateWaitlistStatusAsync(long waitlistId, UpdateWaitlistStatusDto dto, UserContext user);
@@ -29,14 +33,18 @@ public class RoomService : IRoomService
 {
     private static readonly Regex PhoneRegex = new(@"^(0|\+84)[0-9]{9}$", RegexOptions.Compiled);
     private readonly RoomDbContext _db;
+    private readonly WaitlistService _waitlistService;
 
     public RoomService(RoomDbContext db)
     {
         _db = db;
+        _waitlistService = new WaitlistService(db);
     }
 
     public async Task<ApiResponse<RoomGridSummaryDto>> GetRoomsAsync(RoomFilterDto filter, UserContext user)
     {
+        await _waitlistService.ReleaseExpiredReservationsAndPrioritizeWaitlistAsync();
+
         var query = _db.Rooms
             .Include(r => r.Branch)
             .Include(r => r.Waitlists)
@@ -110,7 +118,7 @@ public class RoomService : IRoomService
             .ThenBy(r => r.RoomCode)
             .ToListAsync();
 
-        var roomDtos = rooms.Select(MapRoomToDto).ToList();
+        var roomDtos = rooms.Select(r => MapRoomToDto(r, user)).ToList();
 
         var summary = new RoomGridSummaryDto
         {
@@ -128,6 +136,8 @@ public class RoomService : IRoomService
 
     public async Task<ApiResponse<RoomResponseDto>> GetRoomByIdAsync(long id, UserContext user)
     {
+        await _waitlistService.ReleaseExpiredReservationsAndPrioritizeWaitlistAsync();
+
         var room = await _db.Rooms
             .Include(r => r.Branch)
             .Include(r => r.Waitlists)
@@ -144,7 +154,7 @@ public class RoomService : IRoomService
             return ApiResponse<RoomResponseDto>.Fail("Bạn không có quyền xem phòng thuộc chi nhánh của chủ trọ khác.", 403);
         }
 
-        return ApiResponse<RoomResponseDto>.Ok(MapRoomToDto(room));
+        return ApiResponse<RoomResponseDto>.Ok(MapRoomToDto(room, user));
     }
 
     public async Task<ApiResponse<RoomResponseDto>> CreateRoomAsync(CreateRoomDto dto, UserContext user)
@@ -307,6 +317,10 @@ public class RoomService : IRoomService
                     (r.Status == RoomStatuses.Occupied && r.ActiveContractId == dto.ActiveContractId))
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, targetStatus)
                     .SetProperty(r => r.ActiveContractId, dto.ActiveContractId)
+                    .SetProperty(r => r.ReservedUntil, (DateTime?)null)
+                    .SetProperty(r => r.ReservedByUserId, (long?)null)
+                    .SetProperty(r => r.ReservedByName, (string?)null)
+                    .SetProperty(r => r.ReservedByPhone, (string?)null)
                     .SetProperty(r => r.UpdatedAt, DateTime.UtcNow));
         }
         else if (dto.ReleaseActiveContract)
@@ -370,165 +384,147 @@ public class RoomService : IRoomService
         return ApiResponse<bool>.Ok(true, $"Đã xóa phòng {room.RoomCode} thành công.");
     }
 
-    public async Task<ApiResponse<WaitlistResponseDto>> RegisterWaitlistAsync(long roomId, CreateWaitlistDto dto)
+    private static string CanonicalizePhone(string phone)
     {
+        var trimmed = phone.Trim();
+        return trimmed.StartsWith("+84", StringComparison.Ordinal) ? "0" + trimmed[3..] : trimmed;
+    }
+
+    public async Task<ApiResponse<RoomResponseDto>> ReserveRoomAsync(long roomId, ReserveRoomDto dto, UserContext user)
+    {
+        if (user.IsAuthenticated && !user.IsAdmin && !user.IsLandlord && !user.IsTenant)
+            return ApiResponse<RoomResponseDto>.Fail("Không có quyền giữ chỗ.", 403);
         if (string.IsNullOrWhiteSpace(dto.FullName))
         {
-            return ApiResponse<WaitlistResponseDto>.Fail("Họ tên khách đăng ký chờ không được để trống.", 400);
+            return ApiResponse<RoomResponseDto>.Fail("Họ tên người giữ chỗ không được để trống.", 400);
         }
 
-        var normalizedPhone = dto.PhoneNumber?.Trim() ?? string.Empty;
-        if (!PhoneRegex.IsMatch(normalizedPhone))
+        var rawPhone = dto.PhoneNumber?.Trim() ?? string.Empty;
+        if (!PhoneRegex.IsMatch(rawPhone))
         {
-            return ApiResponse<WaitlistResponseDto>.Fail("Số điện thoại không hợp lệ (cần 10 chữ số, bắt đầu bằng 0 hoặc +84).", 400);
+            return ApiResponse<RoomResponseDto>.Fail("Số điện thoại không hợp lệ (cần 10 chữ số, bắt đầu bằng 0 hoặc +84).", 400);
         }
+        var normalizedPhone = CanonicalizePhone(rawPhone);
+
+        await _waitlistService.ReleaseExpiredReservationsAndPrioritizeWaitlistAsync();
 
         var room = await _db.Rooms
             .Include(r => r.Branch)
+            .Include(r => r.Waitlists)
             .FirstOrDefaultAsync(r => r.Id == roomId);
 
         if (room == null)
         {
-            return ApiResponse<WaitlistResponseDto>.Fail("Không tìm thấy phòng trọ để đăng ký chờ.", 404);
+            return ApiResponse<RoomResponseDto>.Fail("Không tìm thấy phòng trọ để giữ chỗ.", 404);
         }
 
-        if (room.Status == RoomStatuses.Inactive)
+        if (user.IsLandlord && room.Branch.LandlordId != user.UserId)
+            return ApiResponse<RoomResponseDto>.Fail("Bạn chỉ được giữ chỗ phòng thuộc chi nhánh của mình.", 403);
+
+        var now = DateTime.UtcNow;
+        long? reservedByUserId = user.IsAuthenticated && user.UserId > 0 ? user.UserId : null;
+        if (reservedByUserId.HasValue && await _db.Rooms.AnyAsync(r => r.ReservedByUserId == reservedByUserId.Value && r.ReservedUntil > now))
+            return ApiResponse<RoomResponseDto>.Fail("Tài khoản đã có một phòng đang giữ chỗ. Vui lòng hoàn tất hoặc chờ hết hạn.", 409);
+        if (await _db.Rooms.AnyAsync(r => r.ReservedByPhone == normalizedPhone && r.ReservedUntil > now))
+            return ApiResponse<RoomResponseDto>.Fail("Số điện thoại này hiện đã giữ chỗ một phòng khác. Mỗi SĐT chỉ được giữ tối đa 1 phòng cùng lúc.", 409);
+
+        if (!room.Branch.IsActive)
         {
-            return ApiResponse<WaitlistResponseDto>.Fail($"Phòng {room.RoomCode} hiện đang ngừng khai thác, không thể đăng ký chờ.", 400);
+            return ApiResponse<RoomResponseDto>.Fail("Chi nhánh hiện đang ngừng hoạt động.", 400);
         }
 
-        var alreadyWaiting = await _db.RoomWaitlists.AnyAsync(w =>
-            w.RoomId == roomId &&
-            w.PhoneNumber == normalizedPhone &&
-            w.Status == WaitlistStatuses.Waiting);
+        var reservedUntil = now.AddHours(24);
+        var trimmedName = dto.FullName.Trim();
 
-        if (alreadyWaiting)
+        // Khóa đồng thời ở tầng CSDL (Compare-and-set): 2 request cùng lúc chỉ 1 người giữ chỗ thành công
+        int updated;
+        try
         {
-            return ApiResponse<WaitlistResponseDto>.Fail(
-                $"Số điện thoại {normalizedPhone} đã có trong danh sách chờ của phòng {room.RoomCode}.",
+            updated = await _db.Rooms
+                .Where(r => r.Id == roomId
+                    && r.Status == RoomStatuses.Available
+                    && r.ActiveContractId == null
+                    && (r.ReservedUntil == null || r.ReservedUntil <= now))
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.ReservedUntil, reservedUntil)
+                    .SetProperty(r => r.ReservedByUserId, reservedByUserId)
+                    .SetProperty(r => r.ReservedByName, trimmedName)
+                    .SetProperty(r => r.ReservedByPhone, normalizedPhone)
+                    .SetProperty(r => r.UpdatedAt, now));
+        }
+        catch (SqliteException exception) when (exception.SqliteErrorCode == 19 && exception.Message.Contains("ReservedByUserId"))
+        {
+            return ApiResponse<RoomResponseDto>.Fail("Tài khoản đã có một phòng đang giữ chỗ.", 409);
+        }
+
+        if (updated == 0)
+        {
+            return ApiResponse<RoomResponseDto>.Fail(
+                $"Phòng {room.RoomCode} hiện đã có người giữ chỗ hoặc không còn trống. Bạn có thể đăng ký vào danh sách chờ (Waitlist).",
                 409);
         }
 
-        var maxPriority = await _db.RoomWaitlists
-            .Where(w => w.RoomId == roomId && w.Status == WaitlistStatuses.Waiting)
-            .Select(w => (int?)w.PriorityOrder)
-            .MaxAsync() ?? 0;
-
-        var waitlist = new RoomWaitlist
-        {
-            RoomId = roomId,
-            FullName = dto.FullName.Trim(),
-            PhoneNumber = normalizedPhone,
-            Email = dto.Email?.Trim(),
-            DesiredMoveInDate = dto.DesiredMoveInDate,
-            Note = dto.Note?.Trim(),
-            Status = WaitlistStatuses.Waiting,
-            PriorityOrder = maxPriority + 1,
-            CreatedAt = DateTime.UtcNow
-        };
-
-        _db.RoomWaitlists.Add(waitlist);
-        await _db.SaveChangesAsync();
-
-        waitlist.Room = room;
-        var response = ApiResponse<WaitlistResponseDto>.Ok(
-            MapWaitlistToDto(waitlist),
-            $"Đăng ký danh sách chờ cho phòng {room.RoomCode} thành công (Thứ tự ưu tiên #{waitlist.PriorityOrder}).");
-        response.StatusCode = 201;
+        await _db.Entry(room).ReloadAsync();
+        var response = ApiResponse<RoomResponseDto>.Ok(
+            MapRoomToDto(room),
+            $"Giữ chỗ phòng {room.RoomCode} thành công trong 24 giờ (đến {reservedUntil.ToLocalTime():HH:mm dd/MM/yyyy}).");
+        response.StatusCode = 200;
         return response;
     }
 
-    public async Task<ApiResponse<List<WaitlistResponseDto>>> GetWaitlistsAsync(
+    public async Task<ApiResponse<RoomResponseDto>> ReleaseReservationAsync(long roomId, UserContext user)
+    {
+        if (user.IsTenant)
+        {
+            return ApiResponse<RoomResponseDto>.Fail("Khách thuê không có quyền hủy giữ chỗ phòng.", 403);
+        }
+
+        var room = await _db.Rooms
+            .Include(r => r.Branch)
+            .Include(r => r.Waitlists)
+            .FirstOrDefaultAsync(r => r.Id == roomId);
+
+        if (room == null)
+        {
+            return ApiResponse<RoomResponseDto>.Fail("Không tìm thấy phòng trọ.", 404);
+        }
+
+        if (user.IsLandlord && room.Branch.LandlordId != user.UserId)
+        {
+            return ApiResponse<RoomResponseDto>.Fail("Bạn chỉ được giải phóng giữ chỗ phòng thuộc chi nhánh của mình.", 403);
+        }
+
+        var now = DateTime.UtcNow;
+        await _db.Rooms
+            .Where(r => r.Id == roomId)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.ReservedUntil, (DateTime?)null)
+                    .SetProperty(r => r.ReservedByUserId, (long?)null)
+                .SetProperty(r => r.ReservedByName, (string?)null)
+                .SetProperty(r => r.ReservedByPhone, (string?)null)
+                .SetProperty(r => r.UpdatedAt, now));
+
+        await _db.Entry(room).ReloadAsync();
+        return ApiResponse<RoomResponseDto>.Ok(
+            MapRoomToDto(room, user),
+            $"Đã giải phóng giữ chỗ cho phòng {room.RoomCode}.");
+    }
+
+    public Task<int> ReleaseExpiredReservationsAsync() =>
+        _waitlistService.ReleaseExpiredReservationsAndPrioritizeWaitlistAsync();
+
+    public Task<ApiResponse<WaitlistResponseDto>> RegisterWaitlistAsync(long roomId, CreateWaitlistDto dto) =>
+        _waitlistService.RegisterWaitlistAsync(roomId, dto);
+
+    public Task<ApiResponse<List<WaitlistResponseDto>>> GetWaitlistsAsync(
         UserContext user,
         long? branchId = null,
         long? roomId = null,
-        string? status = null)
-    {
-        if (user.IsTenant)
-        {
-            return ApiResponse<List<WaitlistResponseDto>>.Fail("Khách thuê không có quyền xem toàn bộ danh sách chờ của chủ trọ.", 403);
-        }
+        string? status = null) =>
+        _waitlistService.GetWaitlistsAsync(user, branchId, roomId, status);
 
-        var query = _db.RoomWaitlists
-            .Include(w => w.Room)
-                .ThenInclude(r => r.Branch)
-            .AsNoTracking()
-            .AsQueryable();
-
-        if (user.IsLandlord)
-        {
-            query = query.Where(w => w.Room.Branch.LandlordId == user.UserId);
-        }
-
-        if (branchId.HasValue && branchId.Value > 0)
-        {
-            query = query.Where(w => w.Room.BranchId == branchId.Value);
-        }
-
-        if (roomId.HasValue && roomId.Value > 0)
-        {
-            query = query.Where(w => w.RoomId == roomId.Value);
-        }
-
-        if (!string.IsNullOrWhiteSpace(status))
-        {
-            if (!WaitlistStatuses.IsValid(status))
-            {
-                return ApiResponse<List<WaitlistResponseDto>>.Fail("Trạng thái danh sách chờ không hợp lệ.", 400);
-            }
-
-            var normalized = WaitlistStatuses.Normalize(status);
-            query = query.Where(w => w.Status == normalized);
-        }
-
-        var items = await query
-            .OrderBy(w => w.Status == WaitlistStatuses.Waiting ? 0 : 1)
-            .ThenBy(w => w.RoomId)
-            .ThenBy(w => w.PriorityOrder)
-            .ThenByDescending(w => w.CreatedAt)
-            .ToListAsync();
-
-        var result = items.Select(MapWaitlistToDto).ToList();
-        return ApiResponse<List<WaitlistResponseDto>>.Ok(result, $"Tìm thấy {result.Count} lượt đăng ký chờ thuê.");
-    }
-
-    public async Task<ApiResponse<WaitlistResponseDto>> UpdateWaitlistStatusAsync(long waitlistId, UpdateWaitlistStatusDto dto, UserContext user)
-    {
-        if (user.IsTenant)
-        {
-            return ApiResponse<WaitlistResponseDto>.Fail("Khách thuê không có quyền cập nhật trạng thái danh sách chờ.", 403);
-        }
-
-        if (!WaitlistStatuses.IsValid(dto.Status))
-        {
-            return ApiResponse<WaitlistResponseDto>.Fail(
-                "Trạng thái không hợp lệ. Chỉ chấp nhận: WAITING, CONTACTED, CONVERTED, CANCELLED.",
-                400);
-        }
-
-        var item = await _db.RoomWaitlists
-            .Include(w => w.Room)
-                .ThenInclude(r => r.Branch)
-            .FirstOrDefaultAsync(w => w.Id == waitlistId);
-
-        if (item == null)
-        {
-            return ApiResponse<WaitlistResponseDto>.Fail("Không tìm thấy bản ghi danh sách chờ.", 404);
-        }
-
-        if (user.IsLandlord && item.Room.Branch.LandlordId != user.UserId)
-        {
-            return ApiResponse<WaitlistResponseDto>.Fail("Bạn không có quyền cập nhật danh sách chờ của chi nhánh khác.", 403);
-        }
-
-        item.Status = WaitlistStatuses.Normalize(dto.Status);
-        item.UpdatedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync();
-
-        return ApiResponse<WaitlistResponseDto>.Ok(
-            MapWaitlistToDto(item),
-            $"Đã cập nhật trạng thái khách chờ '{item.FullName}' sang {item.Status}.");
-    }
+    public Task<ApiResponse<WaitlistResponseDto>> UpdateWaitlistStatusAsync(long waitlistId, UpdateWaitlistStatusDto dto, UserContext user) =>
+        _waitlistService.UpdateWaitlistStatusAsync(waitlistId, dto, user);
 
     private static string? ValidateRoomValues(
         string? roomCode,
@@ -565,7 +561,7 @@ public class RoomService : IRoomService
         return null;
     }
 
-    private static RoomResponseDto MapRoomToDto(RoomEntity room) => new()
+    private static RoomResponseDto MapRoomToDto(RoomEntity room, UserContext? user = null) => new()
     {
         Id = room.Id,
         BranchId = room.BranchId,
@@ -585,25 +581,9 @@ public class RoomService : IRoomService
         ActiveContractId = room.ActiveContractId,
         WaitingCount = room.Waitlists?.Count(w => !w.IsDeleted && w.Status == WaitlistStatuses.Waiting) ?? 0,
         Description = room.Description,
+        ReservedUntil = room.ReservedUntil,
+        ReservedByName = (user != null && (user.IsAdmin || user.IsLandlord)) ? room.ReservedByName : null,
         CreatedAt = room.CreatedAt,
         UpdatedAt = room.UpdatedAt
-    };
-
-    private static WaitlistResponseDto MapWaitlistToDto(RoomWaitlist w) => new()
-    {
-        Id = w.Id,
-        RoomId = w.RoomId,
-        RoomCode = w.Room?.RoomCode ?? string.Empty,
-        BranchId = w.Room?.BranchId ?? 0,
-        BranchName = w.Room?.Branch?.Name ?? string.Empty,
-        RoomStatus = w.Room?.Status ?? string.Empty,
-        FullName = w.FullName,
-        PhoneNumber = w.PhoneNumber,
-        Email = w.Email,
-        DesiredMoveInDate = w.DesiredMoveInDate,
-        Note = w.Note,
-        Status = w.Status,
-        PriorityOrder = w.PriorityOrder,
-        CreatedAt = w.CreatedAt
     };
 }

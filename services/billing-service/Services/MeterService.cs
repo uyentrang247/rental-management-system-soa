@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RentalManagement.Common;
 using RentalManagement.Services.Billing.Data;
@@ -35,39 +36,68 @@ public class MeterService : IMeterService
     {
         if (!await CanAccessAsync(request.RoomId))
             return ApiResponse<MeterReadingDto>.Fail("Không có quyền truy cập phòng hoặc chưa xác minh được quyền.", 403);
-        var exists = await _db.MeterReadings.AnyAsync(m =>
-            !m.IsDeleted &&
-            m.RoomId == request.RoomId &&
-            m.BillingMonth == request.BillingMonth &&
-            m.BillingYear == request.BillingYear);
 
-        if (exists)
-            return ApiResponse<MeterReadingDto>.Fail($"Phòng {request.RoomCode} đã ghi chỉ số kỳ {request.BillingMonth}/{request.BillingYear}. Vui lòng sửa bản ghi hiện có.", 409);
+        if (request.RoomId <= 0 || string.IsNullOrWhiteSpace(request.RoomCode))
+            return ApiResponse<MeterReadingDto>.Fail("Thông tin phòng không hợp lệ.", 400);
 
-        if (request.ElectricityNew < request.ElectricityOld)
-            return ApiResponse<MeterReadingDto>.Fail("Chỉ số điện cuối kỳ không được nhỏ hơn chỉ số đầu kỳ.", 400);
+        if (request.BillingMonth is < 1 or > 12 || request.BillingYear is < 2020 or > 2100)
+            return ApiResponse<MeterReadingDto>.Fail("Kỳ tính tiền (tháng/năm) không hợp lệ.", 400);
 
-        if (request.WaterNew < request.WaterOld)
-            return ApiResponse<MeterReadingDto>.Fail("Chỉ số nước cuối kỳ không được nhỏ hơn chỉ số đầu kỳ.", 400);
+        if (ValidateValues(request.ElectricityOld, request.ElectricityNew, request.WaterOld, request.WaterNew) is { } valErr)
+            return ApiResponse<MeterReadingDto>.Fail(valErr, 400);
 
-        var entity = new MeterReading
+        await using var tx = await _db.Database.BeginTransactionAsync();
+        try
         {
-            RoomId = request.RoomId,
-            RoomCode = request.RoomCode.Trim(),
-            BillingMonth = request.BillingMonth,
-            BillingYear = request.BillingYear,
-            ElectricityOld = request.ElectricityOld,
-            ElectricityNew = request.ElectricityNew,
-            WaterOld = request.WaterOld,
-            WaterNew = request.WaterNew,
-            RecordedByUserId = recordedByUserId,
-            CreatedAt = DateTime.UtcNow
-        };
+            var exists = await _db.MeterReadings.AnyAsync(m =>
+                !m.IsDeleted && m.RoomId == request.RoomId &&
+                m.BillingMonth == request.BillingMonth && m.BillingYear == request.BillingYear);
+            if (exists)
+                return ApiResponse<MeterReadingDto>.Fail(
+                    $"Phòng {request.RoomCode} đã ghi chỉ số kỳ {request.BillingMonth}/{request.BillingYear}. Vui lòng sửa bản ghi hiện có.", 409);
 
-        _db.MeterReadings.Add(entity);
-        await _db.SaveChangesAsync();
+            // Chặn ghi chèn kỳ cũ hơn khi phòng đã có kỳ sau
+            var next = await FindNextAsync(request.RoomId, request.BillingMonth, request.BillingYear);
+            if (next != null)
+                return ApiResponse<MeterReadingDto>.Fail(
+                    $"Phòng đã có chỉ số kỳ sau ({next.BillingMonth}/{next.BillingYear}), không thể ghi chèn kỳ cũ hơn làm lệch chuỗi công tơ.", 400);
 
-        return ApiResponse<MeterReadingDto>.Ok(MapToDto(entity), "Ghi nhận chỉ số điện nước thành công.");
+            // BR-04 chặt: Số đầu kỳ phải khớp tuyệt đối với số cuối kỳ trước (không lùi, không nhảy cóc)
+            var prev = await FindPreviousAsync(request.RoomId, request.BillingMonth, request.BillingYear);
+            if (ValidateAgainstPrevious(prev, request.ElectricityOld, request.WaterOld) is { } prevErr)
+                return ApiResponse<MeterReadingDto>.Fail(prevErr, 400);
+
+            var entity = new MeterReading
+            {
+                RoomId = request.RoomId,
+                RoomCode = request.RoomCode.Trim(),
+                BillingMonth = request.BillingMonth,
+                BillingYear = request.BillingYear,
+                ElectricityOld = request.ElectricityOld,
+                ElectricityNew = request.ElectricityNew,
+                WaterOld = request.WaterOld,
+                WaterNew = request.WaterNew,
+                RecordedByUserId = recordedByUserId,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _db.MeterReadings.Add(entity);
+            await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+
+            return ApiResponse<MeterReadingDto>.Ok(MapToDto(entity), "Ghi nhận chỉ số điện nước thành công.");
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteErrorCode: 19 })
+        {
+            await tx.RollbackAsync();
+            return ApiResponse<MeterReadingDto>.Fail(
+                $"Phòng {request.RoomCode} đã có chỉ số kỳ {request.BillingMonth}/{request.BillingYear}.", 409);
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            throw;
+        }
     }
 
     public async Task<ApiResponse<MeterReadingDto>> UpdateMeterReadingAsync(long id, UpdateMeterReadingRequest request)
@@ -78,20 +108,22 @@ public class MeterService : IMeterService
         if (!await CanAccessAsync(entity.RoomId))
             return ApiResponse<MeterReadingDto>.Fail("Không có quyền truy cập phòng hoặc chưa xác minh được quyền.", 403);
 
-        var hasInvoice = await _db.Invoices.AnyAsync(i =>
-            !i.IsDeleted &&
-            i.RoomId == entity.RoomId &&
-            i.BillingMonth == entity.BillingMonth &&
-            i.BillingYear == entity.BillingYear);
-
-        if (hasInvoice)
+        if (await HasInvoiceAsync(entity.RoomId, entity.BillingMonth, entity.BillingYear))
             return ApiResponse<MeterReadingDto>.Fail("Kỳ này đã phát hành hóa đơn, chỉ số đã bị khóa không thể sửa.", 400);
 
-        if (request.ElectricityNew < request.ElectricityOld)
-            return ApiResponse<MeterReadingDto>.Fail("Chỉ số điện cuối kỳ không được nhỏ hơn chỉ số đầu kỳ.", 400);
+        if (ValidateValues(request.ElectricityOld, request.ElectricityNew, request.WaterOld, request.WaterNew) is { } valErr)
+            return ApiResponse<MeterReadingDto>.Fail(valErr, 400);
 
-        if (request.WaterNew < request.WaterOld)
-            return ApiResponse<MeterReadingDto>.Fail("Chỉ số nước cuối kỳ không được nhỏ hơn chỉ số đầu kỳ.", 400);
+        // Chặn sửa kỳ cũ nếu đã tồn tại kỳ sau
+        var next = await FindNextAsync(entity.RoomId, entity.BillingMonth, entity.BillingYear);
+        if (next != null)
+            return ApiResponse<MeterReadingDto>.Fail(
+                $"Đã tồn tại chỉ số kỳ sau ({next.BillingMonth}/{next.BillingYear}), kỳ này đã khóa để giữ liên tục công tơ.", 400);
+
+        // Kiểm tra lại số đầu kỳ khớp tuyệt đối với kỳ trước
+        var prev = await FindPreviousAsync(entity.RoomId, entity.BillingMonth, entity.BillingYear);
+        if (ValidateAgainstPrevious(prev, request.ElectricityOld, request.WaterOld) is { } prevErr)
+            return ApiResponse<MeterReadingDto>.Fail(prevErr, 400);
 
         entity.ElectricityOld = request.ElectricityOld;
         entity.ElectricityNew = request.ElectricityNew;
@@ -111,14 +143,13 @@ public class MeterService : IMeterService
         if (!await CanAccessAsync(entity.RoomId))
             return ApiResponse<bool>.Fail("Không có quyền truy cập phòng hoặc chưa xác minh được quyền.", 403);
 
-        var hasInvoice = await _db.Invoices.AnyAsync(i =>
-            !i.IsDeleted &&
-            i.RoomId == entity.RoomId &&
-            i.BillingMonth == entity.BillingMonth &&
-            i.BillingYear == entity.BillingYear);
-
-        if (hasInvoice)
+        if (await HasInvoiceAsync(entity.RoomId, entity.BillingMonth, entity.BillingYear))
             return ApiResponse<bool>.Fail("Không thể xóa vì kỳ này đã phát hành hóa đơn.", 400);
+
+        var next = await FindNextAsync(entity.RoomId, entity.BillingMonth, entity.BillingYear);
+        if (next != null)
+            return ApiResponse<bool>.Fail(
+                $"Chỉ được xóa kỳ mới nhất; kỳ này đang có kỳ sau ({next.BillingMonth}/{next.BillingYear}) phụ thuộc.", 400);
 
         _db.MeterReadings.Remove(entity);
         await _db.SaveChangesAsync();
@@ -130,6 +161,7 @@ public class MeterService : IMeterService
     {
         if (!await CanAccessAsync(roomId))
             return ApiResponse<List<MeterReadingDto>>.Fail("Không có quyền truy cập phòng hoặc chưa xác minh được quyền.", 403);
+
         var list = await _db.MeterReadings
             .Where(m => !m.IsDeleted && m.RoomId == roomId)
             .OrderByDescending(m => m.BillingYear)
@@ -143,13 +175,8 @@ public class MeterService : IMeterService
     {
         if (!await CanAccessAsync(roomId))
             return ApiResponse<MeterReadingDto?>.Fail("Không có quyền truy cập phòng hoặc chưa xác minh được quyền.", 403);
-        var prev = await _db.MeterReadings
-            .Where(m => !m.IsDeleted && m.RoomId == roomId &&
-                (m.BillingYear < year || (m.BillingYear == year && m.BillingMonth < month)))
-            .OrderByDescending(m => m.BillingYear)
-            .ThenByDescending(m => m.BillingMonth)
-            .FirstOrDefaultAsync();
 
+        var prev = await FindPreviousAsync(roomId, month, year);
         if (prev == null)
             return ApiResponse<MeterReadingDto?>.Ok(null, "Chưa có chỉ số kỳ trước.");
 
@@ -172,6 +199,46 @@ public class MeterService : IMeterService
             .ToListAsync();
 
         return ApiResponse<List<MeterReadingDto>>.Ok(list.Select(MapToDto).ToList());
+    }
+
+    private Task<bool> HasInvoiceAsync(long roomId, int month, int year) =>
+        _db.Invoices.AnyAsync(i => !i.IsDeleted && i.RoomId == roomId && i.BillingMonth == month && i.BillingYear == year);
+
+    private Task<MeterReading?> FindPreviousAsync(long roomId, int month, int year) =>
+        _db.MeterReadings
+            .Where(m => !m.IsDeleted && m.RoomId == roomId &&
+                (m.BillingYear < year || (m.BillingYear == year && m.BillingMonth < month)))
+            .OrderByDescending(m => m.BillingYear)
+            .ThenByDescending(m => m.BillingMonth)
+            .FirstOrDefaultAsync();
+
+    private Task<MeterReading?> FindNextAsync(long roomId, int month, int year) =>
+        _db.MeterReadings
+            .Where(m => !m.IsDeleted && m.RoomId == roomId &&
+                (m.BillingYear > year || (m.BillingYear == year && m.BillingMonth > month)))
+            .OrderBy(m => m.BillingYear)
+            .ThenBy(m => m.BillingMonth)
+            .FirstOrDefaultAsync();
+
+    private static string? ValidateValues(int eOld, int eNew, int wOld, int wNew)
+    {
+        if (eOld < 0 || eNew < 0 || wOld < 0 || wNew < 0)
+            return "Chỉ số điện nước không được nhỏ hơn 0.";
+        if (eNew < eOld)
+            return "Chỉ số điện cuối kỳ không được nhỏ hơn chỉ số đầu kỳ.";
+        if (wNew < wOld)
+            return "Chỉ số nước cuối kỳ không được nhỏ hơn chỉ số đầu kỳ.";
+        return null;
+    }
+
+    private static string? ValidateAgainstPrevious(MeterReading? prev, int eOld, int wOld)
+    {
+        if (prev == null) return null;
+        if (eOld != prev.ElectricityNew)
+            return $"Chỉ số điện đầu kỳ ({eOld}) phải khớp với chỉ số cuối kỳ trước {prev.BillingMonth}/{prev.BillingYear} ({prev.ElectricityNew}).";
+        if (wOld != prev.WaterNew)
+            return $"Chỉ số nước đầu kỳ ({wOld}) phải khớp với chỉ số cuối kỳ trước {prev.BillingMonth}/{prev.BillingYear} ({prev.WaterNew}).";
+        return null;
     }
 
     private async Task<bool> CanAccessAsync(long roomId)

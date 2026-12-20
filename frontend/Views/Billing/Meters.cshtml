@@ -1,287 +1,267 @@
-﻿@model RentalManagement.Frontend.Models.BillingPageViewModel
+﻿@model BillingPageViewModel
 @{
+    ViewData["Title"] = "Ghi chỉ số Điện - Nước";
     var now = DateTime.Now;
-    var invoicedKeys = Model.Invoices.Select(i => $"{i.RoomId}-{i.BillingMonth}-{i.BillingYear}").ToHashSet();
-
-    // Ưu tiên danh sách phòng đang có hợp đồng ACTIVE (UC-02); nếu tắt contract-service thì fallback phòng OCCUPIED
-    var billableRooms = Model.ActiveContracts.Any()
-        ? Model.ActiveContracts.Select(c => new
-        {
-            RoomId = c.RoomId,
-            RoomCode = c.RoomCode,
-            Label = $"{c.RoomCode} — {c.Tenant?.FullName ?? "Khách thuê"}"
-        }).ToList()
-        : Model.Rooms.Where(r => r.Status == "OCCUPIED").Select(r => new
-        {
-            RoomId = r.Id,
-            RoomCode = r.RoomCode,
-            Label = $"{r.RoomCode} — {r.Name}"
-        }).ToList();
+    var activeRooms = Model.ActiveContracts
+        .GroupBy(c => c.RoomId)
+        .Select(g => g.First())
+        .OrderBy(c => c.RoomCode)
+        .ToList();
+    var invoicedKeys = Model.Invoices
+        .Select(i => (i.RoomId, i.BillingMonth, i.BillingYear))
+        .ToHashSet();
+    var latestPeriodByRoom = Model.MeterReadings
+        .GroupBy(m => m.RoomId)
+        .ToDictionary(g => g.Key, g => g.Max(x => x.BillingYear * 100 + x.BillingMonth));
+    var earliestPeriodByRoom = Model.MeterReadings
+        .GroupBy(m => m.RoomId)
+        .ToDictionary(g => g.Key, g => g.Min(x => x.BillingYear * 100 + x.BillingMonth));
 }
 
-<div class="container-fluid py-3">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <h3 class="mb-0">Ghi chỉ số Điện - Nước định kỳ</h3>
-            <small class="text-muted">Chốt công tơ điện (kWh) và nước (m³) cho các phòng đang có hợp đồng thuê (ACTIVE)</small>
-        </div>
-        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createMeterModal">+ Ghi chỉ số mới</button>
+<div class="portal-page-header">
+    <div>
+        <h2><i class="bi bi-speedometer2 me-2 text-success"></i>Ghi chỉ số Điện - Nước</h2>
+        <p>Chỉ ghi cho phòng đang có hợp đồng ACTIVE · Tự động khóa số đầu kỳ theo kỳ trước.</p>
     </div>
-
-    @if (TempData["SuccessMessage"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show">@TempData["SuccessMessage"] <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
-    }
-    @if (TempData["ErrorMessage"] != null)
-    {
-        <div class="alert alert-danger alert-dismissible fade show">@TempData["ErrorMessage"] <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
-    }
-
-    <!-- Bộ lọc -->
-    <form method="get" action="/Billing/Meters" class="row g-2 align-items-end mb-3 bg-white p-3 rounded shadow-sm">
-        <div class="col-md-3">
-            <label class="form-label small text-muted">Tháng</label>
-            <select name="month" class="form-select form-select-sm">
-                <option value="">-- Tất cả tháng --</option>
-                @for (int m = 1; m <= 12; m++)
-                {
-                    <option value="@m" selected="@(Model.FilterMonth == m)">Tháng @m</option>
-                }
-            </select>
-        </div>
-        <div class="col-md-3">
-            <label class="form-label small text-muted">Năm</label>
-            <input type="number" name="year" class="form-control form-control-sm" value="@Model.FilterYear" placeholder="VD: @now.Year" />
-        </div>
-        <div class="col-md-3">
-            <button type="submit" class="btn btn-sm btn-secondary">Lọc dữ liệu</button>
-            <a href="/Billing/Meters" class="btn btn-sm btn-outline-secondary">Đặt lại</a>
-        </div>
-    </form>
-
-    <!-- Bảng chỉ số -->
-    <div class="card shadow-sm">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th>Mã phòng</th>
-                        <th>Kỳ chốt</th>
-                        <th>Điện (Cũ ➔ Mới)</th>
-                        <th>Tiêu thụ điện</th>
-                        <th>Nước (Cũ ➔ Mới)</th>
-                        <th>Tiêu thụ nước</th>
-                        <th>Trạng thái</th>
-                        <th class="text-center">Thao tác</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if (!Model.MeterReadings.Any())
-                    {
-                        <tr><td colspan="8" class="text-center text-muted py-4">Chưa có bản ghi chỉ số điện nước nào.</td></tr>
-                    }
-                    @foreach (var m in Model.MeterReadings)
-                    {
-                        var isInvoiced = invoicedKeys.Contains($"{m.RoomId}-{m.BillingMonth}-{m.BillingYear}");
-                        <tr>
-                            <td class="fw-bold">@m.RoomCode</td>
-                            <td>@m.BillingMonth/@m.BillingYear</td>
-                            <td>@m.ElectricityOld ➔ @m.ElectricityNew</td>
-                            <td class="fw-bold text-primary">@m.ElectricityUsed kWh</td>
-                            <td>@m.WaterOld ➔ @m.WaterNew</td>
-                            <td class="fw-bold text-info">@m.WaterUsed m³</td>
-                            <td>
-                                @if (isInvoiced)
-                                {
-                                    <span class="badge bg-success">Đã lập hóa đơn</span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-warning text-dark">Chờ lập hóa đơn</span>
-                                }
-                            </td>
-                            <td class="text-center">
-                                @if (!isInvoiced)
-                                {
-                                    <button class="btn btn-sm btn-outline-primary me-1"
-                                            onclick="openEditMeterModal(@m.Id, '@m.RoomCode', '@m.BillingMonth/@m.BillingYear', @m.ElectricityOld, @m.ElectricityNew, @m.WaterOld, @m.WaterNew)">
-                                        Sửa
-                                    </button>
-                                    <form method="post" asp-action="DeleteMeter" class="d-inline" onsubmit="return confirm('Xóa chỉ số phòng @m.RoomCode kỳ @m.BillingMonth/@m.BillingYear?');">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="id" value="@m.Id" />
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">Xóa</button>
-                                    </form>
-                                }
-                                else
-                                {
-                                    <span class="text-muted small">Đã khóa</span>
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    </div>
+    <a asp-action="Invoices" class="btn btn-outline-primary btn-sm">
+        <i class="bi bi-receipt me-1"></i>Sang trang Hóa đơn &amp; VietQR
+    </a>
 </div>
 
-<!-- MODAL THÊM CHỈ SỐ -->
-<div class="modal fade" id="createMeterModal" tabindex="-1">
-    <div class="modal-dialog">
-        <form method="post" asp-action="RecordMeter" class="modal-content">
-            @Html.AntiForgeryToken()
-            <input type="hidden" name="roomId" id="meterRoomId" />
-            <input type="hidden" name="roomCode" id="meterRoomCode" />
-
-            <div class="modal-header">
-                <h5 class="modal-title">Ghi chỉ số Điện - Nước mới</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+<div class="row g-3">
+    <!-- FORM GHI CHỈ SỐ MỚI -->
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">
+                <i class="bi bi-plus-circle me-1 text-success"></i>Ghi chỉ số kỳ mới
             </div>
-            <div class="modal-body row g-2">
-                @if (billableRooms.Any())
+            <div class="card-body">
+                @if (!activeRooms.Any())
                 {
-                    <div class="col-12">
-                        <label class="form-label fw-semibold">Chọn phòng đang thuê</label>
-                        <select class="form-select" id="meterRoomSelect" onchange="onMeterSelectionChanged()" required>
-                            <option value="">-- Chọn phòng cần ghi chỉ số --</option>
-                            @foreach (var r in billableRooms)
-                            {
-                                <option value="@r.RoomId|@r.RoomCode">@r.Label</option>
-                            }
-                        </select>
+                    <div class="alert alert-warning small mb-0">
+                        Chưa có phòng nào đang có hợp đồng <strong>ACTIVE</strong> để ghi chỉ số điện nước.
                     </div>
                 }
                 else
                 {
-                    <div class="col-12">
-                        <div class="alert alert-warning py-2 small mb-0">
-                            Hiện chưa có phòng nào đang có hợp đồng hiệu lực (ACTIVE) để ghi chỉ số điện nước.
+                    <form asp-action="RecordMeter" method="post" id="recordMeterForm">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="roomCode" id="recordRoomCode" />
+
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Phòng đang thuê (HĐ ACTIVE)</label>
+                            <select name="roomId" id="recordRoomId" class="form-select form-select-sm" required>
+                                <option value="">-- Chọn phòng --</option>
+                                @foreach (var c in activeRooms)
+                                {
+                                    var tenant = string.IsNullOrWhiteSpace(c.Tenant?.FullName) ? "Khách thuê" : c.Tenant!.FullName;
+                                    <option value="@c.RoomId" data-room-code="@c.RoomCode">@c.RoomCode — @tenant</option>
+                                }
+                            </select>
                         </div>
-                    </div>
+
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Tháng</label>
+                                <input type="number" name="billingMonth" id="recordMonth" class="form-control form-control-sm" min="1" max="12" value="@now.Month" required />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Năm</label>
+                                <input type="number" name="billingYear" id="recordYear" class="form-control form-control-sm" min="2020" max="2100" value="@now.Year" required />
+                            </div>
+                        </div>
+
+                        <div id="prevMeterInfo" class="small mb-2 text-muted">Chọn phòng để tự động tải chỉ số kỳ trước.</div>
+
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Điện cũ (kWh)</label>
+                                <input type="number" name="electricityOld" id="recordElecOld" class="form-control form-control-sm" min="0" value="0" required />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Điện mới (kWh)</label>
+                                <input type="number" name="electricityNew" id="recordElecNew" class="form-control form-control-sm" min="0" value="0" required />
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Nước cũ (m³)</label>
+                                <input type="number" name="waterOld" id="recordWaterOld" class="form-control form-control-sm" min="0" value="0" required />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">Nước mới (m³)</label>
+                                <input type="number" name="waterNew" id="recordWaterNew" class="form-control form-control-sm" min="0" value="0" required />
+                            </div>
+                        </div>
+
+                        <div id="meterUsagePreview" class="small text-muted mb-2"></div>
+                        <div id="meterAnomalyWarn" class="alert alert-warning py-1 px-2 small d-none mb-2"></div>
+                        <div id="meterInvalidErr" class="alert alert-danger py-1 px-2 small d-none mb-2"></div>
+
+                        <button type="submit" id="btnSaveMeter" class="btn btn-success btn-sm w-100">
+                            <i class="bi bi-check2-circle me-1"></i>Lưu chỉ số điện nước
+                        </button>
+                    </form>
                 }
-
-                <div class="col-6">
-                    <label class="form-label">Tháng</label>
-                    <input type="number" name="billingMonth" id="meterMonth" class="form-control" value="@now.Month" min="1" max="12" onchange="loadPreviousMeter()" required />
-                </div>
-                <div class="col-6">
-                    <label class="form-label">Năm</label>
-                    <input type="number" name="billingYear" id="meterYear" class="form-control" value="@now.Year" onchange="loadPreviousMeter()" required />
-                </div>
-
-                <!-- Thông báo trạng thái tự động lấy chỉ số cũ -->
-                <div class="col-12">
-                    <div id="prevMeterHint" class="small text-muted">Chọn phòng để hệ thống tự kiểm tra chỉ số kỳ trước.</div>
-                </div>
-
-                <div class="col-6">
-                    <label class="form-label">Điện cũ (kWh)</label>
-                    <input type="number" name="electricityOld" id="meterElecOld" class="form-control" value="0" min="0" required />
-                </div>
-                <div class="col-6">
-                    <label class="form-label">Điện mới (kWh)</label>
-                    <input type="number" name="electricityNew" id="meterElecNew" class="form-control" placeholder="Nhập chỉ số chốt" min="0" required />
-                </div>
-                <div class="col-6">
-                    <label class="form-label">Nước cũ (m³)</label>
-                    <input type="number" name="waterOld" id="meterWaterOld" class="form-control" value="0" min="0" required />
-                </div>
-                <div class="col-6">
-                    <label class="form-label">Nước mới (m³)</label>
-                    <input type="number" name="waterNew" id="meterWaterNew" class="form-control" placeholder="Nhập chỉ số chốt" min="0" required />
-                </div>
             </div>
-            <div class="modal-footer">
-                <button type="submit" class="btn btn-primary" @(billableRooms.Any() ? "" : "disabled")>Lưu chỉ số</button>
+        </div>
+    </div>
+
+    <!-- DANH SÁCH CHỈ SỐ ĐÃ GHI -->
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="fw-semibold">Lịch sử chỉ số (@Model.MeterReadings.Count)</span>
+                <form asp-action="Meters" method="get" class="d-flex gap-2 align-items-center">
+                    <select name="month" class="form-select form-select-sm" style="width:110px;">
+                        <option value="">Tất cả tháng</option>
+                        @for (int m = 1; m <= 12; m++)
+                        {
+                            <option value="@m" selected="@(Model.FilterMonth == m)">Tháng @m</option>
+                        }
+                    </select>
+                    <input type="number" name="year" value="@Model.FilterYear" placeholder="Năm" class="form-control form-control-sm" style="width:90px;" />
+                    <button type="submit" class="btn btn-primary btn-sm">Lọc</button>
+                    @if (Model.FilterMonth.HasValue || Model.FilterYear.HasValue)
+                    {
+                        <a asp-action="Meters" class="btn btn-outline-secondary btn-sm">Xóa lọc</a>
+                    }
+                </form>
             </div>
-        </form>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Phòng</th>
+                            <th>Kỳ</th>
+                            <th>Điện (Cũ → Mới)</th>
+                            <th>Nước (Cũ → Mới)</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.MeterReadings.Any())
+                        {
+                            <tr><td colspan="6" class="text-center text-muted py-4">Chưa có bản ghi chỉ số nào.</td></tr>
+                        }
+                        @foreach (var m in Model.MeterReadings)
+                        {
+                            var periodKey = m.BillingYear * 100 + m.BillingMonth;
+                            var hasInvoice = invoicedKeys.Contains((m.RoomId, m.BillingMonth, m.BillingYear));
+                            var hasNext = latestPeriodByRoom.TryGetValue(m.RoomId, out var maxP) && periodKey < maxP;
+                            var hasPrev = earliestPeriodByRoom.TryGetValue(m.RoomId, out var minP) && periodKey > minP;
+                            var locked = hasInvoice || hasNext;
+                            <tr>
+                                <td class="fw-semibold">@m.RoomCode</td>
+                                <td>@m.BillingMonth/@m.BillingYear</td>
+                                <td>@m.ElectricityOld → @m.ElectricityNew <span class="badge bg-warning text-dark ms-1">@m.ElectricityUsed kWh</span></td>
+                                <td>@m.WaterOld → @m.WaterNew <span class="badge bg-info text-dark ms-1">@m.WaterUsed m³</span></td>
+                                <td>
+                                    @if (hasInvoice)
+                                    {
+                                        <span class="badge bg-success">Đã lập HĐ</span>
+                                    }
+                                    else if (hasNext)
+                                    {
+
+                                        <span class="badge bg-secondary">Khóa (có kỳ sau)</span>
+                                    }
+                                    else
+                                    {
+
+                                        <span class="badge bg-light text-dark border">Chưa lập HĐ</span>
+                                    }
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    @if (!locked)
+                                    {
+                                        <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2"
+                                                onclick="openEditMeterModal(@m.Id,'@m.RoomCode','@m.BillingMonth/@m.BillingYear',@m.ElectricityOld,@m.ElectricityNew,@m.WaterOld,@m.WaterNew,@(hasPrev ? "true" : "false"))">
+                                            Sửa
+                                        </button>
+                                        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2"
+                                                onclick="openDeleteMeterModal(@m.Id,'@m.RoomCode','@m.BillingMonth/@m.BillingYear')">
+                                            Xóa
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted"><i class="bi bi-lock-fill"></i></span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
 </div>
 
 <!-- MODAL SỬA CHỈ SỐ -->
 <div class="modal fade" id="editMeterModal" tabindex="-1">
-    <div class="modal-dialog">
-        <form method="post" asp-action="UpdateMeter" class="modal-content">
+    <div class="modal-dialog modal-sm">
+        <form asp-action="UpdateMeter" method="post" class="modal-content">
             @Html.AntiForgeryToken()
             <input type="hidden" name="id" id="editMeterId" />
-            <div class="modal-header">
-                <h5 class="modal-title">Sửa chỉ số phòng <span id="editMeterTitle"></span></h5>
+            <div class="modal-header py-2">
+                <h6 class="modal-title fw-bold">Sửa chỉ số <span id="editMeterLabel"></span></h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body row g-2">
-                <div class="col-6"><label class="form-label">Điện cũ (kWh)</label><input type="number" name="electricityOld" id="editElecOld" class="form-control" min="0" required /></div>
-                <div class="col-6"><label class="form-label">Điện mới (kWh)</label><input type="number" name="electricityNew" id="editElecNew" class="form-control" min="0" required /></div>
-                <div class="col-6"><label class="form-label">Nước cũ (m³)</label><input type="number" name="waterOld" id="editWaterOld" class="form-control" min="0" required /></div>
-                <div class="col-6"><label class="form-label">Nước mới (m³)</label><input type="number" name="waterNew" id="editWaterNew" class="form-control" min="0" required /></div>
+            <div class="modal-body">
+                <div id="editPrevHint" class="small text-muted mb-2 d-none">Số đầu kỳ được khóa khớp với kỳ trước.</div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label small">Điện cũ</label>
+                        <input type="number" name="electricityOld" id="editElecOld" class="form-control form-control-sm" min="0" required />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small">Điện mới</label>
+                        <input type="number" name="electricityNew" id="editElecNew" class="form-control form-control-sm" min="0" required />
+                    </div>
+                </div>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label small">Nước cũ</label>
+                        <input type="number" name="waterOld" id="editWaterOld" class="form-control form-control-sm" min="0" required />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small">Nước mới</label>
+                        <input type="number" name="waterNew" id="editWaterNew" class="form-control form-control-sm" min="0" required />
+                    </div>
+                </div>
             </div>
-            <div class="modal-footer"><button type="submit" class="btn btn-primary">Cập nhật</button></div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+                <button type="submit" class="btn btn-primary btn-sm">Lưu thay đổi</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL XÁC NHẬN XÓA -->
+<div class="modal fade" id="deleteMeterModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <form asp-action="DeleteMeter" method="post" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="deleteMeterId" />
+            <div class="modal-header py-2">
+                <h6 class="modal-title fw-bold text-danger">Xác nhận xóa chỉ số</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                Bạn chắc chắn muốn xóa chỉ số của <strong id="deleteMeterLabel"></strong>?
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+                <button type="submit" class="btn btn-danger btn-sm">Xóa</button>
+            </div>
         </form>
     </div>
 </div>
 
 @section Scripts {
-    <script>
-        function onMeterSelectionChanged() {
-            const sel = document.getElementById('meterRoomSelect');
-            if (!sel || !sel.value) {
-                document.getElementById('meterRoomId').value = '';
-                document.getElementById('meterRoomCode').value = '';
-                document.getElementById('prevMeterHint').className = 'small text-muted';
-                document.getElementById('prevMeterHint').innerText = 'Chọn phòng để hệ thống tự kiểm tra chỉ số kỳ trước.';
-                return;
-            }
-            const [id, code] = sel.value.split('|');
-            document.getElementById('meterRoomId').value = id;
-            document.getElementById('meterRoomCode').value = code;
-            loadPreviousMeter();
-        }
-
-        async function loadPreviousMeter() {
-            const roomId = document.getElementById('meterRoomId').value;
-            const month = document.getElementById('meterMonth').value;
-            const year = document.getElementById('meterYear').value;
-            const hint = document.getElementById('prevMeterHint');
-
-            if (!roomId || !month || !year) return;
-
-            hint.className = 'small text-muted';
-            hint.innerText = 'Đang tìm chỉ số chốt kỳ trước...';
-
-            try {
-                const resp = await fetch(`/Billing/PreviousMeter?roomId=${roomId}&month=${month}&year=${year}`);
-                const json = await resp.json();
-                const prev = json.data;
-
-                if (prev) {
-                    document.getElementById('meterElecOld').value = prev.electricityNew;
-                    document.getElementById('meterWaterOld').value = prev.waterNew;
-                    document.getElementById('meterElecNew').min = prev.electricityNew;
-                    document.getElementById('meterWaterNew').min = prev.waterNew;
-                    hint.className = 'small text-success fw-semibold';
-                    hint.innerText = `Tự động lấy chỉ số chốt kỳ ${prev.billingMonth}/${prev.billingYear} (Điện: ${prev.electricityNew} kWh, Nước: ${prev.waterNew} m³).`;
-                } else {
-                    document.getElementById('meterElecOld').value = 0;
-                    document.getElementById('meterWaterOld').value = 0;
-                    document.getElementById('meterElecNew').min = 0;
-                    document.getElementById('meterWaterNew').min = 0;
-                    hint.className = 'small text-secondary';
-                    hint.innerText = 'Phòng chưa có chỉ số kỳ trước — vui lòng nhập chỉ số đầu kỳ.';
-                }
-            } catch (e) {
-                hint.className = 'small text-danger';
-                hint.innerText = 'Không tải được chỉ số kỳ trước.';
-            }
-        }
-
-        function openEditMeterModal(id, roomCode, period, eOld, eNew, wOld, wNew) {
-            document.getElementById('editMeterId').value = id;
-            document.getElementById('editMeterTitle').innerText = roomCode + ' (' + period + ')';
-            document.getElementById('editElecOld').value = eOld;
-            document.getElementById('editElecNew').value = eNew;
-            document.getElementById('editWaterOld').value = wOld;
-            document.getElementById('editWaterNew').value = wNew;
-            new bootstrap.Modal(document.getElementById('editMeterModal')).show();
-        }
-    </script>
+    <script src="~/js/billing-meters.js" asp-append-version="true"></script>
 }

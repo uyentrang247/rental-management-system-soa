@@ -95,6 +95,12 @@ builder.Services.AddHttpClient<GeminiLlmClient>(client =>
     client.BaseAddress = new Uri(builder.Configuration["Gemini:BaseUrl"] ?? "https://generativelanguage.googleapis.com");
     client.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Gemini:TimeoutSeconds", 25));
 });
+builder.Services.AddHttpClient<NvidiaLlmClient>(client =>
+{
+    var baseUrl = builder.Configuration["Nvidia:BaseUrl"] ?? "https://integrate.api.nvidia.com/v1/";
+    client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(Math.Clamp(builder.Configuration.GetValue("Nvidia:TimeoutSeconds", 25), 1, 120));
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<ILlmGenerator, CompositeLlmClient>();
 builder.Services.AddHttpClient<IEmbeddingClient, OllamaEmbeddingClient>(client =>
 {
@@ -104,6 +110,10 @@ builder.Services.AddHttpClient<IEmbeddingClient, OllamaEmbeddingClient>(client =
 
 builder.Services.AddScoped<DocumentIngestionService>();
 builder.Services.AddScoped<HybridRetriever>();
+builder.Services.AddHttpClient("RagHealth", client => client.Timeout = TimeSpan.FromSeconds(3));
+builder.Services.AddHttpClient("NvidiaHealth", client => client.Timeout = TimeSpan.FromSeconds(3))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<RagReadinessHealth>();
 builder.Services.AddScoped<ITenantScopeResolver, TenantScopeResolver>();
 
 // Keep legacy FaqRetriever singleton for backward compatibility
@@ -118,7 +128,8 @@ using (var scope = app.Services.CreateScope())
 {
     var ingestion = scope.ServiceProvider.GetRequiredService<DocumentIngestionService>();
     var knowledgeDir = Path.Combine(AppContext.BaseDirectory, "Knowledge");
-    await ingestion.SeedDefaultKnowledgeIfEmptyAsync(knowledgeDir);
+    await ingestion.SeedDefaultKnowledgeIfEmptyAsync(knowledgeDir,
+        includeDemoPolicies: builder.Configuration.GetValue<bool?>("Rag:SeedDemoPolicies") ?? app.Environment.IsDevelopment());
 }
 
 if (app.Environment.IsDevelopment())
@@ -132,19 +143,16 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseAuthentication();
-app.UseMiddleware<RentalManagement.Security.ActiveAccountMiddleware>();
+app.UseWhen(context => context.Request.Path != "/api/health" && context.Request.Path != "/api/health/ready",
+    pipeline => pipeline.UseMiddleware<RentalManagement.Security.ActiveAccountMiddleware>());
 app.UseAuthorization();
 app.MapControllers();
-app.MapGet("/api/health", (RagVectorStore store, IEmbeddingClient embed, ILlmGenerator llm) => new
+// Liveness is independent of optional/remote dependencies. Readiness reports actual capability.
+app.MapGet("/api/health", () => new { service = "rag-service", status = "Alive", readiness = "/api/health/ready" });
+app.MapGet("/api/health/ready", async (RagReadinessHealth health, CancellationToken token) =>
 {
-    service = "rag-service",
-    port = 5006,
-    database = "rag.db",
-    llmProvider = llm.ProviderName,
-    embeddingModel = embed.ModelName,
-    activeDocuments = store.CountActiveDocuments(),
-    status = "Healthy",
-    timestamp = DateTime.UtcNow
+    var report = await health.CheckAsync(token);
+    return Results.Json(report, statusCode: report.Ready ? 200 : 503);
 });
 app.Run();
 

@@ -1,105 +1,98 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using RentalManagement.Services.Rag.Models;
 
 namespace RentalManagement.Services.Rag.Services;
 
-/// <summary>
-/// Hậu kiểm tự động sau khi LLM sinh câu trả lời (Post-Generation Faithfulness Guard):
-/// 1. Kiểm tra cited_chunk_ids có thuộc tập Top-K đã truy xuất không.
-/// 2. Kiểm tra số liệu quan trọng (giá tiền, giờ giấc, số ngày, SĐT) trong câu trả lời phải tồn tại trong ngữ cảnh nguồn.
-/// Ngăn chặn LLM tự bịa giá điện/nước hoặc lấy kiến thức bên ngoài mạng!
-/// </summary>
+/// <summary>Only retrieved, cited content can support an answer. User input is never evidence.</summary>
 public static class AnswerVerifier
 {
-    // Match money amounts (3.500, 50.000, 2.500.000), hours (23h30, 05:00), durations (30 ngày, 24 giờ), phone numbers (0905...)
-    private static readonly Regex SignificantNumberRegex = new(
-        @"(?<!\d)(?:\d{1,3}(?:[.,]\d{3})+|\d{1,2}[h:]\d{2}|0\d{8,9}|\d+\s*(?:ngày|ngay|giờ|gio|tháng|thang|đêm|dem|kwh|m3|người|nguoi|xe|phút|phut|%))(?![\d])",
+    private static readonly Regex NumberPattern = new(
+        @"(?<!\d)(?<value>\d+(?:[.,]\d+)*)(?:\s*(?<scale>nghìn|ngàn|nghin|ngan|triệu|trieu|k)(?!\p{L}))?",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex FinancialWords = new(
+        @"\b(gia|phi|tien|coc|phat|free|bao nhieu|mien phi|thanh toan|tien dien|tien nuoc|tien coc|tien phong|tien thue|tien rac|tien wifi|tien ve sinh|phu thu|hoan coc|hoan tien|dong tien|dong thue|dong kwh|vnd|vndong)\b",
+        RegexOptions.Compiled);
+    private static readonly Regex MoneyPattern = new(
+        @"\d[\d.,]*\s*(?:đ|dong|đồng|vnd|vnđ|k\b|nghìn|ngàn|triệu|nghin|ngan|trieu)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    public record VerificationResult(
-        bool IsValid,
-        bool NumericCheckPassed,
-        List<KnowledgeChunk> VerifiedChunks,
-        string? FailureReason);
+    public record VerificationResult(bool IsValid, bool NumericCheckPassed,
+        List<KnowledgeChunk> VerifiedChunks, string? FailureReason);
 
-    public static VerificationResult Verify(
-        string answer,
-        IReadOnlyList<string>? citedChunkKeys,
-        IReadOnlyList<RetrievedChunk> retrievedChunks,
-        string? userQuestion = null)
+    public static VerificationResult Verify(string answer, IReadOnlyList<string>? citedChunkKeys,
+        IReadOnlyList<RetrievedChunk> retrievedChunks, string? userQuestion = null)
     {
+        VerificationResult Fail(string reason, List<KnowledgeChunk>? chunks = null) => new(false, false, chunks ?? [], reason);
         if (string.IsNullOrWhiteSpace(answer) || retrievedChunks.Count == 0)
-            return new VerificationResult(false, false, [], "Câu trả lời rỗng hoặc không có ngữ cảnh.");
+            return Fail("Câu trả lời rỗng hoặc không có ngữ cảnh.");
 
-        var byKey = retrievedChunks.ToDictionary(r => r.Chunk.ChunkKey, r => r.Chunk, StringComparer.OrdinalIgnoreCase);
-        var verifiedChunks = new List<KnowledgeChunk>();
-
-        if (citedChunkKeys is { Count: > 0 })
+        var byKey = retrievedChunks.GroupBy(r => r.Chunk.ChunkKey, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Chunk, StringComparer.OrdinalIgnoreCase);
+        var financial = RequiresFinancialEvidence(userQuestion ?? "", answer);
+        var verified = new List<KnowledgeChunk>();
+        foreach (var key in citedChunkKeys ?? [])
         {
-            foreach (var key in citedChunkKeys.Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                if (byKey.TryGetValue(key.Trim(), out var c))
-                    verifiedChunks.Add(c);
-            }
+            if (string.IsNullOrWhiteSpace(key) || !byKey.TryGetValue(key.Trim(), out var chunk))
+                return Fail("Nguồn trích dẫn không thuộc tài liệu đã truy xuất.");
+            if (!verified.Contains(chunk)) verified.Add(chunk);
         }
+        if (financial && verified.Count == 0)
+            return Fail("Câu trả lời về giá/phí thiếu nguồn trích dẫn hợp lệ.");
+        // Nonfinancial legacy answers can use retrieved evidence, but financial claims never invent citations.
+        var sources = verified.Count > 0 ? verified : retrievedChunks.Take(2).Select(r => r.Chunk).ToList();
+        // Parent context may contain a different tariff/article; only the actual cited chunk supports claims.
+        var sourceNumbers = sources.SelectMany(c => Numbers(c.Content)).ToHashSet(StringComparer.Ordinal);
+        if (Numbers(answer).Any(n => !sourceNumbers.Contains(n)))
+            return Fail("Số liệu trong câu trả lời không có trong đoạn nguồn được dẫn.", sources);
 
-        // If LLM forgot to fill citedChunkKeys cleanly, bind to top retrieved chunks for verification
-        var chunksToCheck = verifiedChunks.Count > 0
-            ? verifiedChunks
-            : retrievedChunks.Take(2).Select(r => r.Chunk).ToList();
-
-        var sourceBlob = string.Join("\n", chunksToCheck.Select(c => $"{c.ParentContent}\n{c.Content}"));
-        if (!string.IsNullOrWhiteSpace(userQuestion))
-            sourceBlob += "\n" + userQuestion;
-        var combinedSourceNormalized = NormalizeNumbers(sourceBlob);
-
-        var answerNumbers = SignificantNumberRegex.Matches(answer)
-            .Select(m => NormalizeToken(m.Value))
-            .Distinct()
-            .ToList();
-
-        foreach (var num in answerNumbers)
+        var policyPermission = Regex.IsMatch(TextChunker.NormalizeVietnamese(userQuestion ?? ""),
+            @"\b(co duoc|cho phep|duoc phep|cam|ngoai le)\b");
+        if (financial || policyPermission)
         {
-            // Normalize leading zeros (e.g., "02 dem" == "2 dem", "03 ngay" == "3 ngay")
-            var strippedZero = Regex.Replace(num, @"\b0+(\d)", "$1");
-            var coreDigits = Regex.Replace(strippedZero, @"[^\d]", "");
-            bool found = combinedSourceNormalized.Contains(num, StringComparison.OrdinalIgnoreCase)
-                || combinedSourceNormalized.Contains(strippedZero, StringComparison.OrdinalIgnoreCase)
-                || (coreDigits.Length >= 2 && combinedSourceNormalized.Contains(coreDigits, StringComparison.OrdinalIgnoreCase));
-
-            if (!found)
-            {
-                return new VerificationResult(
-                    IsValid: false,
-                    NumericCheckPassed: false,
-                    VerifiedChunks: chunksToCheck,
-                    FailureReason: $"Phát hiện số liệu '{num}' trong câu trả lời không có trong tài liệu nguồn.");
-            }
+            // An amount existing somewhere in a price table is insufficient: it must describe
+            // the same fee and conditions. Accept a complete passage, or the exact sequence
+            // of complete cited passages. Never accept a bag of numbers or sentence fragments.
+            var claim = CanonicalText(answer);
+            var completePassage = sources.Any(c =>
+                string.Equals(CanonicalText(c.Content), claim, StringComparison.Ordinal));
+            var completeCitedSequence = verified.Count > 1 && string.Equals(
+                CanonicalText(string.Join("\n\n", verified.Select(c => c.Content))), claim, StringComparison.Ordinal);
+            if (claim.Length == 0 || !(completePassage || completeCitedSequence))
+                return Fail("Nội dung chính sách chưa khớp nguyên văn điều kiện trong nguồn.", sources);
         }
-
-        return new VerificationResult(
-            IsValid: true,
-            NumericCheckPassed: true,
-            VerifiedChunks: chunksToCheck,
-            FailureReason: null);
+        return new(true, true, sources, null);
     }
 
-    private static string NormalizeNumbers(string text)
-    {
-        var unaccented = TextChunker.NormalizeVietnamese(text);
-        var noLeadingZero = Regex.Replace(unaccented, @"\b0+(\d)", "$1");
-        // Keep original punctuation-stripped digits too
-        var compact = Regex.Replace(text.ToLowerInvariant().Replace(".", "").Replace(",", ""), @"\s+", " ");
-        var compactNoZero = Regex.Replace(compact, @"\b0+(\d)", "$1");
-        return $"{unaccented} {noLeadingZero} {compact} {compactNoZero}";
-    }
+    public static bool RequiresFinancialEvidence(string question, string answer) => IsFinancial(question) || IsFinancial(answer);
 
-    private static string NormalizeToken(string value)
+    private static bool IsFinancial(string text) =>
+        FinancialWords.IsMatch(TextChunker.NormalizeVietnamese(text)) || MoneyPattern.IsMatch(text);
+
+    private static string CanonicalText(string text) =>
+        Regex.Replace(text.Replace("**", "").Replace("`", ""), @"\s+", " ").Trim().ToLowerInvariant();
+
+    private static IEnumerable<string> Numbers(string text)
     {
-        var s = value.ToLowerInvariant().Trim();
-        // Expand Vietnamese currency shorthands: "50k" -> "50000", "3.5k" -> "3500"
-        s = Regex.Replace(s, @"(\d+)[.,](\d)k\b", "$1${2}00");
-        s = Regex.Replace(s, @"(\d+)k\b", "${1}000");
-        return Regex.Replace(s.Replace(".", "").Replace(",", ""), @"\s+", " ");
+        foreach (Match match in NumberPattern.Matches(text))
+        {
+            var value = match.Groups["value"].Value;
+            var scale = TextChunker.NormalizeVietnamese(match.Groups["scale"].Value);
+            var grouped = Regex.IsMatch(value, @"^\d{1,3}(?:[.,]\d{3})+$");
+            var normalized = grouped ? value.Replace(".", "").Replace(",", "") : value.Replace(',', '.');
+            if (!decimal.TryParse(normalized, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number))
+            {
+                yield return "invalid:" + value;
+                continue;
+            }
+            var multiplier = scale switch { "k" or "nghin" or "ngan" => 1000, "trieu" => 1000000, _ => 1 };
+            if (number > decimal.MaxValue / multiplier)
+            {
+                yield return "invalid:" + value;
+                continue;
+            }
+            number *= multiplier;
+            yield return number.ToString("G29", CultureInfo.InvariantCulture);
+        }
     }
 }

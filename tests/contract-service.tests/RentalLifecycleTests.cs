@@ -57,8 +57,14 @@ public class RentalLifecycleTests
             });
             var rag = await Start("rag-service", "Rag", new()
             {
-                ["ServiceUrls:AuthService"] = auth.Client.BaseAddress!.ToString()
+                ["ServiceUrls:AuthService"] = auth.Client.BaseAddress!.ToString(),
+                ["ServiceUrls:ContractService"] = contractUrl,
+                ["Ollama:BaseUrl"] = "http://127.0.0.1:1"
             });
+            using var ragAlive = await rag.Client.GetAsync("/api/health");
+            Assert.Equal(HttpStatusCode.OK, ragAlive.StatusCode);
+            using var ragAliveJson = JsonDocument.Parse(await ragAlive.Content.ReadAsStringAsync());
+            Assert.Equal("Alive", ragAliveJson.RootElement.GetProperty("status").GetString());
             var token = contracts.Token();
             if (Environment.GetEnvironmentVariable("RENTAL_UI_PLAYWRIGHT_MODULE") is not null)
             {
@@ -120,6 +126,25 @@ public class RentalLifecycleTests
             Assert.Equal(HttpStatusCode.OK, activeCommerce.StatusCode);
             using var activeRag = await rag.SendAsync(HttpMethod.Post, "/api/rag/ask", tenantToken, new { question = "xyzabc" });
             Assert.Equal(HttpStatusCode.OK, activeRag.StatusCode);
+            var ragDuringContractOutage = await Start("rag-service", "Rag", new()
+            {
+                ["ServiceUrls:AuthService"] = auth.Client.BaseAddress!.ToString(),
+                ["ServiceUrls:ContractService"] = "http://127.0.0.1:1",
+                ["Ollama:BaseUrl"] = "http://127.0.0.1:1"
+            });
+            using var outageReply = await ragDuringContractOutage.SendAsync(HttpMethod.Post,"/api/rag/ask",tenantToken,new {question="Tôi ở phòng nào?"});
+            Assert.Equal(HttpStatusCode.ServiceUnavailable,outageReply.StatusCode);
+            using var outageJson = JsonDocument.Parse(await outageReply.Content.ReadAsStringAsync());
+            Assert.Contains("gián đoạn",outageJson.RootElement.GetProperty("message").GetString());
+            Assert.DoesNotContain("chưa có hợp đồng",outageJson.RootElement.GetProperty("message").GetString());
+            using var outageAlive = await ragDuringContractOutage.Client.GetAsync("/api/health");
+            Assert.Equal(HttpStatusCode.OK,outageAlive.StatusCode);
+            using var outageReady = await ragDuringContractOutage.Client.GetAsync("/api/health/ready");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable,outageReady.StatusCode);
+            using var readyJson = JsonDocument.Parse(await outageReady.Content.ReadAsStringAsync());
+            Assert.False(readyJson.RootElement.GetProperty("ready").GetBoolean());
+            Assert.Equal("Unavailable",readyJson.RootElement.GetProperty("checks").GetProperty("contract").GetString());
+
             Assert.Equal("ACTIVE", (await Call(contracts, $"/api/contracts/{id}")).GetProperty("status").GetString());
             await Call(billing, "/api/meter-readings", new { roomId, roomCode = "E2E-ROOM", billingMonth = 12,
                 billingYear = 2026, electricityOld = 0, electricityNew = 10, waterOld = 0, waterNew = 2 });

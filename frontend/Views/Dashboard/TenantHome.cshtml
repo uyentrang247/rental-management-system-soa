@@ -6,62 +6,75 @@
 }
 
 <section class="portal-summary mb-4">
-    <h1>Phòng trọ của tôi</h1>
-    <p>Xin chào, <strong>@fullName</strong>.</p>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h1>Không gian cư dân</h1>
+            <p>Xin chào, <strong>@fullName</strong>. Tra cứu hợp đồng, thanh toán VietQR, đặt tiện ích và hỏi trợ lý nội quy khu trọ.</p>
+        </div>
+        <a asp-controller="Billing" asp-action="Index" class="btn btn-primary">
+            <i class="bi bi-qr-code-scan me-1" aria-hidden="true"></i> Xem hóa đơn &amp; VietQR
+        </a>
+    </div>
 </section>
+
 <div class="row g-3">
-    <div class="col-md-4">
-        <div class="card border shadow-sm h-100">
-            <div class="card-body d-flex flex-column justify-content-between">
-                <div>
-                    <h6 class="fw-semibold mb-2">Hóa đơn &amp; VietQR</h6>
-                    <p class="text-muted small">Xem chi tiết tiền phòng, điện nước theo tháng và quét mã QR thanh toán.</p>
-                </div>
+    <div class="col-md-6 col-xl-4">
+        <div class="portal-tenant-card">
+            <div>
+                <span class="portal-metric-icon mb-3"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
+                <h6>Hợp đồng &amp; Người ở ghép</h6>
+                <p>Xem thông tin hợp đồng thuê phòng đang hiệu lực, thời hạn thuê và danh sách người ở cùng.</p>
+            </div>
+            <div>
+                <a asp-controller="Contracts" asp-action="Index" class="btn btn-outline-primary btn-sm">Xem hợp đồng</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6 col-xl-4">
+        <div class="portal-tenant-card">
+            <div>
+                <span class="portal-metric-icon mb-3"><i class="bi bi-receipt" aria-hidden="true"></i></span>
+                <h6>Hóa đơn &amp; VietQR</h6>
+                <p>Xem chi tiết tiền phòng, chỉ số điện nước hàng tháng và quét mã VietQR thanh toán nhanh.</p>
+            </div>
+            <div>
                 <a asp-controller="Billing" asp-action="Index" class="btn btn-outline-primary btn-sm">Xem hóa đơn</a>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card border shadow-sm h-100">
-            <div class="card-body d-flex flex-column justify-content-between">
-                <div>
-                    <h6 class="fw-semibold mb-2">Đặt dịch vụ nội khu</h6>
-                    <p class="text-muted small">Xem danh mục và đặt tiện ích giao đến phòng đang thuê.</p>
-                </div>
+    <div class="col-md-6 col-xl-4">
+        <div class="portal-tenant-card">
+            <div>
+                <span class="portal-metric-icon mb-3"><i class="bi bi-basket" aria-hidden="true"></i></span>
+                <h6>Đặt nước &amp; Giặt sấy</h6>
+                <p>Xem danh mục dịch vụ nội khu và đặt giao tận phòng đang thuê.</p>
+            </div>
+            <div>
                 <a asp-controller="Commerce" asp-action="Index" class="btn btn-outline-primary btn-sm">Mở gian hàng</a>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card border shadow-sm h-100">
-            <div class="card-body d-flex flex-column justify-content-between">
-                <div>
-                    <h6 class="fw-semibold mb-2">Báo hỏng &amp; Sự cố</h6>
-                    <p class="text-muted small">Gửi yêu cầu sửa chữa điện nước, thiết bị để chủ trọ tiếp nhận xử lý.</p>
-                </div>
+    <div class="col-md-6">
+        <div class="portal-tenant-card">
+            <div>
+                <span class="portal-metric-icon mb-3"><i class="bi bi-tools" aria-hidden="true"></i></span>
+                <h6>Báo hỏng &amp; Sửa chữa</h6>
+                <p>Gửi phiếu báo sự cố điện nước, thiết bị trong phòng và theo dõi tiến độ xử lý của chủ trọ.</p>
+            </div>
+            <div>
                 <a asp-controller="Maintenance" asp-action="Index" class="btn btn-outline-primary btn-sm">Gửi yêu cầu</a>
             </div>
         </div>
     </div>
     <div class="col-md-6">
-        <div class="card border shadow-sm h-100">
-            <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div>
-                    <h6 class="fw-semibold mb-1">Tìm chi nhánh &amp; Phòng trống</h6>
-                    <p class="text-muted small mb-0">Tra cứu phòng trống gần trường hoặc đăng ký chờ phòng.</p>
-                </div>
-                <a asp-controller="Rooms" asp-action="Index" class="btn btn-outline-primary btn-sm text-nowrap">Xem phòng</a>
+        <div class="portal-tenant-card">
+            <div>
+                <span class="portal-metric-icon mb-3"><i class="bi bi-person-gear" aria-hidden="true"></i></span>
+                <h6>Hồ sơ &amp; Đổi mật khẩu</h6>
+                <p>Kiểm tra thông tin tài khoản và cập nhật mật khẩu cá nhân sau khi được chủ trọ cấp tài khoản.</p>
             </div>
-        </div>
-    </div>
-    <div class="col-md-6">
-        <div class="card border shadow-sm h-100">
-            <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div>
-                    <h6 class="fw-semibold mb-1">Hồ sơ &amp; Đổi mật khẩu</h6>
-                    <p class="text-muted small mb-0">Cập nhật mật khẩu cá nhân sau khi được chủ trọ cấp tài khoản.</p>
-                </div>
-                <a asp-controller="Auth" asp-action="Profile" class="btn btn-outline-primary btn-sm text-nowrap">Mở hồ sơ</a>
+            <div>
+                <a asp-controller="Auth" asp-action="Profile" class="btn btn-outline-primary btn-sm">Mở hồ sơ</a>
             </div>
         </div>
     </div>

@@ -6,17 +6,17 @@
     ViewData["Title"] = actorRole == "ADMIN" ? "Quản Lý Tài Khoản" : "Tài Khoản Khách Thuê";
 }
 
-<div class="d-flex justify-content-between align-items-start mb-3">
+<div class="portal-page-header">
     <div>
-        <h4 class="mb-1">@(actorRole == "ADMIN" ? "Quản Lý Tài Khoản Hệ Thống" : "Quản Lý Tài Khoản Khách Thuê")</h4>
-        <p class="text-muted small mb-0">
+        <h2>@(actorRole == "ADMIN" ? "Quản lý tài khoản hệ thống" : "Quản lý tài khoản khách thuê")</h2>
+        <p>
             @(actorRole == "ADMIN"
                 ? "Quản trị viên cấp tài khoản Chủ trọ / Quản lý và kiểm soát trạng thái truy cập toàn hệ thống."
                 : "Tài khoản Khách thuê được hệ thống tự động cấp khi kích hoạt Hợp đồng và tự động khóa khi thanh lý. Chủ trọ có thể theo dõi hoặc khóa/mở khóa nhanh tại đây.")
         </p>
     </div>
-    <a asp-action="Register" class="btn btn-primary btn-sm text-nowrap ms-3">
-        Cấp tài khoản mới
+    <a asp-action="Register" class="btn btn-primary btn-sm text-nowrap">
+        <i class="bi bi-person-plus me-1"></i>Cấp tài khoản mới
     </a>
 </div>
 
@@ -25,10 +25,10 @@
     <div class="alert alert-danger">@ViewBag.ErrorMessage</div>
 }
 
-<div class="card border shadow-sm">
+<div class="card shadow-sm">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
+            <thead>
                 <tr>
                     <th>ID</th>
                     <th>Tên đăng nhập</th>

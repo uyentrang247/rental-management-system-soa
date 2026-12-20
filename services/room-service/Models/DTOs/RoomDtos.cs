@@ -92,6 +92,42 @@ public class BranchResponseDto
     public DateTime? UpdatedAt { get; set; }
 }
 
+public class PublicAvailableRoomDto
+{
+    public long Id { get; set; }
+    public string RoomCode { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public int Floor { get; set; }
+    public decimal Area { get; set; }
+    public decimal BasePrice { get; set; }
+    public decimal DepositAmount { get; set; }
+    public int MaxOccupants { get; set; }
+    public string RoomType { get; set; } = string.Empty;
+    public string? Amenities { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public int WaitingCount { get; set; }
+    public string? Description { get; set; }
+}
+
+public class BranchMapDto
+{
+    public long Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
+    public string District { get; set; } = string.Empty;
+    public string City { get; set; } = string.Empty;
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string? Landmark { get; set; }
+    public string? Description { get; set; }
+    public int TotalRooms { get; set; }
+    public int AvailableRoomsCount { get; set; }
+    public decimal? MinPrice { get; set; }
+    public decimal? MaxPrice { get; set; }
+    public double? DistanceKm { get; set; }
+    public List<PublicAvailableRoomDto> AvailableRooms { get; set; } = new();
+}
+
 #endregion
 
 #region Room DTOs
@@ -215,8 +251,31 @@ public class RoomResponseDto
     public bool HasActiveContract => ActiveContractId.HasValue;
     public int WaitingCount { get; set; }
     public string? Description { get; set; }
+    public DateTime? ReservedUntil { get; set; }
+    public bool IsReserved => string.Equals(Status, "AVAILABLE", StringComparison.OrdinalIgnoreCase)
+        && ReservedUntil.HasValue
+        && ReservedUntil.Value > DateTime.UtcNow;
+    public string? ReservedByName { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+}
+
+public class ReserveRoomDto
+{
+    [Required(ErrorMessage = "Họ tên người giữ chỗ không được để trống.")]
+    [StringLength(120, MinimumLength = 2, ErrorMessage = "Họ tên phải từ 2 đến 120 ký tự.")]
+    public string FullName { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Số điện thoại không được để trống.")]
+    [RegularExpression(@"^(0|\+84)[0-9]{9}$", ErrorMessage = "Số điện thoại không hợp lệ (cần 10 chữ số, bắt đầu bằng 0 hoặc +84).")]
+    public string PhoneNumber { get; set; } = string.Empty;
+
+    [EmailAddress(ErrorMessage = "Định dạng email không hợp lệ.")]
+    [StringLength(150)]
+    public string? Email { get; set; }
+
+    [StringLength(500, ErrorMessage = "Ghi chú tối đa 500 ký tự.")]
+    public string? Note { get; set; }
 }
 
 public class RoomGridSummaryDto

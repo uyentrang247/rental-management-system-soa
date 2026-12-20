@@ -1,3 +1,4 @@
+using RentalManagement.Services.Rag.Evaluation;
 using Microsoft.Extensions.Configuration;
 using RentalManagement.Services.Rag.Data;
 using RentalManagement.Services.Rag.Models;
@@ -8,11 +9,11 @@ using Xunit.Abstractions;
 namespace RentalManagement.Services.Rag.Tests;
 
 /// <summary>
-/// Thí nghiệm đánh giá & so sánh chuẩn khoa học theo bài giảng RAG (Slide 35-37):
-/// - Tập Golden Dataset gồm 24 câu hỏi đại diện (điều khoản, bảng giá/số liệu, điều kiện/ngoại lệ, câu ngắn mơ hồ, FAQ và câu ngoài phạm vi).
+/// Thí nghiệm đánh giá & so sánh hồi quy với embedding giả lập (không thay thế đo model thật) theo bài giảng RAG (Slide 35-37):
+/// - Tập Golden Dataset gồm 26 câu hỏi đại diện (điều khoản, bảng giá/số liệu, điều kiện/ngoại lệ, câu ngắn mơ hồ, FAQ và câu ngoài phạm vi).
 /// - Đo các chỉ số: Recall@3, Recall@5, Precision@3, MRR, nDCG@5 và RefusalAccuracy.
 /// - So sánh có kiểm soát (Ablation Study):
-///   1. Chunking: FixedSize (0% overlap) vs Recursive (15% overlap) vs StructureAware (320 tokens, 15% overlap).
+///   1. Chunking: FixedSize (15% overlap) vs Recursive (15% overlap) vs StructureAware (320 tokens, 15% overlap).
 ///   2. Retrieval: SparseBm25 vs DenseVector vs HybridRrf.
 /// </summary>
 public class RagEvaluationBenchmarkTests(ITestOutputHelper output)
@@ -66,7 +67,9 @@ public class RagEvaluationBenchmarkTests(ITestOutputHelper output)
     private record BenchmarkMetrics(
         string Label,
         int ChunkCount,
+        double HitAt3,
         double RecallAt3,
+        double HitAt5,
         double RecallAt5,
         double PrecisionAt3,
         double Mrr,
@@ -76,13 +79,13 @@ public class RagEvaluationBenchmarkTests(ITestOutputHelper output)
     [Fact]
     public async Task AblationBenchmark_StructureAwareHybridAchievesHighRecallMrrAndRefusalAccuracy()
     {
-        var fixedMetrics = await EvaluateAsync("FixedSize(320t,0%) + HybridRrf", ChunkingStrategy.FixedSize, 0.0, RetrievalMode.HybridRrf);
+        var fixedMetrics = await EvaluateAsync("FixedSize(320t,15%) + HybridRrf", ChunkingStrategy.FixedSize, 0.15, RetrievalMode.HybridRrf);
         var recursiveMetrics = await EvaluateAsync("Recursive(320t,15%) + HybridRrf", ChunkingStrategy.Recursive, 0.15, RetrievalMode.HybridRrf);
         var structureSparse = await EvaluateAsync("StructureAware(320t,15%) + SparseBm25", ChunkingStrategy.StructureAware, 0.15, RetrievalMode.SparseBm25);
         var structureDense = await EvaluateAsync("StructureAware(320t,15%) + DenseVector", ChunkingStrategy.StructureAware, 0.15, RetrievalMode.DenseVector);
         var structureHybrid = await EvaluateAsync("StructureAware(320t,15%) + HybridRrf", ChunkingStrategy.StructureAware, 0.15, RetrievalMode.HybridRrf);
 
-        output.WriteLine("=== KẾT QUẢ THỰC NGHIỆM RAG BENCHMARK (26 CÂU HỎI GOLDEN DATASET) ===");
+        output.WriteLine("=== KẾT QUẢ THỰC NGHIỆM RAG REGRESSION / FAKE EMBEDDING (26 CÂU HỎI GOLDEN DATASET) ===");
         output.WriteLine($"{"Cấu hình",-42} | {"Chunks",6} | {"R@3",6} | {"R@5",6} | {"P@3",6} | {"MRR",6} | {"nDCG@5",6} | {"Refusal",7}");
         output.WriteLine(new string('-', 105));
         foreach (var m in new[] { fixedMetrics, recursiveMetrics, structureSparse, structureDense, structureHybrid })
@@ -92,8 +95,8 @@ public class RagEvaluationBenchmarkTests(ITestOutputHelper output)
         }
 
         // Assert proposed production configuration meets strict quality targets
-        Assert.True(structureHybrid.RecallAt3 >= 0.90, $"Expected Recall@3 >= 90%, got {structureHybrid.RecallAt3:P1}");
-        Assert.True(structureHybrid.RecallAt5 >= 0.95, $"Expected Recall@5 >= 95%, got {structureHybrid.RecallAt5:P1}");
+        Assert.True(structureHybrid.HitAt3 >= 0.90, $"Expected Hit@3 >= 90%, got {structureHybrid.HitAt3:P1}");
+        Assert.True(structureHybrid.HitAt5 >= 0.95, $"Expected Hit@5 >= 95%, got {structureHybrid.HitAt5:P1}");
         Assert.True(structureHybrid.Mrr >= 0.80, $"Expected MRR >= 0.80, got {structureHybrid.Mrr:0.00}");
         Assert.True(structureHybrid.RefusalAccuracy >= 0.95, $"Expected RefusalAccuracy >= 95%, got {structureHybrid.RefusalAccuracy:P1}");
     }
@@ -129,7 +132,8 @@ public class RagEvaluationBenchmarkTests(ITestOutputHelper output)
 
             int inScopeCount = 0, outScopeCount = 0;
             int hitAt3 = 0, hitAt5 = 0, refusalCorrect = 0;
-            double precisionSum = 0, mrrSum = 0, ndcgSum = 0;
+            double recall3Sum = 0, recall5Sum = 0, precisionSum = 0, mrrSum = 0, ndcgSum = 0;
+            var corpus = store.GetAccessibleChunks(null, null);
 
             foreach (var tc in GoldenDataset)
             {
@@ -152,35 +156,29 @@ public class RagEvaluationBenchmarkTests(ITestOutputHelper output)
                 inScopeCount++;
                 var (results, _) = await retriever.RetrieveAsync(routed.EffectiveQuery, null, null, topK: 5, candidatePool: 15, mode: mode);
 
-                int firstRank = -1;
-                int relInTop3 = 0;
-                double dcg = 0;
-
-                for (int i = 0; i < results.Count; i++)
-                {
-                    bool isRelevant = results[i].Chunk.Content.Contains(tc.ExpectedEvidenceSubstring, StringComparison.OrdinalIgnoreCase)
-                                      || results[i].Chunk.ParentContent.Contains(tc.ExpectedEvidenceSubstring, StringComparison.OrdinalIgnoreCase);
-                    if (isRelevant)
-                    {
-                        if (firstRank == -1) firstRank = i + 1;
-                        if (i < 3) relInTop3++;
-                        dcg += 1.0 / Math.Log2(i + 2);
-                    }
-                }
-
-                if (firstRank is > 0 and <= 3) hitAt3++;
-                if (firstRank is > 0 and <= 5) hitAt5++;
-                if (firstRank > 0) mrrSum += 1.0 / firstRank;
-                precisionSum += relInTop3 / 3.0;
-                // Ideal DCG for at least 1 relevant passage at rank 1 = 1.0
-                ndcgSum += Math.Min(1.0, dcg);
+                // Label the entire corpus, not only retrieved results; parent text is not a child hit.
+                var relevant = corpus.Where(c => c.Content.Contains(tc.ExpectedEvidenceSubstring,
+                    StringComparison.OrdinalIgnoreCase)).Select(c => c.ChunkKey).ToArray();
+                Assert.NotEmpty(relevant);
+                var ids = results.Select(r => r.Chunk.ChunkKey).ToArray();
+                var at3 = RetrievalMetrics.Calculate(ids, relevant, 3);
+                var at5 = RetrievalMetrics.Calculate(ids, relevant, 5);
+                if (at3.Hit) hitAt3++;
+                if (at5.Hit) hitAt5++;
+                recall3Sum += at3.Recall;
+                recall5Sum += at5.Recall;
+                precisionSum += at3.Precision;
+                mrrSum += at5.ReciprocalRank;
+                ndcgSum += at5.Ndcg;
             }
 
             return new BenchmarkMetrics(
                 Label: label,
                 ChunkCount: d1.ChunkCount + d2.ChunkCount,
-                RecallAt3: (double)hitAt3 / inScopeCount,
-                RecallAt5: (double)hitAt5 / inScopeCount,
+                HitAt3: (double)hitAt3 / inScopeCount,
+                RecallAt3: recall3Sum / inScopeCount,
+                HitAt5: (double)hitAt5 / inScopeCount,
+                RecallAt5: recall5Sum / inScopeCount,
                 PrecisionAt3: precisionSum / inScopeCount,
                 Mrr: mrrSum / inScopeCount,
                 NdcgAt5: ndcgSum / inScopeCount,
