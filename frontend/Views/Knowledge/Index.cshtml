@@ -4,12 +4,10 @@
     var branchMap = Model.Branches.ToDictionary(b => b.Id, b => b.Name);
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+<div class="portal-page-header">
     <div>
-        <h3 class="fw-bold mb-1">Kho Tri Thức Chatbot RAG (Nội Quy &amp; Chính Sách)</h3>
-        <p class="text-muted small mb-0">
-            Import tệp nội quy (.docx, .pdf, .md, .txt) hoặc nhập trực tiếp theo chi nhánh. Hệ thống tự động chia đoạn theo cấu trúc (Structure-Aware Chunking) và vector hóa bằng <code>@(Model.Stats?.EmbeddingModel ?? "bge-m3")</code>.
-        </p>
+        <h2>Kho tri thức Chatbot RAG (Nội quy &amp; Chính sách)</h2>
+        <p>Import tệp nội quy (.docx, .pdf, .md, .txt) hoặc nhập trực tiếp theo chi nhánh. Hệ thống tự động chia đoạn theo cấu trúc (Structure-Aware Chunking) và vector hóa bằng <code>@(Model.Stats?.EmbeddingModel ?? "bge-m3")</code>.</p>
     </div>
 </div>
 
@@ -22,27 +20,35 @@
 {
     <div class="row g-3 mb-4">
         <div class="col-6 col-md-3">
-            <div class="card border shadow-sm p-3">
-                <div class="text-muted small fw-semibold">Tài liệu đang hiệu lực</div>
-                <div class="fs-4 fw-bold">@st.ActiveDocuments</div>
+            <div class="portal-metric">
+                <dl class="mb-0">
+                    <dt>Tài liệu đang hiệu lực</dt>
+                    <dd>@st.ActiveDocuments</dd>
+                </dl>
             </div>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card border shadow-sm p-3">
-                <div class="text-muted small fw-semibold">Chunks đã lập chỉ mục</div>
-                <div class="fs-4 fw-bold">@st.ActiveChunks <small class="text-muted fs-6">(@st.EmbeddedChunks vector)</small></div>
+            <div class="portal-metric">
+                <dl class="mb-0">
+                    <dt>Chunks đã lập chỉ mục</dt>
+                    <dd>@st.ActiveChunks <small class="text-muted fs-6 fw-normal">(@st.EmbeddedChunks vector)</small></dd>
+                </dl>
             </div>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card border shadow-sm p-3">
-                <div class="text-muted small fw-semibold">Tổng câu hỏi khách gửi</div>
-                <div class="fs-4 fw-bold">@st.TotalQuestions</div>
+            <div class="portal-metric">
+                <dl class="mb-0">
+                    <dt>Tổng câu hỏi khách gửi</dt>
+                    <dd>@st.TotalQuestions</dd>
+                </dl>
             </div>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card border shadow-sm p-3">
-                <div class="text-muted small fw-semibold">Câu hỏi chưa có thông tin</div>
-                <div class="fs-4 fw-bold @(st.UnansweredOrDisliked > 0 ? "text-warning" : "text-success")">@st.UnansweredOrDisliked</div>
+            <div class="portal-metric">
+                <dl class="mb-0">
+                    <dt>Câu hỏi chưa có thông tin</dt>
+                    <dd class="@(st.UnansweredOrDisliked > 0 ? "text-warning" : "text-success")">@st.UnansweredOrDisliked</dd>
+                </dl>
             </div>
         </div>
     </div>
@@ -154,7 +160,7 @@
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 small">
-            <thead class="table-light">
+            <thead>
                 <tr>
                     <th>Tiêu đề &amp; Tệp</th>
                     <th>Phân loại</th>
@@ -224,7 +230,7 @@
     </div>
     <div class="table-responsive">
         <table class="table table-sm table-hover align-middle mb-0 small">
-            <thead class="table-light">
+            <thead>
                 <tr>
                     <th>Câu hỏi của khách</th>
                     <th>Phân loại</th>

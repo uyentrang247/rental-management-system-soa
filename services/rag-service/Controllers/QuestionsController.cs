@@ -23,18 +23,21 @@ public class QuestionsController : ControllerBase
     private readonly RagVectorStore? _store;
     private readonly HybridRetriever? _hybridRetriever;
     private readonly ITenantScopeResolver? _scopeResolver;
+    private readonly RagResponseCache? _responseCache;
 
     [ActivatorUtilitiesConstructor]
     public QuestionsController(
         RagVectorStore store,
         HybridRetriever hybridRetriever,
         ILlmGenerator llm,
-        ITenantScopeResolver scopeResolver)
+        ITenantScopeResolver scopeResolver,
+        RagResponseCache? responseCache = null)
     {
         _store = store;
         _hybridRetriever = hybridRetriever;
         _llm = llm;
         _scopeResolver = scopeResolver;
+        _responseCache = responseCache;
     }
 
     // Legacy constructor preserved for backward-compatibility with existing QuestionTests
@@ -183,6 +186,24 @@ public class QuestionsController : ControllerBase
                 routed.Suggestions, new VerificationInfo(false, true, "NoPolicyEvidence", 0, routed.EffectiveQuery, routed.Intent)));
         }
 
+        // Scoped response cache for standalone policy queries (strictly isolated per LandlordId + BranchId)
+        var cacheEligible = _responseCache is not null && routed.Intent is "POLICY_QUERY" or "POLICY_QUERY_GENERAL";
+        var cacheKeyQuery = cacheEligible ? tariffQuery : string.Empty;
+        if (cacheEligible && _responseCache!.TryGet(scope.LandlordId, scope.BranchId, cacheKeyQuery, out var cached) && cached is not null)
+        {
+            sw.Stop();
+            var cachedMsgId = _store.SaveChatMessage(
+                sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
+                question, null, cached.Intent, cached.Answer, cached.Citations, cached.TopScore, true, sw.ElapsedMilliseconds);
+            return ApiResponse<QuestionAnswer>.Ok(new QuestionAnswer(
+                Answer: cached.Answer,
+                Sources: ToLegacySources(cached.Citations),
+                SessionId: sessionId,
+                MessageId: cachedMsgId,
+                FollowUpSuggestions: cached.FollowUpSuggestions,
+                Verification: new VerificationInfo(true, false, "CacheHit", cached.TopScore, cached.EffectiveQuery, cached.Intent)));
+        }
+
         // Step 2: Raw-First Hybrid Retrieval + Context Fallback
         // Luôn tìm bằng câu hỏi hiện tại trước để khi khách chuyển sang chủ đề mới (VD: từ ngủ qua đêm -> giờ đóng cửa)
         // không bị ngữ cảnh lượt trước làm nhiễu; chỉ dùng câu hỏi nối ngữ cảnh khi câu hiện tại mơ hồ không tự khớp được.
@@ -325,17 +346,25 @@ public class QuestionsController : ControllerBase
 
             sw.Stop();
             var citations = BuildCitations(verification.VerifiedChunks, retrieved);
+            var mergedSuggestions = MergeSuggestions(routed.Suggestions, generated.FollowUpQuestions);
             var savedId = _store.SaveChatMessage(
                 sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
                 question, routed.EffectiveQuery != question ? routed.EffectiveQuery : null,
                 routed.Intent, generated.Answer, citations, retrieved[0].FinalScore, true, sw.ElapsedMilliseconds);
+
+            if (cacheEligible && !isFollowUpUsed)
+            {
+                _responseCache!.Set(
+                    scope.LandlordId, scope.BranchId, cacheKeyQuery,
+                    new CachedRagAnswer(generated.Answer, citations, mergedSuggestions, retrieved[0].FinalScore, usedQuery, routed.Intent));
+            }
 
             return ApiResponse<QuestionAnswer>.Ok(new QuestionAnswer(
                 Answer: generated.Answer,
                 Sources: ToLegacySources(citations),
                 SessionId: sessionId,
                 MessageId: savedId,
-                FollowUpSuggestions: MergeSuggestions(routed.Suggestions, generated.FollowUpQuestions),
+                FollowUpSuggestions: mergedSuggestions,
                 Verification: new VerificationInfo(true, true, effectiveMode, retrieved[0].FinalScore, routed.EffectiveQuery, routed.Intent)));
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or NotSupportedException ||

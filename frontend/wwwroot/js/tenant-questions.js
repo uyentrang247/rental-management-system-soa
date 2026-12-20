@@ -51,16 +51,53 @@
         messages.append(list);
     }
 
+    const starterQuestions = [
+        "Tôi đang ở phòng nào?",
+        "Mấy giờ đóng cổng?",
+        "Giá điện nước tính thế nào?",
+        "Quy định trả phòng và hoàn cọc?"
+    ];
+
+    function removeStarterChips() {
+        messages.querySelector(".tenant-chat-chips")?.remove();
+    }
+
+    function showStarterChips() {
+        removeStarterChips();
+        const wrap = document.createElement("div");
+        wrap.className = "tenant-chat-chips";
+        wrap.setAttribute("aria-label", "Câu hỏi gợi ý nhanh");
+        for (const text of starterQuestions) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "tenant-chat-chip";
+            btn.textContent = text;
+            btn.addEventListener("click", () => {
+                input.value = text;
+                form.requestSubmit();
+            });
+            wrap.append(btn);
+        }
+        messages.append(wrap);
+        scrollToLatest();
+    }
+
     async function loadHistory() {
         try {
             const url = currentSessionId
                 ? `/TenantQuestions/History?sessionId=${encodeURIComponent(currentSessionId)}`
                 : "/TenantQuestions/History";
             const resp = await fetch(url);
-            if (!resp.ok) return;
+            if (!resp.ok) {
+                showStarterChips();
+                return;
+            }
             const payload = await resp.json();
             const items = payload?.data;
-            if (!Array.isArray(items) || items.length === 0) return;
+            if (!Array.isArray(items) || items.length === 0) {
+                showStarterChips();
+                return;
+            }
 
             const lastSession = items[items.length - 1]?.sessionId;
             if (lastSession) {
@@ -80,7 +117,7 @@
             }
             scrollToLatest();
         } catch {
-            // Bỏ qua nếu chưa có lịch sử
+            showStarterChips();
         }
     }
 
@@ -119,6 +156,7 @@
             sessionStorage.setItem("ragSessionId", currentSessionId);
             messages.innerHTML = "";
             addMessage("Xin chào! Bạn cần hỏi về nội quy, giá điện nước, tiền cọc, báo hỏng hay thanh toán VietQR?");
+            showStarterChips();
             status.textContent = "";
             input.focus();
         });
@@ -140,26 +178,7 @@
         if (event.key === "Escape") dialog.close();
     });
     dialog.addEventListener("close", () => {
-        const resetBtn = document.getElementById("tenantQuestionsReset");
-    if (resetBtn) {
-        resetBtn.addEventListener("click", () => {
-            currentSessionId = (crypto.randomUUID ? crypto.randomUUID().replaceAll("-", "") : String(Date.now()));
-            sessionStorage.setItem("ragSessionId", currentSessionId);
-            messages.innerHTML = "";
-            addMessage("Xin chào! Bạn cần hỏi về nội quy, giá điện nước, tiền cọc, báo hỏng hay thanh toán VietQR?");
-            status.textContent = "";
-            input.focus();
-        });
-    }
-
-    input.addEventListener("keydown", event => {
-        if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-            event.preventDefault();
-            form.requestSubmit();
-        }
-    });
-
-    launcher.hidden = false;
+        launcher.hidden = false;
         launcher.focus();
     });
 
@@ -167,6 +186,8 @@
         event.preventDefault();
         const question = input.value.trim();
         if (!question || send.disabled) return;
+
+        removeStarterChips();
 
         const data = new FormData(form);
         data.set("dialog", "true");
