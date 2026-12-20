@@ -187,8 +187,9 @@ public class QuestionsController : ControllerBase
         }
 
         // Scoped response cache for standalone policy queries (strictly isolated per LandlordId + BranchId)
-        var cacheEligible = _responseCache is not null && routed.Intent is "POLICY_QUERY" or "POLICY_QUERY_GENERAL";
-        var cacheKeyQuery = cacheEligible ? tariffQuery : string.Empty;
+        var rawNormalizedQuery = QueryRouter.NormalizeColloquial(TextChunker.NormalizeVietnamese(question));
+        var cacheEligible = _responseCache is not null && routed.Intent is "POLICY_QUERY" or "POLICY_QUERY_GENERAL" or "POLICY_QUERY_FOLLOWUP";
+        var cacheKeyQuery = cacheEligible ? rawNormalizedQuery : string.Empty;
         if (cacheEligible && _responseCache!.TryGet(scope.LandlordId, scope.BranchId, cacheKeyQuery, out var cached) && cached is not null)
         {
             sw.Stop();
@@ -334,6 +335,13 @@ public class QuestionsController : ControllerBase
                     sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
                     question, routed.EffectiveQuery != question ? routed.EffectiveQuery : null,
                     routed.Intent, safeFallback, fallbackSource, retrieved[0].FinalScore, true, sw.ElapsedMilliseconds);
+
+                if (cacheEligible && !isFollowUpUsed)
+                {
+                    _responseCache!.Set(
+                        scope.LandlordId, scope.BranchId, cacheKeyQuery,
+                        new CachedRagAnswer(safeFallback, fallbackSource, routed.Suggestions, retrieved[0].FinalScore, usedQuery, routed.Intent));
+                }
 
                 return ApiResponse<QuestionAnswer>.Ok(new QuestionAnswer(
                     Answer: safeFallback,
