@@ -133,6 +133,7 @@
 
     launcher.hidden = false;
     launcher.addEventListener("click", open);
+    if (new URLSearchParams(window.location.search).get("openChat") === "1") open();
     toggle.addEventListener("click", () => setCollapsed(!content.hidden));
     document.getElementById("tenantQuestionsClose").addEventListener("click", () => dialog.close());
     dialog.addEventListener("keydown", event => {

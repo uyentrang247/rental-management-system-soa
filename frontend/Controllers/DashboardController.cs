@@ -50,7 +50,7 @@ public class DashboardController : Controller
             {
                 using var authResp = await _apiClient.GetAsync("/api/dashboard/summary");
                 authResp.EnsureSuccessStatusCode();
-                var apiResult = await authResp.Content.ReadFromJsonAsync<ApiResponse<DashboardSummaryViewModel>>();
+                var apiResult = await authResp.Content.ReadFromJsonAsync<ApiResponse<DashboardAccountSummaryViewModel>>();
                 if (apiResult?.Data is null || !apiResult.Success) throw new InvalidOperationException("Account statistics unavailable");
                 summary.TotalUsers = apiResult.Data.TotalUsers;
                 summary.ActiveUsers = apiResult.Data.ActiveUsers;
