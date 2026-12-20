@@ -153,11 +153,11 @@ public static class ContractStatusTabs
     public static readonly ContractStatusTab[] All =
     {
         new(null, "Tất cả", "", "primary"),
-        new("DRAFT", "Nháp (DRAFT)", "DRAFT", "secondary"),
-        new("ACTIVE", "Đang hiệu lực (ACTIVE)", "ACTIVE", "success"),
-        new("TERMINATED", "Đã thanh lý (TERMINATED)", "TERMINATED", "danger"),
+        new("DRAFT", "Bản nháp", "DRAFT", "secondary"),
+        new("ACTIVE", "Đang hiệu lực", "ACTIVE", "success"),
+        new("TERMINATED", "Đã thanh lý", "TERMINATED", "danger"),
         // Gồm cả các HĐ đang dở dang đồng bộ liên dịch vụ, cũng cần quản trị viên kiểm tra
-        new("RECOVERY_REQUIRED", "Cần đối soát (RECOVERY_REQUIRED)", "RECOVERY_REQUIRED,ACTIVATING,TERMINATING", "warning")
+        new("RECOVERY_REQUIRED", "Cần đối soát", "RECOVERY_REQUIRED,ACTIVATING,TERMINATING", "warning")
     };
 
     public static ContractStatusTab? Find(string? status)

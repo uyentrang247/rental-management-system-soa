@@ -107,7 +107,7 @@ else if (Model.Contracts.Count > 0)
             <option value="">Chọn phòng</option>
             @foreach (var contract in Model.Contracts)
             {
-                <option value="@contract.Id" selected="@(Model.ContractId == contract.Id)">Phòng #@contract.RoomId</option>
+                <option value="@contract.Id" selected="@(Model.ContractId == contract.Id)">@(string.IsNullOrWhiteSpace(contract.RoomCode) ? $"Phòng #{contract.RoomId}" : $"Phòng {contract.RoomCode}")</option>
             }
         </select>
         <button class="btn btn-primary btn-sm">Xem danh mục</button>

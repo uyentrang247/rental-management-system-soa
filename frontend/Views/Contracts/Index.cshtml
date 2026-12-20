@@ -51,7 +51,7 @@
                    placeholder="Mã HĐ, mã phòng, tên, SĐT hoặc CCCD khách thuê" />
         </div>
         <div class="col-auto d-flex gap-2">
-            <button type="submit" class="btn btn-primary btn-sm">Tìm</button>
+            <button type="submit" class="btn btn-primary btn-sm px-3">Tìm</button>
             @if (currentSearch != null || currentStatus != null)
             {
                 <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Xóa bộ lọc</a>
@@ -86,7 +86,7 @@
                 @foreach (var c in Model)
                 {
                     <tr>
-                        <td class="fw-bold text-primary">@c.ContractCode</td>
+                        <td class="fw-bold text-primary text-nowrap">@c.ContractCode</td>
                         <td><span class="badge bg-light text-dark border">@(string.IsNullOrEmpty(c.RoomCode) ? $"Phòng #{c.RoomId}" : c.RoomCode)</span></td>
                         <td class="fw-semibold">@(c.Tenant?.FullName ?? $"Khách #{c.TenantId}")</td>
                         <td class="small text-muted">@c.StartDate.ToString("dd/MM/yyyy") – @c.EndDate.ToString("dd/MM/yyyy")</td>
@@ -96,7 +96,7 @@
                             <span class="badge @badge.Css">@badge.Label</span>
                         </td>
                         <td class="text-end">
-                            <a asp-action="Details" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary">Xem chi tiết</a>
+                            <a asp-action="Details" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary text-nowrap">Xem chi tiết</a>
                         </td>
                     </tr>
                 }

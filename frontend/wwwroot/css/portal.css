@@ -257,3 +257,24 @@
     border-radius: .85rem;
 }
 .portal-empty i { font-size: 1.75rem; color: var(--portal-primary); opacity: .75; display: block; margin-bottom: .5rem; }
+
+/* Fix duplicate native dropdown arrow on styled selects */
+.portal-page .form-select {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+}
+
+/* Match inline code badges to the emerald theme */
+.portal-page code {
+    color: var(--portal-primary-dark);
+    background: var(--portal-pale);
+    padding: .1rem .35rem;
+    border-radius: .35rem;
+    font-size: .85em;
+}
+
+/* Vertically center close button in compact alerts */
+.portal-page .alert-dismissible.py-2 .btn-close {
+    padding: .65rem .85rem;
+}
