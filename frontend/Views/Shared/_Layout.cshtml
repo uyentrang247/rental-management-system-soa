@@ -310,22 +310,29 @@
     <!-- Giao diện Cổng công khai cho Khách vãng lai (Guest) -->
     <header class="guest-topbar sticky-top">
         <div class="container-xxl d-flex flex-wrap align-items-center justify-content-between gap-2 py-2">
-            <a class="guest-brand" href="/Rooms/Map">
+            <a class="guest-brand" href="/">
                 <span class="portal-brand-icon"><i class="bi bi-buildings" aria-hidden="true"></i></span>
                 <span>
                     <strong>Quản Lý Nhà Trọ</strong>
                     <small>Cổng tìm phòng công khai · Không cần đăng nhập</small>
                 </span>
             </a>
-            <div class="d-flex align-items-center gap-2">
+            <nav class="d-flex flex-wrap align-items-center gap-2" aria-label="Điều hướng khách vãng lai">
+                <a class="btn btn-sm @(currentController == "Dashboard" ? "btn-soft-primary" : "btn-outline-secondary")"
+                   href="/">
+                    <i class="bi bi-house-door me-1"></i>Trang chủ
+                </a>
                 <a class="btn btn-sm @(currentController == "Rooms" && currentAction == "Map" ? "btn-soft-primary" : "btn-outline-secondary")"
                    href="/Rooms/Map">
                     <i class="bi bi-geo-alt-fill me-1"></i>Bản đồ tìm phòng
                 </a>
+                <a class="btn btn-sm btn-outline-secondary" href="/#available-rooms">
+                    <i class="bi bi-door-open me-1"></i>Phòng trống
+                </a>
                 <a class="btn btn-primary btn-sm px-3" asp-controller="Auth" asp-action="Login">
                     <i class="bi bi-box-arrow-in-right me-1"></i>Đăng nhập
                 </a>
-            </div>
+            </nav>
         </div>
     </header>
 

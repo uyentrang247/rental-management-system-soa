@@ -1028,11 +1028,22 @@
         }
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('DOMContentLoaded', async () => {
         initMap();
-        loadMapBranches();
+        await loadMapBranches();
+
+        const params = new URLSearchParams(window.location.search);
+        const initialQuery = (params.get('q') || '').trim();
+        const initialBranchId = Number(params.get('branchId') || 0);
 
         const searchInput = document.getElementById('locationSearchInput');
+        if (initialQuery) {
+            searchInput.value = initialQuery;
+            document.getElementById('clearLocationBtn').classList.remove('d-none');
+            await handleLocationSearchSubmit({ preventDefault() {} });
+        } else if (initialBranchId > 0) {
+            focusBranch(initialBranchId);
+        }
         searchInput.addEventListener('input', () => {
             const val = searchInput.value.trim();
             document.getElementById('clearLocationBtn').classList.toggle('d-none', !val && !selectedLocation);

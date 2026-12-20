@@ -23,7 +23,7 @@ powershell -NoProfile -Command "$routes = @{5000='/Auth/Login';5001='/swagger/in
 set "CHECK_EXIT=%ERRORLEVEL%"
 
 if "%CHECK_EXIT%"=="0" (
-    echo Ca 7 thanh phan da phan hoi. Mo http://localhost:5000/Auth/Login
+    echo Ca 7 thanh phan da phan hoi. Mo http://localhost:5000
 ) else (
     echo Xem log trong cua so cua dich vu chua san sang.
 )
