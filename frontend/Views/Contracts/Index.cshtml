@@ -29,35 +29,36 @@
     <div class="alert alert-danger alert-dismissible fade show py-2 small">@TempData["Error"]<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>
 }
 
-<div class="portal-filter-bar d-flex flex-wrap justify-content-between align-items-center gap-2">
+<div class="portal-filter-bar">
     @* Sprint 2 - 3.3: Bộ lọc trạng thái & tìm kiếm (giữ từ khóa khi đổi tab, giữ tab khi tìm) *@
-    <nav class="d-flex flex-wrap gap-2 contract-status-tabs" aria-label="Lọc theo trạng thái hợp đồng">
-        @foreach (var tab in RentalManagement.Frontend.Models.ContractStatusTabs.All)
-        {
-            var selected = tab.Value == currentStatus;
-            <a asp-action="Index" asp-route-status="@tab.Value" asp-route-search="@currentSearch"
-               class="btn btn-sm @(selected ? "btn-" + tab.Css : "btn-outline-" + tab.Css)"
-               aria-current="@(selected ? "page" : null)">@tab.Label</a>
-        }
-    </nav>
-    <span class="small text-muted">Hiển thị <strong>@Model.Count</strong> hợp đồng · Trang @ViewBag.Page</span>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <nav class="d-flex flex-wrap gap-2 contract-status-tabs" aria-label="Lọc theo trạng thái hợp đồng">
+            @foreach (var tab in RentalManagement.Frontend.Models.ContractStatusTabs.All)
+            {
+                var selected = tab.Value == currentStatus;
+                <a asp-action="Index" asp-route-status="@tab.Value" asp-route-search="@currentSearch"
+                   class="btn btn-sm @(selected ? "btn-" + tab.Css : "btn-outline-" + tab.Css)"
+                   aria-current="@(selected ? "page" : null)">@tab.Label</a>
+            }
+        </nav>
+        <span class="small text-muted">Hiển thị <strong>@Model.Count</strong> hợp đồng · Trang @ViewBag.Page</span>
+    </div>
+    <form asp-action="Index" method="get" class="row g-2 align-items-end border-top pt-2 mt-2 contract-search-form" role="search">
+        @if (currentStatus != null) { <input type="hidden" name="status" value="@currentStatus" /> }
+        <div class="col-sm-8 col-lg-6">
+            <label class="form-label small fw-semibold mb-1" for="contractSearch">Tìm hợp đồng</label>
+            <input id="contractSearch" name="search" type="search" class="form-control form-control-sm" maxlength="100" value="@currentSearch"
+                   placeholder="Mã HĐ, mã phòng, tên, SĐT hoặc CCCD khách thuê" />
+        </div>
+        <div class="col-auto d-flex gap-2">
+            <button type="submit" class="btn btn-primary btn-sm">Tìm</button>
+            @if (currentSearch != null || currentStatus != null)
+            {
+                <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Xóa bộ lọc</a>
+            }
+        </div>
+    </form>
 </div>
-
-<form asp-action="Index" method="get" class="row g-2 align-items-end mb-3 contract-search-form" role="search">
-    @if (currentStatus != null) { <input type="hidden" name="status" value="@currentStatus" /> }
-    <div class="col-sm-8 col-lg-6">
-        <label class="form-label" for="contractSearch">Tìm hợp đồng</label>
-        <input id="contractSearch" name="search" type="search" class="form-control" maxlength="100" value="@currentSearch"
-               placeholder="Mã HĐ, mã phòng, tên, SĐT hoặc CCCD khách thuê" />
-    </div>
-    <div class="col-auto d-flex gap-2">
-        <button type="submit" class="btn btn-primary">Tìm</button>
-        @if (currentSearch != null || currentStatus != null)
-        {
-            <a asp-action="Index" class="btn btn-outline-secondary">Xóa bộ lọc</a>
-        }
-    </div>
-</form>
 @if (currentSearch != null)
 {
     <p class="text-muted small" role="status">Kết quả tìm kiếm cho "<strong>@currentSearch</strong>" (không phân biệt dấu và chữ hoa).</p>
