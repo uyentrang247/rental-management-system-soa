@@ -1,0 +1,488 @@
+@{
+    ViewData["Title"] = "Cổng Tìm Phòng Trọ Công Khai";
+}
+
+<div class="d-flex flex-column gap-4">
+    <!-- Hero Banner + Quick Search + Live KPIs -->
+    <section class="guest-hero">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-7">
+                <span class="badge status-pill-info mb-2">Không cần đăng nhập</span>
+                <h1 class="mb-2">Tìm phòng trọ minh bạch,<br class="d-none d-md-inline" /> giữ chỗ 24h nhanh chóng</h1>
+                <p class="text-muted mb-3">
+                    Khám phá danh sách phòng trống theo thời gian thực, tra cứu khoảng cách trên bản đồ GPS và đăng ký giữ chỗ trực tiếp chỉ với số điện thoại.
+                </p>
+                <form action="/Rooms/Map" method="get" class="d-flex flex-wrap gap-2 mb-3">
+                    <div class="input-group flex-grow-1" style="min-width: 240px;">
+                        <span class="input-group-text bg-white text-muted"><i class="bi bi-search"></i></span>
+                        <input type="text" name="q" class="form-control" placeholder="Nhập khu vực, tên đường hoặc trường học (VD: Đại học Quy Nhơn)..." />
+                    </div>
+                    <button type="submit" class="btn btn-primary px-4 text-nowrap">
+                        <i class="bi bi-geo-alt me-1"></i>Tìm trên bản đồ
+                    </button>
+                    <a href="/Rooms/Map" class="btn btn-outline-secondary text-nowrap">
+                        Mở bản đồ GPS
+                    </a>
+                </form>
+            </div>
+            <div class="col-lg-5">
+                <div class="d-flex flex-wrap gap-2 justify-content-lg-end">
+                    <div class="guest-hero-stat flex-fill">
+                        <strong id="kpiBranches">--</strong>
+                        <span>Khu trọ hoạt động</span>
+                    </div>
+                    <div class="guest-hero-stat flex-fill">
+                        <strong id="kpiAvailable">--</strong>
+                        <span>Phòng đang trống</span>
+                    </div>
+                    <div class="guest-hero-stat flex-fill">
+                        <strong id="kpiMinPrice">--</strong>
+                        <span>Giá thuê từ / tháng</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Tiện ích 1: Danh sách phòng trống công khai & bộ lọc tức thì -->
+    <section id="available-rooms">
+        <div class="portal-page-header">
+            <div>
+                <h2>Phòng trống đang sẵn sàng</h2>
+                <p>Lọc nhanh theo chi nhánh, ngân sách, sức chứa hoặc tiện nghi — giữ chỗ miễn phí 24h.</p>
+            </div>
+            <a href="/Rooms/Map" class="btn btn-outline-primary btn-sm text-nowrap">
+                <i class="bi bi-map me-1"></i>Xem toàn bộ trên bản đồ
+            </a>
+        </div>
+
+        <div class="portal-filter-bar">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1" for="guestBranchFilter">Chi nhánh / Khu trọ</label>
+                    <select id="guestBranchFilter" class="form-select form-select-sm" onchange="renderGuestRooms()">
+                        <option value="">Tất cả khu trọ</option>
+                    </select>
+                </div>
+                <div class="col-md-2 col-6">
+                    <label class="form-label small fw-semibold mb-1" for="guestPriceFilter">Mức giá</label>
+                    <select id="guestPriceFilter" class="form-select form-select-sm" onchange="renderGuestRooms()">
+                        <option value="">Tất cả mức giá</option>
+                        <option value="2000000">Dưới 2 triệu</option>
+                        <option value="3000000">Dưới 3 triệu</option>
+                        <option value="4000000">Dưới 4 triệu</option>
+                        <option value="5000000">Dưới 5 triệu</option>
+                    </select>
+                </div>
+                <div class="col-md-2 col-6">
+                    <label class="form-label small fw-semibold mb-1" for="guestCapFilter">Sức chứa</label>
+                    <select id="guestCapFilter" class="form-select form-select-sm" onchange="renderGuestRooms()">
+                        <option value="">Tất cả</option>
+                        <option value="2">Từ 2 người</option>
+                        <option value="3">Từ 3 người</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1" for="guestSearchFilter">Tìm nhanh</label>
+                    <input type="search" id="guestSearchFilter" class="form-control form-control-sm"
+                           placeholder="Mã phòng, tên đường, tiện nghi (máy lạnh, có gác...)" oninput="renderGuestRooms()" />
+                </div>
+                <div class="col-md-1">
+                    <button type="button" class="btn btn-light border btn-sm w-100" onclick="resetGuestFilters()">Đặt lại</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="small text-muted" id="guestRoomCount">Đang tải danh sách phòng trống...</span>
+        </div>
+
+        <div class="row g-3" id="guestRoomGrid">
+            <div class="col-12">
+                <div class="portal-empty">Đang tải dữ liệu phòng trống từ hệ thống...</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Tiện ích 2: Quy trình 4 bước minh bạch -->
+    <section>
+        <div class="portal-page-header">
+            <div>
+                <h2>Quy trình thuê phòng 4 bước</h2>
+                <p>Khách tìm phòng không cần tự đăng ký tài khoản — hệ thống tự cấp khi ký hợp đồng.</p>
+            </div>
+        </div>
+        <div class="row g-3">
+            <div class="col-sm-6 col-lg-3">
+                <div class="guest-step-card">
+                    <span class="guest-step-num">1</span>
+                    <h6 class="fw-bold mb-1">Tìm phòng &amp; định vị</h6>
+                    <p class="small text-muted mb-0">Lọc phòng trống ngay tại trang chủ hoặc mở bản đồ GPS để xem khu trọ gần nơi học, làm việc.</p>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="guest-step-card">
+                    <span class="guest-step-num">2</span>
+                    <h6 class="fw-bold mb-1">Giữ chỗ 24h miễn phí</h6>
+                    <p class="small text-muted mb-0">Để lại họ tên và SĐT để khóa giữ phòng trong 24 giờ. Mỗi SĐT giữ tối đa 1 phòng cùng lúc.</p>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="guest-step-card">
+                    <span class="guest-step-num">3</span>
+                    <h6 class="fw-bold mb-1">Xem phòng &amp; ký hợp đồng</h6>
+                    <p class="small text-muted mb-0">Chủ trọ liên hệ hẹn xem phòng, lập biên bản bàn giao tài sản và chốt chỉ số điện nước ban đầu.</p>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="guest-step-card">
+                    <span class="guest-step-num">4</span>
+                    <h6 class="fw-bold mb-1">Nhận tài khoản cư dân</h6>
+                    <p class="small text-muted mb-0">Khi kích hoạt hợp đồng, tài khoản gửi qua email để xem hóa đơn VietQR, đặt dịch vụ, báo hỏng &amp; hỏi Chatbot nội quy.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Tiện ích 3: FAQ công khai -->
+    <section>
+        <div class="portal-page-header">
+            <div>
+                <h2>Câu hỏi thường gặp</h2>
+                <p>Giải đáp nhanh cho khách mới tìm hiểu hệ thống nhà trọ.</p>
+            </div>
+        </div>
+        <div class="accordion portal-card overflow-hidden" id="guestFaq">
+            <div class="accordion-item border-0 border-bottom">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faq1">
+                        Tôi có cần tạo tài khoản để tìm phòng và giữ chỗ không?
+                    </button>
+                </h3>
+                <div id="faq1" class="accordion-collapse collapse" data-bs-parent="#guestFaq">
+                    <div class="accordion-body small text-muted">
+                        Không cần. Bạn có thể xem bản đồ, lọc phòng trống, giữ chỗ 24h hoặc đăng ký danh sách chờ hoàn toàn công khai chỉ bằng họ tên và số điện thoại.
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item border-0 border-bottom">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faq2">
+                        Giữ chỗ 24h hoạt động như thế nào?
+                    </button>
+                </h3>
+                <div id="faq2" class="accordion-collapse collapse" data-bs-parent="#guestFaq">
+                    <div class="accordion-body small text-muted">
+                        Phòng sẽ được tạm khóa trong 24 giờ cho số điện thoại của bạn để tránh người khác đặt trùng. Để chống giữ ảo, mỗi số điện thoại chỉ giữ tối đa 1 phòng cùng lúc. Quá 24 giờ nếu chưa ký hợp đồng, phòng tự động mở lại.
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item border-0 border-bottom">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faq3">
+                        Khi nào tôi có tài khoản khách thuê để đăng nhập?
+                    </button>
+                </h3>
+                <div id="faq3" class="accordion-collapse collapse" data-bs-parent="#guestFaq">
+                    <div class="accordion-body small text-muted">
+                        Tài khoản cư dân được hệ thống tự động tạo và gửi thông tin đăng nhập qua email ngay khi chủ trọ ký và kích hoạt hợp đồng thuê phòng cho bạn.
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item border-0">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faq4">
+                        Sau khi thuê phòng, cổng cư dân có những tiện ích gì?
+                    </button>
+                </h3>
+                <div id="faq4" class="accordion-collapse collapse" data-bs-parent="#guestFaq">
+                    <div class="accordion-body small text-muted">
+                        Bạn có thể theo dõi hợp đồng &amp; người ở ghép, xem hóa đơn điện nước kèm mã thanh toán VietQR, đặt nước uống/giặt sấy giao tận phòng, gửi phiếu báo hỏng và hỏi đáp nội quy khu trọ với trợ lý AI (RAG).
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<!-- Modal Giữ chỗ 24h -->
+<div class="modal fade" id="guestReserveModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Giữ chỗ 24h · Phòng <span id="gResRoomLabel" class="text-primary"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="guestReserveForm" onsubmit="submitGuestReserve(event)">
+                @Html.AntiForgeryToken()
+                <div class="modal-body">
+                    <input type="hidden" id="gResRoomId" />
+                    <div class="alert alert-primary small py-2 mb-3">
+                        Phòng sẽ được tạm khóa riêng cho bạn trong <strong>24 giờ</strong> để xem phòng hoặc ký hợp đồng. Mỗi SĐT chỉ giữ tối đa 1 phòng cùng lúc.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Họ và tên *</label>
+                        <input type="text" class="form-control" id="gResFullName" required placeholder="Nguyễn Văn A" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Số điện thoại *</label>
+                        <input type="text" class="form-control" id="gResPhone" required placeholder="09xxxxxxxx" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Email</label>
+                        <input type="email" class="form-control" id="gResEmail" placeholder="email@gmail.com" />
+                    </div>
+                    <div class="mb-1">
+                        <label class="form-label small fw-semibold">Ghi chú</label>
+                        <textarea class="form-control" id="gResNote" rows="2" placeholder="Dự kiến giờ qua xem phòng..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-primary">Xác nhận giữ chỗ 24h</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Đăng ký chờ -->
+<div class="modal fade" id="guestWaitlistModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Đăng ký chờ · Phòng <span id="gWlRoomLabel" class="text-primary"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="guestWaitlistForm" onsubmit="submitGuestWaitlist(event)">
+                @Html.AntiForgeryToken()
+                <div class="modal-body">
+                    <input type="hidden" id="gWlRoomId" />
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Họ và tên *</label>
+                        <input type="text" class="form-control" id="gWlFullName" required placeholder="Nguyễn Văn A" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Số điện thoại *</label>
+                        <input type="text" class="form-control" id="gWlPhone" required placeholder="09xxxxxxxx" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Email</label>
+                        <input type="email" class="form-control" id="gWlEmail" placeholder="email@gmail.com" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Ngày dự kiến dọn vào</label>
+                        <input type="date" class="form-control" id="gWlDate" />
+                    </div>
+                    <div class="mb-1">
+                        <label class="form-label small fw-semibold">Ghi chú</label>
+                        <textarea class="form-control" id="gWlNote" rows="2" placeholder="Yêu cầu thêm..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-primary">Gửi đăng ký chờ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Toast -->
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1080;">
+    <div id="guestToast" class="toast align-items-center border-0" role="alert">
+        <div class="d-flex">
+            <div class="toast-body small fw-medium" id="guestToastBody"></div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    let allGuestBranches = [];
+    let allAvailableRooms = [];
+
+    function esc(text) {
+        const div = document.createElement('div');
+        div.textContent = text ?? '';
+        return div.innerHTML;
+    }
+
+    function fmtVnd(amount) {
+        return Number(amount || 0).toLocaleString('vi-VN') + ' đ';
+    }
+
+    function showGuestToast(msg, ok = true) {
+        const el = document.getElementById('guestToast');
+        el.className = `toast align-items-center border-0 text-white ${ok ? 'bg-primary' : 'bg-danger'}`;
+        document.getElementById('guestToastBody').textContent = msg;
+        new bootstrap.Toast(el, { delay: 4000 }).show();
+    }
+
+    async function loadGuestData() {
+        try {
+            const resp = await fetch('/Rooms/MapBranches');
+            const payload = await resp.json();
+            allGuestBranches = Array.isArray(payload?.data) ? payload.data : [];
+
+            const branchSel = document.getElementById('guestBranchFilter');
+            branchSel.innerHTML = '<option value="">Tất cả khu trọ</option>' +
+                allGuestBranches.map(b => `<option value="${b.id}">${esc(b.name)} (${b.availableRoomsCount} trống)</option>`).join('');
+
+            allAvailableRooms = [];
+            let minPrice = null;
+            for (const b of allGuestBranches) {
+                for (const r of (b.availableRooms || [])) {
+                    allAvailableRooms.push({ ...r, branchId: b.id, branchName: b.name, branchAddress: b.address });
+                    if (minPrice === null || r.basePrice < minPrice) minPrice = r.basePrice;
+                }
+            }
+
+            document.getElementById('kpiBranches').textContent = allGuestBranches.length;
+            document.getElementById('kpiAvailable').textContent = allAvailableRooms.length;
+            document.getElementById('kpiMinPrice').textContent = minPrice !== null ? fmtVnd(minPrice) : 'Liên hệ';
+
+            renderGuestRooms();
+        } catch {
+            document.getElementById('guestRoomGrid').innerHTML =
+                '<div class="col-12"><div class="portal-empty">Chưa thể tải danh sách phòng trống. Vui lòng thử lại sau.</div></div>';
+        }
+    }
+
+    function resetGuestFilters() {
+        document.getElementById('guestBranchFilter').value = '';
+        document.getElementById('guestPriceFilter').value = '';
+        document.getElementById('guestCapFilter').value = '';
+        document.getElementById('guestSearchFilter').value = '';
+        renderGuestRooms();
+    }
+
+    function renderGuestRooms() {
+        const branchId = document.getElementById('guestBranchFilter').value;
+        const maxPrice = Number(document.getElementById('guestPriceFilter').value || 0);
+        const minCap = Number(document.getElementById('guestCapFilter').value || 0);
+        const kw = (document.getElementById('guestSearchFilter').value || '').trim().toLowerCase();
+
+        const filtered = allAvailableRooms.filter(r => {
+            if (branchId && String(r.branchId) !== branchId) return false;
+            if (maxPrice > 0 && r.basePrice > maxPrice) return false;
+            if (minCap > 0 && r.maxOccupants < minCap) return false;
+            if (kw) {
+                const hay = `${r.roomCode} ${r.name} ${r.branchName} ${r.branchAddress} ${r.amenities || ''}`.toLowerCase();
+                if (!hay.includes(kw)) return false;
+            }
+            return true;
+        });
+
+        document.getElementById('guestRoomCount').innerHTML =
+            `Hiển thị <strong>${filtered.length}</strong> / ${allAvailableRooms.length} phòng trống`;
+
+        const grid = document.getElementById('guestRoomGrid');
+        if (!filtered.length) {
+            grid.innerHTML = '<div class="col-12"><div class="portal-empty"><i class="bi bi-door-closed"></i>Không có phòng trống khớp bộ lọc hiện tại.</div></div>';
+            return;
+        }
+
+        grid.innerHTML = filtered.slice(0, 18).map(r => `
+            <div class="col-md-6 col-xl-4">
+                <div class="guest-room-card">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <div>
+                                <span class="badge status-pill-neutral mb-1">${esc(r.roomCode)}</span>
+                                <h6 class="fw-bold mb-0">${esc(r.name)}</h6>
+                            </div>
+                            <span class="badge status-pill-success text-nowrap">Còn trống</span>
+                        </div>
+                        <div class="small text-muted mb-2">
+                            <i class="bi bi-geo-alt me-1"></i>${esc(r.branchName)}<br />
+                            <span>${esc(r.branchAddress)}</span>
+                        </div>
+                        <div class="fs-5 fw-bold text-primary mb-2">${fmtVnd(r.basePrice)}<span class="fs-6 fw-normal text-muted"> / tháng</span></div>
+                        <div class="d-flex flex-wrap gap-2 small text-muted mb-2">
+                            <span><i class="bi bi-aspect-ratio me-1"></i>${r.area} m²</span>
+                            <span><i class="bi bi-layers me-1"></i>Tầng ${r.floor}</span>
+                            <span><i class="bi bi-people me-1"></i>Tối đa ${r.maxOccupants}</span>
+                            <span><i class="bi bi-shield-check me-1"></i>Cọc ${fmtVnd(r.depositAmount)}</span>
+                        </div>
+                        ${r.amenities ? `<div class="small text-secondary text-truncate"><i class="bi bi-check2-circle me-1"></i>${esc(r.amenities)}</div>` : ''}
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 pt-2 border-top">
+                        <button type="button" class="btn btn-primary btn-sm flex-fill text-nowrap" onclick="openGuestReserve(${r.id}, '${esc(r.roomCode)}')">Giữ chỗ 24h</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm flex-fill text-nowrap" onclick="openGuestWaitlist(${r.id}, '${esc(r.roomCode)}')">Đăng ký chờ</button>
+                        <a class="btn btn-light border btn-sm text-nowrap" href="/Rooms/Map?branchId=${r.branchId}" title="Xem vị trí trên bản đồ">
+                            <i class="bi bi-geo-alt"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function openGuestReserve(roomId, roomCode) {
+        document.getElementById('guestReserveForm').reset();
+        document.getElementById('gResRoomId').value = roomId;
+        document.getElementById('gResRoomLabel').textContent = roomCode;
+        new bootstrap.Modal(document.getElementById('guestReserveModal')).show();
+    }
+
+    async function submitGuestReserve(e) {
+        e.preventDefault();
+        const roomId = document.getElementById('gResRoomId').value;
+        const token = document.querySelector('#guestReserveForm input[name="__RequestVerificationToken"]').value;
+        const payload = {
+            fullName: document.getElementById('gResFullName').value,
+            phoneNumber: document.getElementById('gResPhone').value,
+            email: document.getElementById('gResEmail').value || null,
+            note: document.getElementById('gResNote').value || null
+        };
+        const resp = await fetch(`/Rooms/Reserve/${roomId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+            body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (resp.ok && data.success) {
+            bootstrap.Modal.getInstance(document.getElementById('guestReserveModal')).hide();
+            showGuestToast(data.message || 'Giữ chỗ 24h thành công!', true);
+            loadGuestData();
+        } else {
+            showGuestToast(data.message || 'Không thể giữ chỗ phòng này.', false);
+        }
+    }
+
+    function openGuestWaitlist(roomId, roomCode) {
+        document.getElementById('guestWaitlistForm').reset();
+        document.getElementById('gWlRoomId').value = roomId;
+        document.getElementById('gWlRoomLabel').textContent = roomCode;
+        new bootstrap.Modal(document.getElementById('guestWaitlistModal')).show();
+    }
+
+    async function submitGuestWaitlist(e) {
+        e.preventDefault();
+        const roomId = document.getElementById('gWlRoomId').value;
+        const payload = {
+            fullName: document.getElementById('gWlFullName').value,
+            phoneNumber: document.getElementById('gWlPhone').value,
+            email: document.getElementById('gWlEmail').value || null,
+            desiredMoveInDate: document.getElementById('gWlDate').value || null,
+            note: document.getElementById('gWlNote').value || null
+        };
+        const resp = await fetch(`/Rooms/RegisterWaitlist/${roomId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (resp.ok && data.success) {
+            bootstrap.Modal.getInstance(document.getElementById('guestWaitlistModal')).hide();
+            showGuestToast(data.message || 'Đăng ký danh sách chờ thành công!', true);
+        } else {
+            showGuestToast(data.message || 'Không thể đăng ký danh sách chờ.', false);
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', loadGuestData);
+</script>
+}

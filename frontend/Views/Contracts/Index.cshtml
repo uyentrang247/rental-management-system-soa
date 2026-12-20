@@ -32,12 +32,12 @@
 <div class="portal-filter-bar">
     @* Sprint 2 - 3.3: Bộ lọc trạng thái & tìm kiếm (giữ từ khóa khi đổi tab, giữ tab khi tìm) *@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <nav class="d-flex flex-wrap gap-2 contract-status-tabs" aria-label="Lọc theo trạng thái hợp đồng">
+        <nav class="d-flex flex-wrap gap-2 contract-status-tabs portal-segmented-tabs" aria-label="Lọc theo trạng thái hợp đồng">
             @foreach (var tab in RentalManagement.Frontend.Models.ContractStatusTabs.All)
             {
                 var selected = tab.Value == currentStatus;
                 <a asp-action="Index" asp-route-status="@tab.Value" asp-route-search="@currentSearch"
-                   class="btn btn-sm @(selected ? "btn-" + tab.Css : "btn-outline-" + tab.Css)"
+                   class="btn btn-sm @(selected ? "btn-primary" : "btn-light border text-secondary")"
                    aria-current="@(selected ? "page" : null)">@tab.Label</a>
             }
         </nav>
@@ -51,7 +51,7 @@
                    placeholder="Mã HĐ, mã phòng, tên, SĐT hoặc CCCD khách thuê" />
         </div>
         <div class="col-auto d-flex gap-2">
-            <button type="submit" class="btn btn-primary btn-sm">Tìm</button>
+            <button type="submit" class="btn btn-primary btn-sm px-3">Tìm</button>
             @if (currentSearch != null || currentStatus != null)
             {
                 <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Xóa bộ lọc</a>
@@ -86,7 +86,7 @@
                 @foreach (var c in Model)
                 {
                     <tr>
-                        <td class="fw-bold text-primary">@c.ContractCode</td>
+                        <td class="fw-semibold text-dark text-nowrap">@c.ContractCode</td>
                         <td><span class="badge bg-light text-dark border">@(string.IsNullOrEmpty(c.RoomCode) ? $"Phòng #{c.RoomId}" : c.RoomCode)</span></td>
                         <td class="fw-semibold">@(c.Tenant?.FullName ?? $"Khách #{c.TenantId}")</td>
                         <td class="small text-muted">@c.StartDate.ToString("dd/MM/yyyy") – @c.EndDate.ToString("dd/MM/yyyy")</td>
@@ -96,7 +96,7 @@
                             <span class="badge @badge.Css">@badge.Label</span>
                         </td>
                         <td class="text-end">
-                            <a asp-action="Details" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary">Xem chi tiết</a>
+                            <a asp-action="Details" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary text-nowrap">Xem chi tiết</a>
                         </td>
                     </tr>
                 }
