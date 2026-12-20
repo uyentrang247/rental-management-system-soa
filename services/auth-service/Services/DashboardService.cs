@@ -33,19 +33,7 @@ public class DashboardService : IDashboardService
             TotalUsers = totalUsers,
             ActiveUsers = activeUsers,
             LandlordCount = landlordCount,
-            TenantCount = tenantCount,
-
-            // Các chỉ số phòng, hợp đồng, hóa đơn do các Microservices tương ứng (Room, Contract, Billing)
-            // quản lý độc lập trên CSDL riêng và sẽ được tổng hợp qua REST API
-            TotalBranches = 0,
-            TotalRooms = 0,
-            AvailableRooms = 0,
-            OccupiedRooms = 0,
-            MaintenanceRooms = 0,
-            ActiveContracts = 0,
-            UnpaidInvoices = 0,
-            OpenTickets = 0,
-            WaitlistCount = 0
+            TenantCount = tenantCount
         };
 
         return ApiResponse<DashboardSummaryDto>.Ok(summary);

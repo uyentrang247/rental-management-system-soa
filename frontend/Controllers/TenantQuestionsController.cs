@@ -14,10 +14,7 @@ namespace RentalManagement.Frontend.Controllers;
 public class TenantQuestionsController(BackendApiClient api) : Controller
 {
     [HttpGet]
-    public IActionResult Index() => CheckAccess() ?? View(new TenantQuestionPage
-    {
-        SessionId = HttpContext.Session.GetString("RagSessionId")
-    });
+    public IActionResult Index() => CheckAccess() ?? RedirectToAction("TenantHome", "Dashboard", new { openChat = 1 });
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Index(string? question, string? sessionId = null, bool dialog = false)

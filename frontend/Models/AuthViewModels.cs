@@ -90,6 +90,14 @@ public class DashboardSummaryViewModel
     public int WaitlistCount { get; set; }
 }
 
+public class DashboardAccountSummaryViewModel
+{
+    public int TotalUsers { get; set; }
+    public int ActiveUsers { get; set; }
+    public int LandlordCount { get; set; }
+    public int TenantCount { get; set; }
+}
+
 public class EmailLogViewModel
 {
     public long Id { get; set; }
