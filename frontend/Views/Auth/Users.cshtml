@@ -59,16 +59,25 @@
                                 <div>@(user.Phone ?? "-")</div>
                             </td>
                             <td>
-                                <span class="badge bg-secondary">@user.Role</span>
+                                @{
+                                    var (userRoleText, userRoleClass) = user.Role switch
+                                    {
+                                        "ADMIN" => ("Quản trị", "status-pill-info"),
+                                        "LANDLORD" => ("Chủ trọ", "status-pill-neutral"),
+                                        "TENANT" => ("Khách thuê", "status-pill-neutral"),
+                                        _ => (user.Role, "status-pill-neutral")
+                                    };
+                                }
+                                <span class="badge @userRoleClass">@userRoleText</span>
                             </td>
                             <td>
                                 @if (user.IsActive)
                                 {
-                                    <span class="badge bg-success">Hoạt động</span>
+                                    <span class="badge status-pill-success">Hoạt động</span>
                                 }
                                 else
                                 {
-                                    <span class="badge bg-danger">Đã khóa</span>
+                                    <span class="badge status-pill-danger">Đã khóa</span>
                                 }
                             </td>
                             <td class="text-end">

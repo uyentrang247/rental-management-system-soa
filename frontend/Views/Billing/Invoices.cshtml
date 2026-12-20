@@ -111,63 +111,87 @@
                     }
                     @foreach (var inv in Model.Invoices)
                     {
-                        var badge = inv.Status == "PAID" ? "bg-success" : (inv.Status == "PARTIALLY_PAID" ? "bg-warning text-dark" : "bg-danger");
+                        var (statusLabel, badge) = inv.Status switch
+                        {
+                            "PAID" => ("Đã thu", "status-pill-success"),
+                            "PARTIALLY_PAID" => ("Thu một phần", "status-pill-warning"),
+                            "OVERDUE" => ("Quá hạn", "status-pill-danger"),
+                            "CANCELLED" => ("Đã hủy", "status-pill-neutral"),
+                            _ => ("Chưa thu", "status-pill-danger")
+                        };
                         <tr>
-                            <td class="fw-semibold">
+                            <td class="fw-semibold text-nowrap">
                                 @inv.InvoiceCode
                                 @if (inv.MaintenanceCharge > 0)
                                 {
-                                    <div><span class="badge bg-info-subtle text-info-emphasis border" style="font-size:.7rem;">+Sửa chữa @inv.MaintenanceCharge.ToString("N0")đ</span></div>
+                                    <div><span class="badge status-pill-info" style="font-size:.7rem;">+Sửa chữa @inv.MaintenanceCharge.ToString("N0") đ</span></div>
                                 }
                             </td>
-                            <td>
+                            <td class="text-nowrap">
                                 <div class="fw-semibold">@inv.RoomCode</div>
                                 <small class="text-muted">@inv.TenantName</small>
                             </td>
-                            <td>@inv.BillingMonth/@inv.BillingYear</td>
-                            <td class="text-end fw-semibold">@inv.TotalAmount.ToString("N0") đ</td>
-                            <td class="text-end text-success">@inv.PaidAmount.ToString("N0") đ</td>
-                            <td class="text-end text-danger fw-bold">@inv.RemainingAmount.ToString("N0") đ</td>
-                            <td><span class="badge @badge">@inv.Status</span></td>
-                            <td class="text-center text-nowrap">
-                                <button class="btn btn-sm btn-outline-secondary me-1" data-invoice-action="detail"
-                                        data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RoomCode, inv.TenantName, inv.Status, (long)inv.TotalAmount, (long)inv.PaidAmount, inv.RoomCharge.ToString("N0"), inv.ElectricityCharge.ToString("N0"), inv.WaterCharge.ToString("N0"), inv.ServiceCharge.ToString("N0"), inv.MaintenanceCharge.ToString("N0"), inv.TotalAmount.ToString("N0"), inv.PaidAmount.ToString("N0"), inv.RemainingAmount.ToString("N0"), inv.DueDate.ToString("dd/MM/yyyy"), inv.Notes ?? "" })">
-                                    Chi tiết
-                                </button>
-                                @if (inv.Status != "PAID")
-                                {
-                                    <button class="btn btn-sm btn-outline-info me-1" data-invoice-action="qr"
-                                            data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.InvoiceCode, inv.RoomCode, inv.RemainingAmount.ToString("N0"), inv.VietQrImageUrl ?? "", inv.BankId ?? "", inv.BankAccountNo ?? "", inv.BankAccountName ?? "" })">
-                                        VietQR
+                            <td class="text-nowrap">@inv.BillingMonth/@inv.BillingYear</td>
+                            <td class="text-end fw-semibold text-nowrap">@inv.TotalAmount.ToString("N0") đ</td>
+                            <td class="text-end text-success text-nowrap">@inv.PaidAmount.ToString("N0") đ</td>
+                            <td class="text-end text-danger fw-bold text-nowrap">@inv.RemainingAmount.ToString("N0") đ</td>
+                            <td class="text-nowrap"><span class="badge @badge">@statusLabel</span></td>
+                            <td class="text-end text-nowrap">
+                                <div class="d-inline-flex align-items-center gap-1">
+                                    <button class="btn btn-sm btn-outline-secondary" data-invoice-action="detail"
+                                            data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RoomCode, inv.TenantName, inv.Status, (long)inv.TotalAmount, (long)inv.PaidAmount, inv.RoomCharge.ToString("N0"), inv.ElectricityCharge.ToString("N0"), inv.WaterCharge.ToString("N0"), inv.ServiceCharge.ToString("N0"), inv.MaintenanceCharge.ToString("N0"), inv.TotalAmount.ToString("N0"), inv.PaidAmount.ToString("N0"), inv.RemainingAmount.ToString("N0"), inv.DueDate.ToString("dd/MM/yyyy"), inv.Notes ?? "" })">
+                                        Chi tiết
                                     </button>
-                                    @if (isManager)
+                                    @if (inv.Status != "PAID")
                                     {
-                                        <button class="btn btn-sm btn-success me-1" data-invoice-action="pay"
-                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, (long)inv.RemainingAmount })">
-                                            Thu tiền
+                                        <button class="btn btn-sm btn-outline-primary" data-invoice-action="qr"
+                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.InvoiceCode, inv.RoomCode, inv.RemainingAmount.ToString("N0"), inv.VietQrImageUrl ?? "", inv.BankId ?? "", inv.BankAccountNo ?? "", inv.BankAccountName ?? "" })">
+                                            VietQR
                                         </button>
-                                        <button class="btn btn-sm btn-outline-success me-1" data-invoice-action="sim"
-                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RemainingAmount.ToString("N0"), (long)inv.RemainingAmount })"
-                                                title="Mô phỏng ngân hàng bắn Webhook báo có">
-                                            Webhook
-                                        </button>
-                                        <button class="btn btn-sm btn-outline-warning text-dark me-1" data-invoice-action="remind"
-                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RoomCode, inv.TenantName, inv.RemainingAmount.ToString("N0") })">
-                                            Nhắc nợ
-                                        </button>
-                                        <button class="btn btn-sm btn-outline-primary me-1" data-invoice-action="edit"
-                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, (long)inv.ServiceCharge, inv.Notes ?? "" })">
-                                            Sửa
-                                        </button>
-                                        @if (inv.PaidAmount == 0)
+                                        @if (isManager)
                                         {
-                                            <button class="btn btn-sm btn-outline-danger" data-invoice-action="del"
-                                                    data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode })">
-                                                Xóa
+                                            <button class="btn btn-sm btn-primary" data-invoice-action="pay"
+                                                    data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, (long)inv.RemainingAmount })">
+                                                Thu tiền
                                             </button>
+                                            <div class="btn-group">
+                                                <button type="button" class="btn btn-sm btn-light border dropdown-toggle px-2" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Thao tác khác cho @inv.InvoiceCode">
+                                                    •••
+                                                </button>
+                                                <ul class="dropdown-menu dropdown-menu-end shadow-sm small">
+                                                    <li>
+                                                        <button type="button" class="dropdown-item" data-invoice-action="sim"
+                                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RemainingAmount.ToString("N0"), (long)inv.RemainingAmount })">
+                                                            <i class="bi bi-lightning-charge me-2 text-primary"></i>Mô phỏng Webhook
+                                                        </button>
+                                                    </li>
+                                                    <li>
+                                                        <button type="button" class="dropdown-item" data-invoice-action="remind"
+                                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RoomCode, inv.TenantName, inv.RemainingAmount.ToString("N0") })">
+                                                            <i class="bi bi-bell me-2 text-warning"></i>Gửi nhắc nợ
+                                                        </button>
+                                                    </li>
+                                                    <li>
+                                                        <button type="button" class="dropdown-item" data-invoice-action="edit"
+                                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, (long)inv.ServiceCharge, inv.Notes ?? "" })">
+                                                            <i class="bi bi-pencil me-2 text-secondary"></i>Sửa hóa đơn
+                                                        </button>
+                                                    </li>
+                                                    @if (inv.PaidAmount == 0)
+                                                    {
+                                                        <li><hr class="dropdown-divider" /></li>
+                                                        <li>
+                                                            <button type="button" class="dropdown-item text-danger" data-invoice-action="del"
+                                                                    data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode })">
+                                                                <i class="bi bi-trash me-2"></i>Xóa hóa đơn
+                                                            </button>
+                                                        </li>
+                                                    }
+                                                </ul>
+                                            </div>
                                         }
                                     }
-                                }
+                                </div>
                             </td>
                         </tr>
                     }

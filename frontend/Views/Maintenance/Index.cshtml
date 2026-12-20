@@ -74,10 +74,10 @@ else if (Model.IsTenant && ViewData["MaintenanceError"] is null)
                 {
                     var badgeClass = ticket.Status?.ToUpperInvariant() switch
                     {
-                        "COMPLETED" or "RESOLVED" => "bg-success",
-                        "IN_PROGRESS" => "bg-warning text-dark",
-                        "CANCELLED" => "bg-secondary",
-                        _ => "bg-info text-dark"
+                        "COMPLETED" or "RESOLVED" => "status-pill-success",
+                        "IN_PROGRESS" => "status-pill-warning",
+                        "CANCELLED" => "status-pill-neutral",
+                        _ => "status-pill-info"
                     };
                     <tr>
                         <td class="fw-semibold"><a asp-action="Details" asp-route-id="@ticket.Id" class="text-decoration-none">Phiếu #@ticket.Id</a></td>
