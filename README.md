@@ -71,10 +71,12 @@ ghi nhận thao tác đang đồng bộ; RECOVERY_REQUIRED cần Admin đối so
 hồi từ trang chi tiết hợp đồng. Không tự báo thành công khi đồng bộ thất bại.
 
 Admin có quyền xem phiếu bảo trì toàn hệ thống, thao tác tiếp nhận/hoàn tất vẫn
-thuộc chủ trọ phụ trách. Trang đối soát thương mại `/Profit/Index` dành cho chủ
-trọ, tổng hợp giá trị đơn đặt và chi nhà cung cấp theo tháng Việt Nam. Chưa có
-trạng thái thu tiền và snapshot giá vốn nên số chênh lệch chưa phải lợi nhuận
-thực thu, không bao gồm tiền phòng hay chi bảo trì.
+thuộc chủ trọ phụ trách. Trang báo cáo Lãi/Lỗ ròng (P&L) `/Profit/Index` chỉ dành
+cho chủ trọ (`LANDLORD`, lọc theo `LandlordId` từ JWT), tổng hợp liên dịch vụ
+gồm doanh thu thực thu từ Billing (hóa đơn đã `PAID`) + đơn dịch vụ nội khu đã
+thu (có snapshot giá vốn) trừ chi phí nhà cung cấp (EVN/Nước/Rác) và chi phí sửa
+chữa chủ trọ chịu. Phí sửa chữa khách chịu (`tenantCharge`) tự động kéo sang
+Billing khi xuất hóa đơn và gạch nợ an toàn qua Webhook VietQR.
 
 ### Phân quyền Room API
 
@@ -95,16 +97,18 @@ Kiểm tra hồi quy phân quyền bằng `dotnet test tests/room-service.tests`
 Các test HTTP chạy một Room instance trên cổng tạm và SQLite riêng trong thư
 mục tạm, không dùng dữ liệu phòng đang chạy ở cổng 5002.
 
-### Giữ chỗ phòng và chống thu tiền trùng
+### Cổng khách vãng lai (Guest), giữ chỗ 24 giờ và chống thu tiền trùng
 
-Bản đồ và đăng ký chờ vẫn công khai. Giữ chỗ 24 giờ yêu cầu đăng nhập;
-Admin được thao tác toàn hệ thống, chủ trọ chỉ được giữ phòng thuộc mình.
-Mỗi tài khoản được có tối đa một phòng đang giữ, được bảo vệ bằng ràng buộc
-unique trong Room DB kể cả khi gửi nhiều request đồng thời. Hết hạn, giải
-phóng hoặc kích hoạt hợp đồng sẽ xóa liên kết người giữ. Bản ghi giữ chỗ cũ
-chưa có UserId được giữ nguyên đến hết hạn hoặc chủ trọ giải phóng. Đây là
-kiểm soát theo tài khoản, chưa phải xác minh số điện thoại bằng OTP.
-Danh sách chờ hiện ưu tiên liên hệ FIFO; chưa tự cấp quyền đặt phòng độc quyền.
+Người dùng chưa đăng nhập (`Guest`) truy cập `/` được mở thẳng **Cổng tìm phòng
+trọ công khai** (`GuestHome`) và liên kết tới bản đồ tương tác `/Rooms/Map` mà
+không cần đăng nhập; hỗ trợ tìm theo địa điểm bất kỳ (Nominatim / Photon) hoặc
+định vị GPS, xem phòng trống, **Giữ chỗ 24h** và **Đăng ký chờ (Waitlist FIFO)**
+công khai. Hệ thống chống giữ nhiều phòng cùng lúc bằng ràng buộc **mỗi số điện
+thoại chuẩn hóa (`0...` / `+84...`) chỉ giữ tối đa 1 phòng còn hiệu lực** (kết
+hợp `ReservedByUserId` với unique index trong Room DB nếu đã đăng nhập). Hết
+hạn, giải phóng hoặc kích hoạt hợp đồng sẽ tự xóa liên kết giữ chỗ. Đây là kiểm
+soát chống spam theo SĐT/tài khoản, chưa phải xác minh OTP. Danh sách chờ ưu
+tiên liên hệ FIFO; chưa tự cấp quyền đặt phòng độc quyền.
 
 Thanh toán dùng `IdempotencyKey` cùng hóa đơn, số tiền, phương thức, ghi chú
 và tài khoản ghi nhận. Retry đúng payload trả lại phiếu thu đã có, không đổi
@@ -115,9 +119,14 @@ không trả dữ liệu phiếu thu cũ. Phương thức và key được chu�
 ### Phân quyền Contract API
 
 `/api/contracts` yêu cầu JWT cùng cấu hình và cách xác minh như Room. LANDLORD
-chỉ xem và thao tác hợp đồng của mình. TENANT chỉ xem hợp đồng và thành viên
-của hợp đồng gắn với tài khoản mình, không được tạo/kích hoạt/gia hạn/thanh lý
-hoặc thay đổi thành viên. ADMIN được quản lý tất cả hợp đồng.
+chỉ xem và thao tác hợp đồng của mình (gồm tạo/sửa biên bản bàn giao qua
+`GET/POST/PUT /api/contracts/{id}/handovers`, xem bảng quyết toán cấn trừ cọc
+`GET /api/contracts/{id}/settlement` và thanh lý qua `POST /api/contracts/{id}/terminate`).
+TENANT chỉ xem hợp đồng, biên bản bàn giao và thành viên của hợp đồng gắn với
+tài khoản mình, không được tạo/kích hoạt/gia hạn/thanh lý hoặc thay đổi thành
+viên. ADMIN được giám sát toàn bộ hợp đồng và phục hồi trạng thái qua `/recover`,
+không trực tiếp thanh lý hợp đồng thay chủ trọ (`POST /terminate` chỉ dành cho
+`LANDLORD`).
 `/api/tenants` chỉ dành cho ADMIN và LANDLORD, dữ liệu của LANDLORD được giới
 hạn theo ID trong JWT. Không thể đổi phạm vi dữ liệu bằng query hoặc header.
 Hồ sơ khách thuê và hợp đồng mới của LANDLORD nhận owner ID từ JWT.
@@ -135,7 +144,7 @@ Chạy kiểm tra bằng `dotnet test tests/contract-service.tests`.
 - **Quản lý kho tri thức (`/api/rag/documents`, trang `/Knowledge`):** Chỉ dành cho `ADMIN` và `LANDLORD` (`TENANT` bị từ chối với `403`). Chủ trọ có thể tải lên tệp `.docx`, `.pdf`, `.md`, `.txt` hoặc nhập trực tiếp nội quy theo từng chi nhánh (`BranchId`) hoặc toàn chuỗi (`BranchId = null`), hệ thống tự động chia đoạn theo cấu trúc (Structure-Aware Chunking), quản lý phiên bản (`Version`, tự lưu trữ bản cũ khi cập nhật) và vector hóa bằng `bge-m3`. Chủ trọ chỉ xem, sửa, xóa tài liệu và xem danh sách câu hỏi chưa có thông tin thuộc phạm vi `LandlordId` của mình.
 - **Hỏi đáp khách thuê (`/api/rag/ask`, `/api/rag/history`):** Chỉ dành cho `TENANT`. Mỗi câu hỏi đều chuyển tiếp Bearer token sang `contract-service` (`GET /api/contracts?status=ACTIVE`) để xác định đúng `LandlordId`, `BranchId` và mã phòng đang thuê; chỉ truy xuất tài liệu công khai hệ thống và nội quy của đúng chủ trọ/chi nhánh đó (ưu tiên tài liệu riêng cấp chi nhánh).
 - **Xử lý truy vấn & Kiểm chứng đầu ra:** Kết hợp `QueryRouter` (xử lý xã giao, chặn prompt injection/câu hỏi ngoài phạm vi, mở rộng từ khóa chung chung kèm gợi ý, chuẩn hóa tiếng Việt viết tắt và bám ngữ cảnh hội thoại nhiều lượt), `HybridRetriever` (SQLite FTS5 BM25 + Cosine Similarity gộp bằng RRF) và `AnswerVerifier` (hậu kiểm nguồn trích dẫn và số liệu giá tiền/giờ giấc chống bịa đặt).
-- **Cơ chế Dual LLM (`Llm:Provider = Auto`):** Ưu tiên gọi Google Gemini API (`gemini-3.5-flash-lite` qua header `x-goog-api-key`) nếu máy có cấu hình key, và tự động dự phòng sang Ollama cục bộ (`qwen3:1.7b`) khi không có key, mất mạng hoặc hết hạn mức.
+- **Cơ chế Multi-Provider LLM (`Llm:Provider = Auto`) & Response Cache:** Ưu tiên gọi **NVIDIA NIM** (`nvidia/nemotron-3.5-lightning-30b-a3b`, cấu hình qua `.\tools\Set-NvidiaApiKey.ps1`) → **Google Gemini API** (qua header `x-goog-api-key`) → **Ollama cục bộ** (`qwen3:1.7b`, CPU-safe offline) khi không có key, mất mạng hoặc hết hạn mức. Kết hợp **Scoped In-Memory Response Cache (`RagResponseCache`)** cô lập cứng theo `LandlordId + BranchId + NormalizedQuery` và tự động xóa cache khi thêm/cập nhật/xóa tài liệu nội quy.
 - Chạy kiểm tra phân hệ bằng `dotnet test tests/rag-service.tests`.
 
 Tất cả các dịch vụ trả về dữ liệu theo cấu trúc chuẩn:
@@ -195,17 +204,19 @@ Lệnh sẽ tự động mở 7 cửa sổ dòng lệnh riêng biệt tương �
 
 ### Chuẩn bị máy
 
-- Cài .NET SDK 10 x64 để build toàn bộ solution và ASP.NET Core Runtime 8 x64 để chạy các dịch vụ `net8.0`. Kiểm tra bằng `dotnet --list-sdks` và `dotnet --list-runtimes`. [SDK .NET 10](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) · [ASP.NET Core Runtime 8](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)
+- Cài **.NET 8 SDK x64** để build và chạy đồng nhất toàn bộ 6 microservices, frontend và 5 project test (`net8.0`). Kiểm tra bằng `dotnet --list-sdks` và `dotnet --list-runtimes`. [SDK .NET 8](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)
 - Cài Ollama và mở ứng dụng để chạy nền. Trong PowerShell, tải mô hình embedding và mô hình LLM dự phòng cục bộ một lần, rồi kiểm tra bằng `ollama list`:
   ```powershell
   ollama pull bge-m3
   ollama pull qwen3:1.7b
   ```
-- *(Tùy chọn – khuyến nghị để phản hồi nhanh ~1–2 giây trên máy không có GPU rời)* Cấu hình Gemini API key miễn phí ngoài Git bằng `dotnet user-secrets` (hoặc biến môi trường `Gemini__ApiKey`):
-  ```powershell
-  cd services/rag-service
-  dotnet user-secrets set "Gemini:ApiKey" "<YOUR_GEMINI_API_KEY>"
-  ```
+- *(Tùy chọn – khuyến nghị để phản hồi nhanh trên máy không có GPU rời)* Cấu hình key cloud ngoài Git bằng `dotnet user-secrets`:
+  - **Ưu tiên 1 – NVIDIA NIM:** chạy `.\tools\Set-NvidiaApiKey.ps1` (hoặc đặt biến môi trường `Nvidia__ApiKey`).
+  - **Ưu tiên 2 – Gemini API:**
+    ```powershell
+    cd services/rag-service
+    dotnet user-secrets set "Gemini:ApiKey" "<YOUR_GEMINI_API_KEY>"
+    ```
   Nếu không đặt key, hệ thống tự động chạy hoàn toàn offline bằng Ollama `qwen3:1.7b`.
 
 ### Chạy thử
@@ -216,9 +227,9 @@ Từ thư mục chứa `RentalSystem.slnx`, chạy trong PowerShell hoặc Termi
 .\run_all_services.bat
 ```
 
-Giữ các cửa sổ dịch vụ mở. Kiểm tra [RAG Health](http://localhost:5006/api/health) và mở [trang đăng nhập](http://localhost:5000/Auth/Login). Các dịch vụ tự tạo cơ sở dữ liệu cục bộ kèm dữ liệu mẫu đa chủ trọ/chi nhánh (`chutro`, `chutro2`, `chutro3` và `khachthue`, `khachthue2`, `khachthue3`, `khachthue4`; mật khẩu mẫu trong `services/auth-service/Program.cs`).
+Giữ các cửa sổ dịch vụ mở. Mở [Cổng công khai cho Guest](http://localhost:5000/) (`GuestHome` / `/Rooms/Map`), kiểm tra [RAG Health](http://localhost:5006/api/health) và [trang đăng nhập](http://localhost:5000/Auth/Login). Các dịch vụ tự tạo cơ sở dữ liệu cục bộ kèm dữ liệu mẫu đa chủ trọ/chi nhánh (`chutro`, `chutro2`, `chutro3` và `khachthue`, `khachthue2`, `khachthue3`, `khachthue4`; mật khẩu mẫu trong `services/auth-service/Program.cs`).
 
 - Đăng nhập bằng tài khoản chủ trọ (`chutro`, `chutro2`, `chutro3`) và mở mục **Kho tri thức Chatbot** (`/Knowledge`) để xem hoặc tải lên tệp nội quy `.docx`/`.pdf`/`.md`/`.txt` theo chi nhánh.
 - Đăng nhập bằng tài khoản khách thuê (`khachthue`, `khachthue2`, `khachthue3`, `khachthue4`), bấm nút **Hỏi đáp** ở góc dưới bên phải để đặt câu hỏi về nội quy, giá điện nước, giờ đóng cổng hoặc hướng dẫn sử dụng cổng cư dân.
 
-RAG gọi Ollama tại `127.0.0.1:11434` (có thể đổi bằng `Ollama__BaseUrl`, `Ollama__Model`, `Ollama__EmbeddingModel`) và chọn chế độ sinh câu trả lời qua `Llm__Provider` (`Auto`, `Gemini`, hoặc `Ollama`). Ở môi trường ngoài Development, cấu hình `Jwt__Key`, `Jwt__Issuer`, `Jwt__Audience` và `ServiceUrls__ContractService` của RAG khớp với Auth và Contract.
+RAG gọi Ollama tại `127.0.0.1:11434` (có thể đổi bằng `Ollama__BaseUrl`, `Ollama__Model`, `Ollama__EmbeddingModel`) và chọn chế độ sinh câu trả lời qua `Llm__Provider` (`Auto`, `Nvidia`, `Gemini`, hoặc `Ollama`). Ở môi trường ngoài Development, cấu hình `Jwt__Key`, `Jwt__Issuer`, `Jwt__Audience` và `ServiceUrls__ContractService` của RAG khớp với Auth và Contract.
