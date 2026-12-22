@@ -5,7 +5,7 @@
     var fullName = HttpContextAccessor.HttpContext?.Session.GetString("FullName");
 }
 
-<section class="portal-summary mb-4">
+<section class="portal-summary portal-tenant-hero mb-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
             <h1>Không gian cư dân</h1>
@@ -17,7 +17,7 @@
     </div>
 </section>
 
-<section aria-labelledby="tenantTasksHeading">
+<section aria-labelledby="tenantTasksHeading" class="portal-tenant-tasks">
     <h2 id="tenantTasksHeading" class="portal-section-title">Việc của bạn</h2>
     <div class="row g-3">
     <div class="col-md-6 col-xl-4">

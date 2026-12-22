@@ -331,10 +331,6 @@
                 </span>
             </a>
             <div class="d-flex align-items-center gap-2">
-                <a class="btn btn-sm @(currentController == "Rooms" && currentAction == "Map" ? "btn-soft-primary" : "btn-outline-secondary")"
-                   href="/Rooms/Map">
-                    <i class="bi bi-geo-alt-fill me-1"></i>Bản đồ tìm phòng
-                </a>
                 @if (currentController != "Auth" || currentAction != "Login")
                 {
                     <a class="btn btn-primary btn-sm px-3" asp-controller="Auth" asp-action="Login">
