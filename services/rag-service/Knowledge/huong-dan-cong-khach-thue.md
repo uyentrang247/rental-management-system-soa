@@ -1,6 +1,6 @@
-# FAQ demo cho khách thuê
+# Hướng dẫn sử dụng cổng khách thuê
 
-Đây là dữ liệu demo dựa trên cổng khách thuê hiện tại. Nội quy và mức phí thực tế cần tài liệu được chủ trọ xác nhận.
+Tài liệu này hướng dẫn các thao tác có trên cổng khách thuê. Nội quy, giá thuê, tiền cọc và các khoản phí phụ thuộc hợp đồng, hóa đơn hoặc tài liệu do chủ trọ xác nhận; không lấy mức tiền từ hướng dẫn này.
 
 ## FAQ-01 Báo hỏng thiết bị
 Mở **Báo hỏng & Sửa chữa**, chọn phòng gắn với hợp đồng đang hiệu lực, nhập vị trí và mô tả sự cố, rồi bấm **Gửi phiếu**. Dùng mục này khi vòi nước rò, ống nước bị xì hoặc thiết bị trong phòng bị hỏng.
@@ -36,4 +36,4 @@ Chọn **Phòng trọ của tôi** trong menu để mở trang tổng quan dành
 Mở **Hồ sơ cá nhân** ở cuối menu để xem thông tin tài khoản.
 
 ## FAQ-12 Tìm phòng trống
-Chọn **Tìm phòng trống khác** để mở màn hình phòng trọ. Dùng bộ lọc phòng để tra cứu phòng còn trống.
+Mở **Bản đồ tìm phòng** trên cổng công khai để xem các phòng đang được đăng. Dùng bộ lọc trên bản đồ để tra cứu phòng phù hợp; tình trạng trống cần được xác nhận lại trước khi thuê.

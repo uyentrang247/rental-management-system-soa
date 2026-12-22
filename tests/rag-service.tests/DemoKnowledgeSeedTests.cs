@@ -15,6 +15,21 @@ public class DemoKnowledgeSeedTests : IDisposable
     private DocumentIngestionService Service(Dictionary<string,string?>? values=null)=>new(store,new FullRagPipelineTests.FakeEmbeddingClient(),new ConfigurationBuilder().AddInMemoryCollection(values??[]).Build());
 
     [Fact]
+    public async Task SeedReplacesLegacySystemFaqWithoutKeepingDuplicateChunks()
+    {
+        var service = Service();
+        await service.IngestTextAsync(0, null, "FAQ cũ", "HUONG_DAN_HE_THONG", "faq-demo.md",
+            "# FAQ cũ\nHướng dẫn cũ.", "SYSTEM_PUBLIC", "system");
+
+        await service.SeedDefaultKnowledgeIfEmptyAsync(knowledge);
+
+        var docs = store.GetDocuments(null);
+        Assert.Single(docs);
+        Assert.Equal("huong-dan-cong-khach-thue.md", docs[0].FileName);
+        Assert.DoesNotContain(store.GetAccessibleChunks(null, null), c => c.Content.Contains("Hướng dẫn cũ."));
+    }
+
+    [Fact]
     public async Task DemoSeedPreservesInheritanceOverrideAndIdempotency()
     {
         var service=Service();
@@ -37,7 +52,7 @@ public class DemoKnowledgeSeedTests : IDisposable
         var faq=Assert.Single(store.GetDocuments(null));
         await service.SeedDefaultKnowledgeIfEmptyAsync(knowledge,includeDemoPolicies:true);
         Assert.Equal(5,store.GetDocuments(null).Count);
-        Assert.Equal(faq.Id,store.GetDocuments(null).Single(d=>d.FileName=="faq-demo.md").Id);
+        Assert.Equal(faq.Id,store.GetDocuments(null).Single(d=>d.FileName=="huong-dan-cong-khach-thue.md").Id);
     }
     [Fact]
     public async Task ExistingOwnerPolicyIsNotOverwritten()

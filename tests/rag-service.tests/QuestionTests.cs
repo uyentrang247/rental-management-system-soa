@@ -11,7 +11,7 @@ namespace RentalManagement.Services.Rag.Tests;
 public class QuestionTests
 {
     private static readonly FaqRetriever Retriever = new(File.ReadAllText(
-        Path.Combine(AppContext.BaseDirectory, "Knowledge", "faq-demo.md")));
+        Path.Combine(AppContext.BaseDirectory, "Knowledge", "huong-dan-cong-khach-thue.md")));
 
     [Theory]
     [InlineData("Vòi nước bị rò thì báo ở đâu?", "FAQ-01")]

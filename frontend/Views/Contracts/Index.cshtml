@@ -1,14 +1,14 @@
 @model List<RentalManagement.Frontend.Models.ContractViewModel>
 @{
-    ViewData["Title"] = "Quản Lý Hợp Đồng";
     var role = Context.Session.GetString("Role");
     var isManager = role is "ADMIN" or "LANDLORD";
+    ViewData["Title"] = isManager ? "Quản lý hợp đồng" : "Hợp đồng của tôi";
 }
 
 <div class="portal-page-header">
     <div>
-        <h2>@(isManager ? "Quản lý hợp đồng thuê phòng" : "Hợp đồng & Người ở ghép")</h2>
-        <p>@(isManager ? "Lập hợp đồng mới, kích hoạt cấp tài khoản tự động và theo dõi thời hạn thuê." : "Xem thông tin hợp đồng đang hiệu lực và thành viên cùng phòng.")</p>
+        <h2>@(isManager ? "Quản lý hợp đồng thuê phòng" : "Hợp đồng của tôi")</h2>
+        <p>@(isManager ? "Lập hợp đồng mới, kích hoạt cấp tài khoản tự động và theo dõi thời hạn thuê." : "Xem hợp đồng thuê phòng, thời hạn và người ở cùng.")</p>
     </div>
     @if (isManager)
     {
@@ -30,16 +30,36 @@
 <div class="portal-filter-bar d-flex flex-wrap justify-content-between align-items-center gap-2">
     <div class="d-flex flex-wrap gap-2">
         <a asp-action="Index" class="btn btn-sm @(ViewBag.Status == null ? "btn-primary" : "btn-outline-primary")">Tất cả</a>
-        <a asp-action="Index" asp-route-status="DRAFT" class="btn btn-sm @(ViewBag.Status == "DRAFT" ? "btn-secondary" : "btn-outline-secondary")">Bản nháp (DRAFT)</a>
-        <a asp-action="Index" asp-route-status="ACTIVE" class="btn btn-sm @(ViewBag.Status == "ACTIVE" ? "btn-success" : "btn-outline-success")">Đang hiệu lực (ACTIVE)</a>
-        <a asp-action="Index" asp-route-status="ENDED" class="btn btn-sm @(ViewBag.Status == "ENDED" ? "btn-danger" : "btn-outline-danger")">Đã thanh lý</a>
+        @if (isManager)
+        {
+            <a asp-action="Index" asp-route-status="DRAFT" class="btn btn-sm @(ViewBag.Status == "DRAFT" ? "btn-secondary" : "btn-outline-secondary")">Bản nháp</a>
+        }
+        <a asp-action="Index" asp-route-status="ACTIVE" class="btn btn-sm @(ViewBag.Status == "ACTIVE" ? "btn-success" : "btn-outline-success")">Đang hiệu lực</a>
+        <a asp-action="Index" asp-route-status="ENDED" class="btn btn-sm @(ViewBag.Status == "ENDED" ? "btn-danger" : "btn-outline-danger")">Đã kết thúc</a>
     </div>
     <span class="small text-muted">Hiển thị <strong>@Model.Count</strong> hợp đồng · Trang @ViewBag.Page</span>
 </div>
 
+@if (!Model.Any())
+{
+    <div class="card shadow-sm portal-empty p-4 text-center text-muted" role="status">
+        @if (!isManager && ViewBag.Status == null)
+        {
+            <strong class="d-block mb-1">Chưa có hợp đồng gắn với tài khoản của bạn.</strong>
+            <span>Nếu đã thuê phòng, hãy liên hệ chủ trọ để kiểm tra tài khoản được cấp khi kích hoạt hợp đồng.</span>
+        }
+        else
+        {
+            <span>Không có hợp đồng ở trạng thái này.</span>
+        }
+    </div>
+}
+else
+{
+<p class="portal-table-hint small text-muted mb-2">Vuốt ngang để xem đầy đủ thông tin hợp đồng.</p>
 <div class="card shadow-sm">
-    <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+    <div class="table-responsive" role="region" aria-label="Danh sách hợp đồng, có thể cuộn ngang" tabindex="0">
+        <table class="table table-hover align-middle mb-0 portal-contract-table">
             <thead>
                 <tr>
                     <th>Mã HĐ</th>
@@ -52,10 +72,6 @@
                 </tr>
             </thead>
             <tbody>
-                @if (!Model.Any())
-                {
-                    <tr><td colspan="7" class="text-center text-muted py-4">Chưa có hợp đồng nào phù hợp.</td></tr>
-                }
                 @foreach (var c in Model)
                 {
                     <tr>
@@ -78,6 +94,7 @@
         </table>
     </div>
 </div>
+}
 
 @if ((int)ViewBag.Page > 1 || (bool)ViewBag.HasNext)
 {

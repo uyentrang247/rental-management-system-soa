@@ -4,10 +4,13 @@
     var tenants = ViewBag.Tenants as List<RentalManagement.Frontend.Models.TenantViewModel> ?? new();
 }
 
+<div class="portal-page-header">
+    <div><h2>Lập hợp đồng thuê phòng</h2><p>Chọn khách thuê, phòng và các điều khoản trước khi tạo bản nháp.</p></div>
+</div>
 <div class="row justify-content-center">
-    <div class="col-md-8">
+    <div class="col-lg-9 col-xl-8">
         <div class="card shadow-sm">
-            <div class="card-header bg-dark text-white fw-bold">Lập Hợp Đồng Thuê Phòng Mới</div>
+            <div class="card-header fw-bold">Thông tin hợp đồng</div>
             <div class="card-body">
                 @if (ViewBag.Error != null)
                 {
@@ -16,7 +19,7 @@
                 <form asp-action="Create" method="post">
                     <div class="row">
                         <div class="col-md-6 mb-3">
-                            <label class="form-label fw-semibold">Khách Thuê Đại Diện *</label>
+                            <label asp-for="TenantId" class="form-label fw-semibold">Khách thuê đại diện *</label>
                             <select asp-for="TenantId" class="form-select" required>
                                 <option value="">-- Chọn khách thuê --</option>
                                 @foreach (var t in tenants)
@@ -26,32 +29,32 @@
                             </select>
                         </div>
                         <div class="col-md-6 mb-3">
-                            <label class="form-label fw-semibold">ID Phòng Trọ *</label>
+                            <label asp-for="RoomId" class="form-label fw-semibold">ID phòng trọ *</label>
                             <input asp-for="RoomId" type="number" min="1" class="form-control" required />
                         </div>
                     </div>
                     <div class="row">
                         <div class="col-md-6 mb-3">
-                            <label class="form-label fw-semibold">Ngày Bắt Đầu *</label>
+                            <label asp-for="StartDate" class="form-label fw-semibold">Ngày bắt đầu *</label>
                             <input asp-for="StartDate" type="date" class="form-control" required />
                         </div>
                         <div class="col-md-6 mb-3">
-                            <label class="form-label fw-semibold">Ngày Kết Thúc *</label>
+                            <label asp-for="EndDate" class="form-label fw-semibold">Ngày kết thúc *</label>
                             <input asp-for="EndDate" type="date" class="form-control" required />
                         </div>
                     </div>
                     <div class="row">
                         <div class="col-md-6 mb-3">
-                            <label class="form-label fw-semibold">Giá Thuê Hàng Tháng (VNĐ) *</label>
+                            <label asp-for="MonthlyRent" class="form-label fw-semibold">Giá thuê hàng tháng (đ) *</label>
                             <input asp-for="MonthlyRent" type="number" step="50000" class="form-control" required />
                         </div>
                         <div class="col-md-6 mb-3">
-                            <label class="form-label fw-semibold">Tiền Cọc (VNĐ) *</label>
+                            <label asp-for="DepositAmount" class="form-label fw-semibold">Tiền cọc (đ) *</label>
                             <input asp-for="DepositAmount" type="number" step="50000" class="form-control" required />
                         </div>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Ghi Chú Điều Khoản</label>
+                        <label asp-for="Notes" class="form-label">Ghi chú điều khoản</label>
                         <textarea asp-for="Notes" class="form-control" rows="2"></textarea>
                     </div>
                     <div class="d-flex justify-content-end gap-2">

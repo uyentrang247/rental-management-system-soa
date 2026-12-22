@@ -3,13 +3,23 @@
     ViewData["Title"] = "Đăng Nhập";
 }
 
-<div class="portal-login">
-    <div>
+<div class="portal-login portal-login-layout">
+    <section class="portal-login-intro" aria-labelledby="loginIntroTitle">
+        <span class="portal-login-kicker">Không gian quản lý nhà trọ</span>
+        <h2 id="loginIntroTitle">Mọi việc của khu trọ, trong một nơi.</h2>
+        <p>Theo dõi phòng, hợp đồng, hóa đơn và yêu cầu sửa chữa theo vai trò của bạn.</p>
+        <ul>
+            <li><i class="bi bi-door-open" aria-hidden="true"></i> Phòng và hợp đồng rõ ràng</li>
+            <li><i class="bi bi-receipt" aria-hidden="true"></i> Hóa đơn, thanh toán dễ tra cứu</li>
+            <li><i class="bi bi-chat-dots" aria-hidden="true"></i> Hỏi đáp nội quy có dẫn nguồn</li>
+        </ul>
+    </section>
+    <div class="portal-login-form">
         <div class="card">
             <div class="card-body">
                 <span class="portal-brand-icon mb-3"><i class="bi bi-buildings" aria-hidden="true"></i></span>
                 <h1 class="h3 mb-2">Đăng nhập</h1>
-                <p class="text-muted mb-4">Quản lý nhà trọ</p>
+                <p class="text-muted mb-4">Tiếp tục vào không gian của bạn.</p>
 
                 @if (ViewBag.ErrorMessage != null)
                 {
@@ -36,7 +46,7 @@
 
                 <div class="mt-3 pt-3 border-top text-center">
                     <a href="/Rooms/Map" class="btn btn-outline-success btn-sm w-100">
-                        <i class="bi bi-geo-alt-fill me-1"></i>Xem bản đồ tìm kiếm phòng trọ theo vị trí (Không cần đăng nhập)
+                        <i class="bi bi-geo-alt-fill me-1"></i>Tìm phòng trên bản đồ
                     </a>
                 </div>
 

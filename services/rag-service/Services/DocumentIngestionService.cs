@@ -85,15 +85,15 @@ public class DocumentIngestionService(
         bool Exists(string file, long owner, long? branch) => active.Any(d =>
             d.FileName == file && d.LandlordId == owner && d.BranchId == branch);
 
-        var faqPath = Path.Combine(knowledgeDir, "faq-demo.md");
-        if (File.Exists(faqPath) && !Exists("faq-demo.md", 0, null))
+        var faqPath = Path.Combine(knowledgeDir, "huong-dan-cong-khach-thue.md");
+        if (File.Exists(faqPath) && !Exists("huong-dan-cong-khach-thue.md", 0, null))
         {
             await IngestTextAsync(
                 landlordId: 0,
                 branchId: null,
                 title: "Hướng dẫn sử dụng Cổng Khách Thuê (FAQ)",
                 category: "HUONG_DAN_HE_THONG",
-                fileName: "faq-demo.md",
+                fileName: "huong-dan-cong-khach-thue.md",
                 content: await File.ReadAllTextAsync(faqPath, cancellationToken),
                 accessScope: "SYSTEM_PUBLIC",
                 createdBy: "system",
@@ -101,6 +101,14 @@ public class DocumentIngestionService(
                 strategy: ChunkingStrategy.StructureAware,
                 cancellationToken: cancellationToken);
         }
+
+        // Retire only the old system-owned FAQ after the replacement has been stored.
+        // Uploaded documents must never be removed by startup seeding.
+        var legacyFaq = active.FirstOrDefault(d => d.FileName == "faq-demo.md" &&
+            d.LandlordId == 0 && d.AccessScope == "SYSTEM_PUBLIC" && d.CreatedBy == "system");
+        if (legacyFaq is not null && store.GetDocuments(null).Any(d =>
+            d.FileName == "huong-dan-cong-khach-thue.md" && d.LandlordId == 0))
+            store.DeleteDocument(legacyFaq.Id, null);
 
         if (!includeDemoPolicies) return;
 

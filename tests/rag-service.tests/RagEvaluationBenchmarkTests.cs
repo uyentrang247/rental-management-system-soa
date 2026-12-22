@@ -124,10 +124,10 @@ public class RagEvaluationBenchmarkTests(ITestOutputHelper output)
             var ingestion = new DocumentIngestionService(store, embedder, config);
             var retriever = new HybridRetriever(store, embedder, config);
 
-            var faq = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Knowledge", "faq-demo.md"));
+            var faq = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Knowledge", "huong-dan-cong-khach-thue.md"));
             var policy = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Knowledge", "noi-quy-nha-tro-mau.md"));
 
-            var d1 = await ingestion.IngestTextAsync(0, null, "FAQ Cổng Cư Dân", "HUONG_DAN_HE_THONG", "faq-demo.md", faq, "SYSTEM_PUBLIC", "bench", "2026-01-01", chunking);
+            var d1 = await ingestion.IngestTextAsync(0, null, "FAQ Cổng Cư Dân", "HUONG_DAN_HE_THONG", "huong-dan-cong-khach-thue.md", faq, "SYSTEM_PUBLIC", "bench", "2026-01-01", chunking);
             var d2 = await ingestion.IngestTextAsync(0, null, "Nội quy Nhà Trọ 2026", "NOI_QUY", "noi-quy-nha-tro-mau.md", policy, "SYSTEM_PUBLIC", "bench", "2026-01-01", chunking);
 
             int inScopeCount = 0, outScopeCount = 0;

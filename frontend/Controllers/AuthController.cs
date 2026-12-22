@@ -52,7 +52,9 @@ public class AuthController : Controller
                 HttpContext.Session.SetString("FullName", apiResult.Data.User.FullName);
                 HttpContext.Session.SetString("Role", apiResult.Data.User.Role);
 
-                TempData["SuccessMessage"] = apiResult.Message;
+                TempData["LoginSuccessMessage"] = string.IsNullOrWhiteSpace(apiResult.Message)
+                    ? "Đăng nhập thành công."
+                    : apiResult.Message;
 
                 if (apiResult.Data.User.Role == "TENANT")
                 {

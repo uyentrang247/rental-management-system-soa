@@ -117,7 +117,7 @@ builder.Services.AddSingleton<RagReadinessHealth>();
 builder.Services.AddScoped<ITenantScopeResolver, TenantScopeResolver>();
 
 // Keep legacy FaqRetriever singleton for backward compatibility
-var faqPath = Path.Combine(AppContext.BaseDirectory, "Knowledge", "faq-demo.md");
+var faqPath = Path.Combine(AppContext.BaseDirectory, "Knowledge", "huong-dan-cong-khach-thue.md");
 if (File.Exists(faqPath))
     builder.Services.AddSingleton(new FaqRetriever(File.ReadAllText(faqPath)));
 

@@ -4,9 +4,9 @@
     var branchMap = Model.Branches.ToDictionary(b => b.Id, b => b.Name);
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+<div class="portal-page-header">
     <div>
-        <h3 class="fw-bold mb-1">Kho Tri Thức Chatbot RAG (Nội Quy &amp; Chính Sách)</h3>
+        <h2>Kho tri thức chatbot</h2>
         <p class="text-muted small mb-0">
             Import tệp nội quy (.docx, .pdf, .md, .txt) hoặc nhập trực tiếp theo chi nhánh. Hệ thống tự động chia đoạn theo cấu trúc (Structure-Aware Chunking) và vector hóa bằng <code>@(Model.Stats?.EmbeddingModel ?? "bge-m3")</code>.
         </p>

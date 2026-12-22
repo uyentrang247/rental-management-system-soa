@@ -32,8 +32,21 @@
     }
 </head>
 <body class="portal-page">
+    <a class="portal-skip-link" href="#portalMain">Đến nội dung chính</a>
     @if (isAuthenticated)
     {
+    @if (TempData["LoginSuccessMessage"] is string loginSuccessMessage)
+    {
+    <div class="portal-login-toast-wrap" aria-live="polite" aria-atomic="true">
+        <div id="loginSuccessToast" class="toast show portal-login-toast" role="status">
+            <div class="toast-body d-flex align-items-start gap-2">
+                <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+                <span class="flex-grow-1">@loginSuccessMessage</span>
+                <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Đóng thông báo"></button>
+            </div>
+        </div>
+    </div>
+    }
     <div class="portal-shell">
         <!-- Sidebar theo phân quyền -->
         <aside class="offcanvas-lg offcanvas-start portal-sidebar" tabindex="-1"
@@ -284,7 +297,7 @@
                 <span class="portal-role small">@roleLabel</span>
             </header>
 
-            <main class="portal-main">
+            <main class="portal-main" id="portalMain" tabindex="-1">
                 @if (TempData["SuccessMessage"] != null)
                     {
                 <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
@@ -322,9 +335,12 @@
                    href="/Rooms/Map">
                     <i class="bi bi-geo-alt-fill me-1"></i>Bản đồ tìm phòng
                 </a>
-                <a class="btn btn-primary btn-sm px-3" asp-controller="Auth" asp-action="Login">
-                    <i class="bi bi-box-arrow-in-right me-1"></i>Đăng nhập
-                </a>
+                @if (currentController != "Auth" || currentAction != "Login")
+                {
+                    <a class="btn btn-primary btn-sm px-3" asp-controller="Auth" asp-action="Login">
+                        <i class="bi bi-box-arrow-in-right me-1"></i>Đăng nhập
+                    </a>
+                }
             </div>
         </div>
     </header>
@@ -345,13 +361,35 @@
         </div>
             }
 
-        <main role="main" class="pb-4">
+        <main role="main" class="pb-4" id="portalMain" tabindex="-1">
             @RenderBody()
         </main>
+        <footer class="portal-guest-footer" aria-label="Liên kết cổng tìm phòng">
+            <div><strong>Quản lý nhà trọ</strong><span>Tìm phòng và theo dõi việc thuê nhà trong một nơi.</span></div>
+            <nav aria-label="Liên kết chân trang">
+                <a href="/Rooms/Map">Tìm phòng</a>
+                @if (currentController != "Auth" || currentAction != "Login")
+                {
+                    <a asp-controller="Auth" asp-action="Login">Đăng nhập</a>
+                }
+            </nav>
+        </footer>
     </div>
     }
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const loginSuccessToast = document.getElementById('loginSuccessToast');
+        if (loginSuccessToast) {
+            window.setTimeout(() => {
+                if (window.bootstrap?.Toast) {
+                    bootstrap.Toast.getOrCreateInstance(loginSuccessToast).hide();
+                } else {
+                    loginSuccessToast.remove();
+                }
+            }, 4000);
+        }
+    </script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     @if (role == "TENANT")
     {

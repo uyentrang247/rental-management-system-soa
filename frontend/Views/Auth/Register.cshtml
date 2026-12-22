@@ -6,11 +6,14 @@
     ViewData["Title"] = "Cấp Tài Khoản Mới";
 }
 
-<div class="row justify-content-center mt-3">
-    <div class="col-md-7">
+<div class="portal-page-header">
+    <div><h2>Cấp tài khoản mới</h2><p>Chọn vai trò và điền thông tin người dùng.</p></div>
+</div>
+<div class="row justify-content-center">
+    <div class="col-lg-9 col-xl-8">
         <div class="card border shadow-sm">
             <div class="card-body p-4">
-                <h4 class="card-title mb-2">Cấp Tài Khoản Hệ Thống</h4>
+                <h3 class="card-title h5 mb-2">Thông tin tài khoản</h3>
                 <p class="text-muted small mb-4">
                     @(actorRole == "ADMIN"
                         ? "Quản trị viên cấp tài khoản cho Chủ trọ / Quản lý hoặc tài khoản Khách thuê."

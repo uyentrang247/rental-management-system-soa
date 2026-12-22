@@ -40,6 +40,16 @@
             <i class="bi bi-door-open me-1" aria-hidden="true"></i> Xem phòng trọ
         </a>
     </div>
+    <div class="portal-occupancy mt-4" aria-label="Tình trạng lấp đầy phòng trọ">
+        <div class="portal-occupancy-copy">
+            <span>Phòng đang có người thuê</span>
+            <strong>@Model.OccupiedRooms / @Model.TotalRooms phòng <span>(@occupancyRate%)</span></strong>
+        </div>
+        <div class="portal-occupancy-track" role="progressbar" aria-label="Tỷ lệ phòng đang có người thuê" aria-valuenow="@occupancyRate.ToString(System.Globalization.CultureInfo.InvariantCulture)" aria-valuemin="0" aria-valuemax="100">
+            <span style="width: @occupancyRate.ToString(System.Globalization.CultureInfo.InvariantCulture)%"></span>
+        </div>
+        <div class="portal-occupancy-foot"><span>@Model.AvailableRooms phòng trống</span><span>@Model.MaintenanceRooms phòng đang sửa</span></div>
+    </div>
 </section>
 
 <section aria-labelledby="overviewHeading" class="mb-4">
