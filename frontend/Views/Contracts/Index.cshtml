@@ -1,16 +1,16 @@
 @model List<RentalManagement.Frontend.Models.ContractViewModel>
 @{
-    ViewData["Title"] = "Quản Lý Hợp Đồng";
     var role = Context.Session.GetString("Role");
     var isManager = role is "ADMIN" or "LANDLORD";
+    ViewData["Title"] = isManager ? "Quản lý hợp đồng" : "Hợp đồng của tôi";
     var currentStatus = ViewBag.Status as string;
     var currentSearch = ViewBag.Search as string;
 }
 
 <div class="portal-page-header">
     <div>
-        <h2>@(isManager ? "Quản lý hợp đồng thuê phòng" : "Hợp đồng & Người ở ghép")</h2>
-        <p>@(isManager ? "Lập hợp đồng mới, kích hoạt cấp tài khoản tự động và theo dõi thời hạn thuê." : "Xem thông tin hợp đồng đang hiệu lực và thành viên cùng phòng.")</p>
+        <h2>@(isManager ? "Quản lý hợp đồng thuê phòng" : "Hợp đồng của tôi")</h2>
+        <p>@(isManager ? "Lập hợp đồng mới, kích hoạt cấp tài khoản tự động và theo dõi thời hạn thuê." : "Xem hợp đồng thuê phòng, thời hạn và người ở cùng.")</p>
     </div>
     @if (isManager)
     {
@@ -30,10 +30,9 @@
 }
 
 <div class="portal-filter-bar">
-    @* Sprint 2 - 3.3: Bộ lọc trạng thái & tìm kiếm (giữ từ khóa khi đổi tab, giữ tab khi tìm) *@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
         <nav class="d-flex flex-wrap gap-2 contract-status-tabs portal-segmented-tabs" aria-label="Lọc theo trạng thái hợp đồng">
-            @foreach (var tab in RentalManagement.Frontend.Models.ContractStatusTabs.All)
+            @foreach (var tab in RentalManagement.Frontend.Models.ContractStatusTabs.All.Where(t => isManager || t.Value is null or "ACTIVE" or "TERMINATED"))
             {
                 var selected = tab.Value == currentStatus;
                 <a asp-action="Index" asp-route-status="@tab.Value" asp-route-search="@currentSearch"
@@ -64,9 +63,26 @@
     <p class="text-muted small" role="status">Kết quả tìm kiếm cho "<strong>@currentSearch</strong>" (không phân biệt dấu và chữ hoa).</p>
 }
 
+@if (!Model.Any())
+{
+    <div class="card shadow-sm portal-empty p-4 text-center text-muted" role="status">
+        @if (!isManager && ViewBag.Status == null)
+        {
+            <strong class="d-block mb-1">Chưa có hợp đồng gắn với tài khoản của bạn.</strong>
+            <span>Nếu đã thuê phòng, hãy liên hệ chủ trọ để kiểm tra tài khoản được cấp khi kích hoạt hợp đồng.</span>
+        }
+        else
+        {
+            <span>Không có hợp đồng ở trạng thái này.</span>
+        }
+    </div>
+}
+else
+{
+<p class="portal-table-hint small text-muted mb-2">Vuốt ngang để xem đầy đủ thông tin hợp đồng.</p>
 <div class="card shadow-sm">
-    <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+    <div class="table-responsive" role="region" aria-label="Danh sách hợp đồng, có thể cuộn ngang" tabindex="0">
+        <table class="table table-hover align-middle mb-0 portal-contract-table">
             <thead>
                 <tr>
                     <th>Mã HĐ</th>
@@ -79,10 +95,6 @@
                 </tr>
             </thead>
             <tbody>
-                @if (!Model.Any())
-                {
-                    <tr><td colspan="7" class="text-center text-muted py-4">@(currentSearch != null || currentStatus != null ? "Không có hợp đồng nào khớp bộ lọc." : "Chưa có hợp đồng nào.")</td></tr>
-                }
                 @foreach (var c in Model)
                 {
                     <tr>
@@ -104,6 +116,7 @@
         </table>
     </div>
 </div>
+}
 
 @if ((int)ViewBag.Page > 1 || (bool)ViewBag.HasNext)
 {

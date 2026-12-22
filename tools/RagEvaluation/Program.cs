@@ -122,7 +122,7 @@ foreach (var experiment in configurations)
     }).Build();
     var store = new RagVectorStore(Path.Combine(output, label + ".db"));
     var ingestion = new DocumentIngestionService(store, embedding, experimentConfig);
-    foreach (var file in new[] { "faq-demo.md", "noi-quy-nha-tro-mau.md" })
+    foreach (var file in new[] { "huong-dan-cong-khach-thue.md", "noi-quy-nha-tro-mau.md" })
     {
         var path = Path.Combine(root.FullName, "services/rag-service/Knowledge", file);
         var content = await File.ReadAllTextAsync(path);

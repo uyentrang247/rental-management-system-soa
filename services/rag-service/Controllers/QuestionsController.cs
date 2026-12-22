@@ -177,7 +177,7 @@ public class QuestionsController : ControllerBase
         string[] tariffTopics = ["gia dien", "gia nuoc", "phi gui xe", "phi wifi", "phi rac", "phi ve sinh"];
         if (tariffTopics.Any(t => (" " + tariffQuery + " ").Contains(" " + t + " ", StringComparison.Ordinal)) &&
             _store.GetAccessibleChunks(scope.LandlordId, scope.BranchId).All(c =>
-                c.LandlordId == 0 && c.Category == "HUONG_DAN_HE_THONG" && c.FileName == "faq-demo.md"))
+                c.LandlordId == 0 && c.Category == "HUONG_DAN_HE_THONG" && c.FileName == "huong-dan-cong-khach-thue.md"))
         {
             sw.Stop();
             var saved = _store.SaveChatMessage(sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
