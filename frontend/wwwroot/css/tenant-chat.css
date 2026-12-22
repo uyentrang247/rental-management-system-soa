@@ -81,6 +81,26 @@
     border-radius: .85rem .85rem .2rem .85rem;
 }
 .tenant-chat-sources { margin: -.35rem 0 .8rem; padding-left: 1.25rem; color: var(--portal-muted); font-size: .75rem; }
+.tenant-chat-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin: 0 0 .65rem;
+}
+.tenant-chat-chip {
+    border: 1px solid var(--portal-line);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--portal-primary-dark);
+    font-size: .76rem;
+    padding: .28rem .65rem;
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+.tenant-chat-chip:hover {
+    background: var(--portal-pale);
+    border-color: var(--portal-primary);
+}
 .tenant-chat-status { margin: 0; padding: 0 .9rem .35rem; font-size: .8rem; color: var(--portal-muted); }
 .tenant-chat-status:empty { padding: 0; }
 .tenant-chat-compose { flex-wrap: wrap; }

@@ -126,7 +126,7 @@ public class AuthController : Controller
     public IActionResult Logout()
     {
         HttpContext.Session.Clear();
-        return RedirectToAction(nameof(Login));
+        return RedirectToAction("Index", "Dashboard");
     }
 
     [HttpGet]

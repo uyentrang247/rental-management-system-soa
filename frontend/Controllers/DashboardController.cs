@@ -24,7 +24,8 @@ public class DashboardController : Controller
         var token = HttpContext.Session.GetString("AccessToken");
         if (string.IsNullOrEmpty(token))
         {
-            return RedirectToAction("Map", "Rooms");
+            ViewData["Title"] = "Cổng Tìm Phòng Trọ Công Khai";
+            return View("GuestHome");
         }
 
         var role = HttpContext.Session.GetString("Role");

@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -17,7 +19,8 @@ public interface IExternalServiceClient
     Task<bool> ReactivateTenantAccountAsync(long userId);
     Task<long?> FindTenantAccountAsync(string phoneNumber);
     Task<bool> HasUnpaidInvoicesAsync(long roomId);
-    Task<bool> IsFinalPeriodSettledAsync(long contractId, long roomId, TerminateContractDto request);
+    Task<bool> IsFinalPeriodBilledAsync(long contractId, long roomId, TerminateContractDto request);
+    Task<BillingDebtSnapshot?> GetOutstandingDebtAsync(long contractId);
 }
 
 public class ExternalServiceClient : IExternalServiceClient
@@ -51,7 +54,9 @@ public class ExternalServiceClient : IExternalServiceClient
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException) { throw new UnknownRemoteOutcomeException("Auth", error); }
     }
-    public async Task<bool> IsFinalPeriodSettledAsync(long contractId, long roomId, TerminateContractDto request)
+    // Sprint 2 - 3.2: Kỳ trả phòng phải đã chốt chỉ số điện/nước cuối và đã lập hóa đơn cho HĐ.
+    // Hóa đơn này KHÔNG bắt buộc đã thanh toán: phần còn nợ sẽ được cấn trừ vào tiền cọc.
+    public async Task<bool> IsFinalPeriodBilledAsync(long contractId, long roomId, TerminateContractDto request)
     {
         try
         {
@@ -62,14 +67,13 @@ public class ExternalServiceClient : IExternalServiceClient
             if (!invoiceResponse.IsSuccessStatusCode) return false;
             var invoices = await invoiceResponse.Content.ReadFromJsonAsync<JsonElement>();
             if (!invoices.GetProperty("success").GetBoolean()) return false;
-            var paid = invoices.GetProperty("data").EnumerateArray().Any(invoice =>
+            var billed = invoices.GetProperty("data").EnumerateArray().Any(invoice =>
                 invoice.GetProperty("contractId").GetInt64() == contractId &&
                 invoice.GetProperty("roomId").GetInt64() == roomId &&
                 invoice.GetProperty("billingMonth").GetInt32() == month &&
                 invoice.GetProperty("billingYear").GetInt32() == year &&
-                invoice.GetProperty("status").GetString() == "PAID" &&
-                invoice.GetProperty("paidAmount").GetDecimal() >= invoice.GetProperty("totalAmount").GetDecimal());
-            if (!paid) return false;
+                !IsVoidInvoice(invoice.GetProperty("status").GetString()));
+            if (!billed) return false;
             using var meterResponse = await client.GetAsync($"/api/meter-readings/room/{roomId}");
             if (!meterResponse.IsSuccessStatusCode) return false;
             var meters = await meterResponse.Content.ReadFromJsonAsync<JsonElement>();
@@ -85,6 +89,56 @@ public class ExternalServiceClient : IExternalServiceClient
             return false;
         }
     }
+
+    // Sprint 2 - 3.2 (BR-03): Tổng công nợ chưa thanh toán của hợp đồng = Σ(TotalAmount - PaidAmount)
+    // trên các hóa đơn chưa PAID. Trả null nếu không lấy được dữ liệu đáng tin cậy để KHÔNG thanh lý
+    // với công nợ sai (coi lỗi kết nối là "chưa biết", không phải "không nợ").
+    public async Task<BillingDebtSnapshot?> GetOutstandingDebtAsync(long contractId)
+    {
+        try
+        {
+            var client = _httpClientFactory.CreateClient("BillingService");
+            using var response = await client.GetAsync("/api/invoices");
+            if (!response.IsSuccessStatusCode) return null;
+            var wrapper = await response.Content.ReadFromJsonAsync<JsonElement>();
+            if (!wrapper.TryGetProperty("success", out var success) || !success.GetBoolean() ||
+                !wrapper.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+                return null;
+
+            var snapshot = new BillingDebtSnapshot();
+            foreach (var invoice in data.EnumerateArray())
+            {
+                if (invoice.GetProperty("contractId").GetInt64() != contractId) continue;
+                var status = invoice.GetProperty("status").GetString() ?? string.Empty;
+                if (status == "PAID" || IsVoidInvoice(status)) continue;
+                var total = invoice.GetProperty("totalAmount").GetDecimal();
+                var paid = invoice.GetProperty("paidAmount").GetDecimal();
+                var remaining = Math.Max(0, total - paid);
+                if (remaining == 0) continue;
+                snapshot.Invoices.Add(new SettlementInvoiceDto
+                {
+                    Id = invoice.GetProperty("id").GetInt64(),
+                    InvoiceCode = invoice.TryGetProperty("invoiceCode", out var code) ? code.GetString() ?? string.Empty : string.Empty,
+                    BillingMonth = invoice.GetProperty("billingMonth").GetInt32(),
+                    BillingYear = invoice.GetProperty("billingYear").GetInt32(),
+                    TotalAmount = total,
+                    PaidAmount = paid,
+                    RemainingAmount = remaining,
+                    Status = status
+                });
+            }
+            snapshot.Invoices = snapshot.Invoices.OrderBy(i => i.BillingYear).ThenBy(i => i.BillingMonth).ThenBy(i => i.Id).ToList();
+            snapshot.TotalOutstanding = snapshot.Invoices.Sum(i => i.RemainingAmount);
+            return snapshot;
+        }
+        catch (Exception error) when (error is HttpRequestException or JsonException or InvalidOperationException
+                                          or KeyNotFoundException or TaskCanceledException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsVoidInvoice(string? status) => status is "CANCELLED" or "VOID";
 
     private readonly IHttpClientFactory _httpClientFactory;
 

@@ -3,6 +3,8 @@
     var role = Context.Session.GetString("Role");
     var isManager = role is "ADMIN" or "LANDLORD";
     ViewData["Title"] = isManager ? "Quản lý hợp đồng" : "Hợp đồng của tôi";
+    var currentStatus = ViewBag.Status as string;
+    var currentSearch = ViewBag.Search as string;
 }
 
 <div class="portal-page-header">
@@ -27,18 +29,39 @@
     <div class="alert alert-danger alert-dismissible fade show py-2 small">@TempData["Error"]<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>
 }
 
-<div class="portal-filter-bar d-flex flex-wrap justify-content-between align-items-center gap-2">
-    <div class="d-flex flex-wrap gap-2">
-        <a asp-action="Index" class="btn btn-sm @(ViewBag.Status == null ? "btn-primary" : "btn-outline-primary")">Tất cả</a>
-        @if (isManager)
-        {
-            <a asp-action="Index" asp-route-status="DRAFT" class="btn btn-sm @(ViewBag.Status == "DRAFT" ? "btn-secondary" : "btn-outline-secondary")">Bản nháp</a>
-        }
-        <a asp-action="Index" asp-route-status="ACTIVE" class="btn btn-sm @(ViewBag.Status == "ACTIVE" ? "btn-success" : "btn-outline-success")">Đang hiệu lực</a>
-        <a asp-action="Index" asp-route-status="ENDED" class="btn btn-sm @(ViewBag.Status == "ENDED" ? "btn-danger" : "btn-outline-danger")">Đã kết thúc</a>
+<div class="portal-filter-bar">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <nav class="d-flex flex-wrap gap-2 contract-status-tabs portal-segmented-tabs" aria-label="Lọc theo trạng thái hợp đồng">
+            @foreach (var tab in RentalManagement.Frontend.Models.ContractStatusTabs.All.Where(t => isManager || t.Value is null or "ACTIVE" or "TERMINATED"))
+            {
+                var selected = tab.Value == currentStatus;
+                <a asp-action="Index" asp-route-status="@tab.Value" asp-route-search="@currentSearch"
+                   class="btn btn-sm @(selected ? "btn-primary" : "btn-light border text-secondary")"
+                   aria-current="@(selected ? "page" : null)">@tab.Label</a>
+            }
+        </nav>
+        <span class="small text-muted">Hiển thị <strong>@Model.Count</strong> hợp đồng · Trang @ViewBag.Page</span>
     </div>
-    <span class="small text-muted">Hiển thị <strong>@Model.Count</strong> hợp đồng · Trang @ViewBag.Page</span>
+    <form asp-action="Index" method="get" class="row g-2 align-items-end border-top pt-2 mt-2 contract-search-form" role="search">
+        @if (currentStatus != null) { <input type="hidden" name="status" value="@currentStatus" /> }
+        <div class="col-sm-8 col-lg-6">
+            <label class="form-label small fw-semibold mb-1" for="contractSearch">Tìm hợp đồng</label>
+            <input id="contractSearch" name="search" type="search" class="form-control form-control-sm" maxlength="100" value="@currentSearch"
+                   placeholder="Mã HĐ, mã phòng, tên, SĐT hoặc CCCD khách thuê" />
+        </div>
+        <div class="col-auto d-flex gap-2">
+            <button type="submit" class="btn btn-primary btn-sm px-3">Tìm</button>
+            @if (currentSearch != null || currentStatus != null)
+            {
+                <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Xóa bộ lọc</a>
+            }
+        </div>
+    </form>
 </div>
+@if (currentSearch != null)
+{
+    <p class="text-muted small" role="status">Kết quả tìm kiếm cho "<strong>@currentSearch</strong>" (không phân biệt dấu và chữ hoa).</p>
+}
 
 @if (!Model.Any())
 {
@@ -75,18 +98,17 @@ else
                 @foreach (var c in Model)
                 {
                     <tr>
-                        <td class="fw-bold text-primary">@c.ContractCode</td>
+                        <td class="fw-semibold text-dark text-nowrap">@c.ContractCode</td>
                         <td><span class="badge bg-light text-dark border">@(string.IsNullOrEmpty(c.RoomCode) ? $"Phòng #{c.RoomId}" : c.RoomCode)</span></td>
                         <td class="fw-semibold">@(c.Tenant?.FullName ?? $"Khách #{c.TenantId}")</td>
                         <td class="small text-muted">@c.StartDate.ToString("dd/MM/yyyy") – @c.EndDate.ToString("dd/MM/yyyy")</td>
                         <td class="text-end fw-semibold">@c.MonthlyRent.ToString("N0") đ</td>
                         <td>
-                            @if (c.Status == "ACTIVE") { <span class="badge bg-success">Đang hiệu lực</span> }
-                            else if (c.Status == "DRAFT") { <span class="badge bg-secondary">Bản nháp</span> }
-                            else { <span class="badge bg-danger">@c.Status</span> }
+                            @{ var badge = RentalManagement.Frontend.Models.ContractStatusTabs.Badge(c.Status); }
+                            <span class="badge @badge.Css">@badge.Label</span>
                         </td>
                         <td class="text-end">
-                            <a asp-action="Details" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary">Xem chi tiết</a>
+                            <a asp-action="Details" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary text-nowrap">Xem chi tiết</a>
                         </td>
                     </tr>
                 }
@@ -101,14 +123,14 @@ else
     <nav aria-label="Phân trang hợp đồng" class="d-flex justify-content-end align-items-center gap-2 mt-3">
         @if ((int)ViewBag.Page > 1)
         {
-            <a asp-action="Index" asp-route-status="@ViewBag.Status" asp-route-page="@((int)ViewBag.Page - 1)" class="btn btn-sm btn-outline-primary">
+            <a asp-action="Index" asp-route-status="@currentStatus" asp-route-search="@currentSearch" asp-route-page="@((int)ViewBag.Page - 1)" class="btn btn-sm btn-outline-primary">
                 <i class="bi bi-chevron-left me-1"></i>Trang trước
             </a>
         }
         <span class="small text-muted px-2">Trang @ViewBag.Page</span>
         @if ((bool)ViewBag.HasNext)
         {
-            <a asp-action="Index" asp-route-status="@ViewBag.Status" asp-route-page="@((int)ViewBag.Page + 1)" class="btn btn-sm btn-outline-primary">
+            <a asp-action="Index" asp-route-status="@currentStatus" asp-route-search="@currentSearch" asp-route-page="@((int)ViewBag.Page + 1)" class="btn btn-sm btn-outline-primary">
                 Trang sau<i class="bi bi-chevron-right ms-1"></i>
             </a>
         }

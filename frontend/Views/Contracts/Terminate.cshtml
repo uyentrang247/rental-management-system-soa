@@ -1,0 +1,148 @@
+@model RentalManagement.Frontend.Models.TerminateContractPageViewModel
+@{
+    var contract = Model.Contract;
+    var settlement = Model.Settlement;
+    ViewData["Title"] = $"Thanh lý hợp đồng {contract.ContractCode}";
+}
+
+<link rel="stylesheet" href="~/css/contract-details.css" asp-append-version="true" />
+<div class="contract-detail-page contract-terminate-page">
+    <header class="contract-details-header mb-4">
+        <div class="contract-details-heading">
+            <h1>Thanh lý hợp đồng <span class="text-primary">@contract.ContractCode</span></h1>
+            <p class="text-muted mb-0">
+                Phòng @(string.IsNullOrEmpty(contract.RoomCode) ? $"#{contract.RoomId}" : contract.RoomCode) ·
+                Khách đại diện @(contract.Tenant?.FullName ?? $"#{contract.TenantId}") ·
+                Thuê từ @contract.StartDate.ToString("dd/MM/yyyy")
+            </p>
+        </div>
+        <nav class="contract-header-actions" aria-label="Điều hướng">
+            <a asp-action="Details" asp-route-id="@contract.Id" class="btn btn-outline-secondary">Quay lại hợp đồng</a>
+        </nav>
+    </header>
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show">@TempData["Success"]<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show">@TempData["Error"]<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+    }
+    @if (!settlement.DebtAvailable)
+    {
+        <div class="alert alert-warning" role="alert">
+            Chưa lấy được công nợ từ hệ thống Hóa đơn. Hệ thống sẽ không cho thanh lý cho tới khi lấy được công nợ chính xác.
+        </div>
+    }
+
+    <div class="row g-4">
+        <section class="col-lg-6" aria-labelledby="settlementTitle">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-light"><h2 class="h5 mb-0" id="settlementTitle">Bảng quyết toán tiền cọc</h2></div>
+                <div class="card-body">
+                    <table class="table settlement-table mb-3" aria-describedby="settlementTitle">
+                        <tbody>
+                            <tr>
+                                <th scope="row">Tiền cọc gốc</th>
+                                <td class="text-end fw-semibold">@settlement.DepositAmount.ToString("N0") đ</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">(−) Công nợ hóa đơn chưa thanh toán</th>
+                                <td class="text-end text-danger">@settlement.UnpaidDebt.ToString("N0") đ</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">(−) Bồi thường hư hỏng</th>
+                                <td class="text-end text-danger"><span id="settlementDamage">@Model.Request.DamageCompensation.ToString("N0")</span> đ</td>
+                            </tr>
+                            <tr class="settlement-total">
+                                <th scope="row" id="settlementRefundLabel">@(settlement.RefundAmount >= 0 ? "Tiền hoàn cọc cho khách" : "Khách cần đóng thêm")</th>
+                                <td class="text-end fs-5 fw-bold" id="settlementRefund">@Math.Abs(settlement.DepositAmount - settlement.UnpaidDebt - Model.Request.DamageCompensation).ToString("N0") đ</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <p class="small text-muted mb-2">Tiền hoàn cọc = Tiền cọc gốc − Công nợ − Bồi thường. Công nợ được lấy tự động từ hệ thống Hóa đơn tại thời điểm thanh lý.</p>
+
+                    <h3 class="h6 mt-3">Hóa đơn chưa thanh toán</h3>
+                    @if (settlement.UnpaidInvoices.Count == 0)
+                    {
+                        <p class="text-muted small mb-0">@(settlement.DebtAvailable ? "Không còn hóa đơn nào chưa thanh toán." : "Chưa có dữ liệu.")</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle mb-0" aria-label="Hóa đơn chưa thanh toán">
+                                <thead>
+                                    <tr><th>Mã hóa đơn</th><th>Kỳ</th><th class="text-end">Tổng</th><th class="text-end">Đã trả</th><th class="text-end">Còn nợ</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var invoice in settlement.UnpaidInvoices)
+                                    {
+                                        <tr>
+                                            <td>@(string.IsNullOrEmpty(invoice.InvoiceCode) ? $"#{invoice.Id}" : invoice.InvoiceCode)</td>
+                                            <td>@invoice.BillingMonth.ToString("D2")/@invoice.BillingYear</td>
+                                            <td class="text-end">@invoice.TotalAmount.ToString("N0")</td>
+                                            <td class="text-end">@invoice.PaidAmount.ToString("N0")</td>
+                                            <td class="text-end text-danger">@invoice.RemainingAmount.ToString("N0")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </section>
+
+        <section id="contractTermination" class="col-lg-6 contract-termination" aria-labelledby="terminationTitle">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-light"><h2 class="h5 mb-0" id="terminationTitle">Thông tin trả phòng</h2></div>
+                <div class="card-body">
+                    <p class="text-muted small">Trước khi thanh lý cần ghi chỉ số điện/nước cuối và lập hóa đơn tháng trả phòng. Nếu đã lập biên bản trả phòng, các số liệu được điền sẵn.</p>
+                    <form asp-action="Terminate" asp-route-id="@contract.Id" method="post" id="terminateForm">
+                        <div class="row g-3">
+                            <div class="col-md-6"><label class="form-label" for="contractReturnDate">Ngày trả phòng</label><input id="contractReturnDate" name="ActualEndDate" type="date" class="form-control" value="@Model.Request.ActualEndDate.ToString("yyyy-MM-dd")" min="@contract.StartDate.ToString("yyyy-MM-dd")" required /></div>
+                            <div class="col-md-6"><label class="form-label" for="contractDamage">Bồi thường hư hỏng (đ)</label><input id="contractDamage" name="DamageCompensation" type="number" class="form-control" min="0" step="1000" value="@Model.Request.DamageCompensation.ToString("0")" required /></div>
+                            <div class="col-md-6"><label class="form-label" for="contractFinalElectric">Chỉ số điện cuối</label><input id="contractFinalElectric" name="FinalElectricReading" type="number" class="form-control" min="0" value="@Model.Request.FinalElectricReading" required /></div>
+                            <div class="col-md-6"><label class="form-label" for="contractFinalWater">Chỉ số nước cuối</label><input id="contractFinalWater" name="FinalWaterReading" type="number" class="form-control" min="0" value="@Model.Request.FinalWaterReading" required /></div>
+                            <div class="col-12"><label class="form-label" for="contractTerminationNote">Ghi chú thanh lý</label><textarea id="contractTerminationNote" name="TerminationNote" class="form-control" maxlength="500" rows="3"></textarea></div>
+                            <div class="col-12">
+                                <div class="form-text mb-2">Không nhập lại các khoản sửa chữa đã có trong hóa đơn để tránh trừ hai lần. Sau khi thanh lý, phòng chuyển về trống và tài khoản khách thuê bị khóa.</div>
+                            </div>
+                            <div class="col-12 contract-termination-actions">
+                                <button type="submit" class="btn btn-danger" disabled="@(!settlement.DebtAvailable)">Xác nhận thanh lý &amp; quyết toán cọc</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const deposit = @settlement.DepositAmount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            const debt = @settlement.UnpaidDebt.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            const damageInput = document.getElementById('contractDamage');
+            const format = n => Math.round(n).toLocaleString('en-US'); // khớp định dạng N0 của server
+            function recalc() {
+                const damage = Math.max(0, Number(damageInput.value) || 0);
+                const refund = deposit - debt - damage;
+                document.getElementById('settlementDamage').textContent = format(damage);
+                document.getElementById('settlementRefund').textContent = format(Math.abs(refund)) + ' đ';
+                document.getElementById('settlementRefundLabel').textContent = refund >= 0 ? 'Tiền hoàn cọc cho khách' : 'Khách cần đóng thêm';
+                return refund;
+            }
+            damageInput.addEventListener('input', recalc);
+            document.getElementById('terminateForm').addEventListener('submit', function (event) {
+                const refund = recalc();
+                const text = refund >= 0
+                    ? 'Hoàn cọc cho khách ' + format(refund) + ' đ.'
+                    : 'Khách cần đóng thêm ' + format(-refund) + ' đ.';
+                if (!confirm('Xác nhận thanh lý hợp đồng? ' + text + ' Thao tác này sẽ khóa tài khoản khách thuê.')) event.preventDefault();
+            });
+        })();
+    </script>
+}

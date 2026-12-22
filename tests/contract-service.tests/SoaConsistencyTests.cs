@@ -41,8 +41,8 @@ public class SoaConsistencyTests
     public async Task LostAccountLockResponseLeavesPendingRecoveryAndNoCheckoutRecord()
     {
         using var db = Context("ACTIVE", 101); var peer = new Mock<IExternalServiceClient>();
-        peer.Setup(p => p.HasUnpaidInvoicesAsync(10)).ReturnsAsync(false);
-        peer.Setup(p => p.IsFinalPeriodSettledAsync(1, 10, It.IsAny<TerminateContractDto>())).ReturnsAsync(true);
+        peer.Setup(p => p.GetOutstandingDebtAsync(It.IsAny<long>())).ReturnsAsync(new BillingDebtSnapshot());
+        peer.Setup(p => p.IsFinalPeriodBilledAsync(1, 10, It.IsAny<TerminateContractDto>())).ReturnsAsync(true);
         peer.Setup(p => p.UpdateRoomStatusAsync(10, "AVAILABLE", 1)).ReturnsAsync(true);
         peer.Setup(p => p.DeactivateTenantAccountAsync(101)).ThrowsAsync(new UnknownRemoteOutcomeException("Auth"));
         var result = await new ContractOrchestrationService(db, peer.Object).TerminateContractAsync(1, new());

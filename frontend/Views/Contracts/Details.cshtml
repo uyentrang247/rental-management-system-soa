@@ -19,9 +19,9 @@
                 <button type="submit" class="btn btn-success">Ký & Kích Hoạt Hợp Đồng</button>
             </form>
         }
-        @if (canManage && Model.Status == "ACTIVE")
+        @if (Context.Session.GetString("Role") == "LANDLORD" && Model.Status == "ACTIVE")
         {
-            <a class="btn btn-outline-danger" href="#contractTermination">Thanh lý hợp đồng</a>
+            <a class="btn btn-outline-danger" asp-action="Terminate" asp-route-id="@Model.Id">Thanh lý hợp đồng</a>
         }
         <a asp-action="Index" class="btn btn-outline-secondary">Danh sách</a>
     </nav>
@@ -60,9 +60,8 @@
             <div class="card-body">
                 <p>
                     <strong>Trạng thái:</strong>
-                    @if (Model.Status == "ACTIVE") { <span class="badge bg-success">Đang hiệu lực</span> }
-                    else if (Model.Status == "DRAFT") { <span class="badge bg-secondary">Bản nháp</span> }
-                    else { <span class="badge bg-danger">@Model.Status</span> }
+                    @{ var statusBadge = RentalManagement.Frontend.Models.ContractStatusTabs.Badge(Model.Status); }
+                    <span class="badge @statusBadge.Css">@statusBadge.Label</span>
                 </p>
                 <p><strong>Khách đại diện:</strong> @(Model.Tenant?.FullName ?? $"#{Model.TenantId}")</p>
                 <p><strong>CCCD / SĐT:</strong> @(Model.Tenant?.IdentityCard ?? "-") / @(Model.Tenant?.PhoneNumber ?? "-")</p>
@@ -84,7 +83,7 @@
                 <p class="text-muted small d-md-none">Cuộn ngang bảng để xem đầy đủ thông tin người ở cùng.</p>
                 <div class="table-responsive">
                 <table class="table table-sm table-bordered align-middle contract-members-table" aria-label="Danh sách người ở cùng phòng">
-                    <thead class="table-light">
+                    <thead>
                         <tr>
                             <th>Họ Tên</th>
                             <th>CCCD</th>
@@ -154,22 +153,183 @@
     </div>
 </div>
 
-@if (canManage && Model.Status == "ACTIVE")
-{
-    <section id="contractTermination" class="card contract-termination mt-4" aria-labelledby="terminationTitle">
-        <div class="card-header"><h2 class="h5 mb-0" id="terminationTitle">Thanh lý hợp đồng</h2></div>
-        <div class="card-body">
-            <p class="text-muted">Kiểm tra hóa đơn đã quyết toán và nhập chỉ số điện, nước cuối trước khi thanh lý.</p>
-            <form asp-action="Terminate" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Xác nhận thanh lý hợp đồng này?');">
-                <div class="row g-3">
-                    <div class="col-md-6"><label class="form-label" for="contractReturnDate">Ngày trả phòng</label><input id="contractReturnDate" name="ActualEndDate" type="date" class="form-control" value="@DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd")" required /></div>
-                    <div class="col-md-6"><label class="form-label" for="contractDamage">Bồi thường (đ)</label><input id="contractDamage" name="DamageCompensation" type="number" class="form-control" min="0" value="0" required /></div>
-                    <div class="col-md-6"><label class="form-label" for="contractFinalElectric">Chỉ số điện cuối</label><input id="contractFinalElectric" name="FinalElectricReading" type="number" class="form-control" min="0" required /></div>
-                    <div class="col-md-6"><label class="form-label" for="contractFinalWater">Chỉ số nước cuối</label><input id="contractFinalWater" name="FinalWaterReading" type="number" class="form-control" min="0" required /></div>
-                    <div class="col-12"><label class="form-label" for="contractTerminationNote">Ghi chú</label><textarea id="contractTerminationNote" name="TerminationNote" class="form-control" maxlength="500" rows="3"></textarea></div>
-                    <div class="col-12 contract-termination-actions"><button type="submit" class="btn btn-danger">Thanh Lý Hợp Đồng</button></div>
+@* Sprint 2 - 3.1: Biên bản bàn giao tài sản *@
+@{
+    var checkInRecord = Model.Handovers.FirstOrDefault(h => h.HandoverType == "CHECK_IN");
+    var checkOutRecord = Model.Handovers.FirstOrDefault(h => h.HandoverType == "CHECK_OUT");
+    var handoverEditable = canManage && Model.Status is "DRAFT" or "ACTIVE";
+    var today = DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd");
+
+    async Task RenderHandoverForm(string type, HandoverRecordViewModel? record)
+    {
+        var prefix = type == "CHECK_OUT" ? "checkout" : "checkin";
+        var assets = record?.Assets.Count > 0
+            ? record.Assets.ToList()
+            : HandoverDisplay.DefaultAssets.Select(name => new HandoverAssetItem { Name = name }).ToList();
+        for (var extra = 0; extra < 2; extra++) assets.Add(new HandoverAssetItem { Name = "", Condition = "GOOD" });
+        var date = record?.HandoverDate.ToString("yyyy-MM-dd") ?? (type == "CHECK_IN" ? Model.StartDate.ToString("yyyy-MM-dd") : today);
+
+        <form asp-action="SaveHandover" method="post" class="handover-form">
+            <input type="hidden" name="contractId" value="@Model.Id" />
+            @if (record != null) { <input type="hidden" name="handoverId" value="@record.Id" /> }
+            <input type="hidden" name="HandoverType" value="@type" />
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="@(prefix)Date">Ngày bàn giao</label>
+                    <input id="@(prefix)Date" name="HandoverDate" type="date" class="form-control" value="@date" required />
                 </div>
-            </form>
+                <div class="col-md-4">
+                    <label class="form-label" for="@(prefix)Electric">Chỉ số điện</label>
+                    <input id="@(prefix)Electric" name="ElectricMeterReading" type="number" min="0" class="form-control" value="@(record?.ElectricMeterReading ?? 0)" required />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="@(prefix)Water">Chỉ số nước</label>
+                    <input id="@(prefix)Water" name="WaterMeterReading" type="number" min="0" class="form-control" value="@(record?.WaterMeterReading ?? 0)" required />
+                </div>
+            </div>
+
+            <div class="table-responsive mt-3">
+                <table class="table table-sm table-bordered align-middle handover-assets-table" aria-label="Hiện trạng thiết bị @HandoverDisplay.TypeLabel(type).ToLower()">
+                    <thead>
+                        <tr><th>Thiết bị</th><th>Hiện trạng</th><th>Ghi chú</th></tr>
+                    </thead>
+                    <tbody>
+                        @for (var i = 0; i < assets.Count; i++)
+                        {
+                            var asset = assets[i];
+                            <tr>
+                                <td><input name="Assets[@i].Name" value="@asset.Name" maxlength="60" class="form-control form-control-sm" placeholder="Thiết bị khác..." aria-label="Tên thiết bị" /></td>
+                                <td>
+                                    <select name="Assets[@i].Condition" class="form-select form-select-sm" aria-label="Hiện trạng @asset.Name">
+                                        @foreach (var condition in HandoverDisplay.Conditions)
+                                        {
+                                            <option value="@condition.Value" selected="@(asset.Condition == condition.Value)">@condition.Label</option>
+                                        }
+                                    </select>
+                                </td>
+                                <td><input name="Assets[@i].Note" value="@asset.Note" maxlength="150" class="form-control form-control-sm" aria-label="Ghi chú @asset.Name" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="row g-3">
+                @if (type == "CHECK_OUT")
+                {
+                    <div class="col-md-4">
+                        <label class="form-label" for="@(prefix)Damage">Phí bồi thường hư hỏng (đ)</label>
+                        <input id="@(prefix)Damage" name="DamageCompensation" type="number" min="0" step="1000" class="form-control" value="@((record?.DamageCompensation ?? 0).ToString("0"))" />
+                        <div class="form-text">Không nhập lại các khoản đã có phiếu sửa chữa tính vào hóa đơn.</div>
+                    </div>
+                }
+                <div class="@(type == "CHECK_OUT" ? "col-md-8" : "col-12")">
+                    <label class="form-label" for="@(prefix)Notes">Ghi chú biên bản</label>
+                    <textarea id="@(prefix)Notes" name="Notes" maxlength="500" rows="2" class="form-control">@record?.Notes</textarea>
+                </div>
+                <div class="col-12 text-end">
+                    <button type="submit" class="btn btn-primary">@(record == null ? "Lập biên bản" : "Cập nhật biên bản") @HandoverDisplay.TypeLabel(type).ToLower()</button>
+                </div>
+            </div>
+        </form>
+    }
+}
+
+<section id="handoverRecords" class="card handover-records mt-4" aria-labelledby="handoverTitle">
+    <div class="card-header bg-light"><h2 class="h5 mb-0" id="handoverTitle">Biên bản bàn giao tài sản</h2></div>
+    <div class="card-body">
+        @if (Model.Handovers.Count == 0)
+        {
+            <p class="text-muted mb-0">Chưa có biên bản bàn giao nào cho hợp đồng này.</p>
+        }
+        @foreach (var record in Model.Handovers)
+        {
+            <article class="handover-record mb-3">
+                <header class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h3 class="h6 mb-0">
+                        <span class="badge @(record.HandoverType == "CHECK_OUT" ? "bg-danger" : "bg-primary")">@HandoverDisplay.TypeLabel(record.HandoverType)</span>
+                        Ngày @record.HandoverDate.ToString("dd/MM/yyyy")
+                    </h3>
+                    <span class="text-muted small">
+                        Lập lúc @record.CreatedAt.AddHours(7).ToString("dd/MM/yyyy HH:mm")
+                        @if (record.UpdatedAt.HasValue) { <text>· Cập nhật @record.UpdatedAt.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm")</text> }
+                    </span>
+                </header>
+                <p class="mb-2">
+                    <strong>Chỉ số điện:</strong> @record.ElectricMeterReading ·
+                    <strong>Chỉ số nước:</strong> @record.WaterMeterReading
+                    @if (record.HandoverType == "CHECK_OUT")
+                    {
+                        <text>· <strong>Bồi thường:</strong> <span class="text-danger">@record.DamageCompensation.ToString("N0") đ</span></text>
+                    }
+                </p>
+                @if (record.Assets.Count > 0)
+                {
+                    <ul class="handover-asset-list list-unstyled mb-2">
+                        @foreach (var asset in record.Assets)
+                        {
+                            <li>
+                                <span class="badge @HandoverDisplay.ConditionBadge(asset.Condition)">@HandoverDisplay.ConditionLabel(asset.Condition)</span>
+                                @asset.Name
+                                @if (!string.IsNullOrWhiteSpace(asset.Note)) { <span class="text-muted">– @asset.Note</span> }
+                            </li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <p class="text-muted small mb-2">Chưa ghi nhận hiện trạng thiết bị.</p>
+                }
+                @if (!string.IsNullOrWhiteSpace(record.Notes)) { <p class="small mb-0"><strong>Ghi chú:</strong> @record.Notes</p> }
+            </article>
+        }
+
+        @if (handoverEditable)
+        {
+            <hr />
+            <details class="handover-editor" open="@(checkInRecord == null)">
+                <summary class="fw-bold">@(checkInRecord == null ? "Lập" : "Cập nhật") biên bản nhận phòng (CHECK_IN)</summary>
+                @{ await RenderHandoverForm("CHECK_IN", checkInRecord); }
+            </details>
+            @if (Model.Status == "ACTIVE")
+            {
+                <details class="handover-editor mt-3">
+                    <summary class="fw-bold">@(checkOutRecord == null ? "Lập" : "Cập nhật") biên bản trả phòng (CHECK_OUT)</summary>
+                    @{ await RenderHandoverForm("CHECK_OUT", checkOutRecord); }
+                </details>
+            }
+        }
+    </div>
+</section>
+
+@* Sprint 2 - 3.2: Bảng hoàn cọc (mọi vai trò xem đúng HĐ được phép; thanh lý tại màn hình riêng) *@
+@if (ViewBag.Settlement is RentalManagement.Frontend.Models.SettlementPreviewViewModel settlement)
+{
+    <section id="contractSettlement" class="card contract-settlement mt-4" aria-labelledby="settlementTitle">
+        <div class="card-header bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h2 class="h5 mb-0" id="settlementTitle">@(settlement.IsFinal ? "Bảng quyết toán tiền cọc" : "Bảng hoàn cọc tạm tính")</h2>
+            @if (settlement.IsFinal) { <span class="badge bg-secondary">Đã chốt khi thanh lý@(settlement.ActualEndDate.HasValue ? $" {settlement.ActualEndDate.Value:dd/MM/yyyy}" : "")</span> }
+        </div>
+        <div class="card-body">
+            @if (!settlement.DebtAvailable)
+            {
+                <p class="text-warning small">Chưa lấy được công nợ từ hệ thống Hóa đơn, số liệu công nợ đang tạm tính bằng 0.</p>
+            }
+            <table class="table settlement-table mb-2" aria-describedby="settlementTitle">
+                <tbody>
+                    <tr><th scope="row">Tiền cọc gốc</th><td class="text-end fw-semibold">@settlement.DepositAmount.ToString("N0") đ</td></tr>
+                    <tr><th scope="row">(−) Công nợ hóa đơn chưa thanh toán</th><td class="text-end text-danger">@settlement.UnpaidDebt.ToString("N0") đ</td></tr>
+                    <tr><th scope="row">(−) Bồi thường hư hỏng</th><td class="text-end text-danger">@settlement.DamageCompensation.ToString("N0") đ</td></tr>
+                    <tr class="settlement-total">
+                        <th scope="row">@(settlement.RefundAmount >= 0 ? "Tiền hoàn cọc cho khách" : "Khách cần đóng thêm")</th>
+                        <td class="text-end fs-5 fw-bold">@Math.Abs(settlement.RefundAmount).ToString("N0") đ</td>
+                    </tr>
+                </tbody>
+            </table>
+            <p class="small text-muted mb-0">
+                Tiền hoàn cọc = Tiền cọc gốc − Công nợ − Bồi thường.
+                @if (!settlement.IsFinal) { <text>Số liệu tạm tính theo công nợ hiện tại, sẽ được chốt khi chủ trọ thanh lý hợp đồng.</text> }
+            </p>
         </div>
     </section>
 }

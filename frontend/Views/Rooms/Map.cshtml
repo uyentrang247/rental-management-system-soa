@@ -837,10 +837,47 @@
         btn.disabled = true;
         btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang tìm...`;
 
+        function normalizePlaceText(value) {
+            return (value || '')
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/g, 'd')
+                .replace(/[^a-z0-9\s]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function pickBestGeocodeMatch(results, rawQuery) {
+            const q = normalizePlaceText(rawQuery);
+            const qTokens = q ? q.split(' ').filter(t => t.length > 1) : [];
+            if (!q || !results.length) return results[0];
+
+            let best = results[0];
+            let bestScore = -1;
+            for (const item of results) {
+                const shortText = normalizePlaceText(item.shortName);
+                const fullText = normalizePlaceText(item.displayName);
+                let score = 0;
+                if (shortText === q) score += 100;
+                else if (shortText.includes(q)) score += 60;
+                else if (fullText.includes(q)) score += 40;
+                for (const tok of qTokens) {
+                    if (shortText.includes(tok)) score += 6;
+                    else if (fullText.includes(tok)) score += 2;
+                }
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = item;
+                }
+            }
+            return best;
+        }
+
         try {
             const results = await fetchGeocode(query);
             if (results.length > 0) {
-                const top = results[0];
+                const top = pickBestGeocodeMatch(results, query);
                 input.value = top.displayName;
                 if (results.length > 1) {
                     renderSuggestions(results);
@@ -991,11 +1028,22 @@
         }
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('DOMContentLoaded', async () => {
         initMap();
-        loadMapBranches();
+        await loadMapBranches();
+
+        const params = new URLSearchParams(window.location.search);
+        const initialQuery = (params.get('q') || '').trim();
+        const initialBranchId = Number(params.get('branchId') || 0);
 
         const searchInput = document.getElementById('locationSearchInput');
+        if (initialQuery) {
+            searchInput.value = initialQuery;
+            document.getElementById('clearLocationBtn').classList.remove('d-none');
+            await handleLocationSearchSubmit({ preventDefault() {} });
+        } else if (initialBranchId > 0) {
+            focusBranch(initialBranchId);
+        }
         searchInput.addEventListener('input', () => {
             const val = searchInput.value.trim();
             document.getElementById('clearLocationBtn').classList.toggle('d-none', !val && !selectedLocation);

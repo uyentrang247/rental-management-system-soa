@@ -12,7 +12,15 @@
     --portal-nav-ink: #d8eeea;
 }
 
-.portal-page { background: var(--portal-bg); color: var(--portal-ink); margin-bottom: 0; font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; font-size: 1rem; line-height: 1.55; }
+.portal-page {
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    background: var(--portal-bg);
+    color: var(--portal-ink);
+    margin-bottom: 0;
+    font-size: 1rem;
+    line-height: 1.55;
+}
 .portal-shell { display: flex; min-height: 100dvh; }
 .portal-content { min-width: 0; flex: 1; }
 .portal-main { max-width: 92rem; margin-inline: auto; padding: clamp(1rem, 2.6vw, 2.25rem); }
@@ -60,7 +68,7 @@
     height: 2.5rem;
     border-radius: .7rem;
     background: var(--portal-pale);
-    color: var(--portal-primary-dark);
+    color: var(--portal-primary);
 }
 .portal-account { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid #ffffff24; }
 .portal-account .text-dark { color: #fff !important; }
@@ -89,7 +97,7 @@
 }
 .portal-page :is(.form-control, .form-select):focus {
     border-color: var(--portal-primary);
-    box-shadow: 0 0 0 .16rem #08776622;
+    box-shadow: 0 0 0 .16rem #087d6826;
 }
 .portal-summary {
     padding: clamp(1.1rem, 3vw, 2rem);
@@ -180,8 +188,8 @@
     --bs-body-color: var(--portal-ink);
     --bs-secondary-color: var(--portal-muted);
     --bs-border-color: var(--portal-line);
-    --bs-link-color-rgb: 8, 119, 102;
-    --bs-link-hover-color-rgb: 7, 93, 80;
+    --bs-link-color-rgb: 29, 78, 216;
+    --bs-link-hover-color-rgb: 30, 64, 175;
 }
 .portal-main .card, .portal-page .modal-content {
     --bs-card-border-color: var(--portal-line);
@@ -208,11 +216,16 @@
     --bs-table-color: var(--portal-ink);
     --bs-table-border-color: var(--portal-line);
     --bs-table-hover-bg: var(--portal-bg);
-    --bs-table-striped-bg: #f7faf9;
+    --bs-table-striped-bg: #f8fafc;
 }
 .portal-main .table > thead > tr > th {
-    color: var(--portal-primary-dark);
-    background-color: var(--portal-pale);
+    color: #334155;
+    background-color: #f1f5f9;
+    font-size: .78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .02em;
+    border-bottom-color: var(--portal-line);
 }
 .portal-page :is(.form-control, .form-select) {
     border-color: var(--portal-line);
@@ -290,11 +303,11 @@
 .btn-soft-primary {
     background: var(--portal-pale);
     color: var(--portal-primary-dark);
-    border: 1px solid #c3e4d8;
+    border: 1px solid #b9ddd1;
     font-weight: 600;
 }
 .btn-soft-primary:hover {
-    background: #d3eee4;
+    background: #d9f0e7;
     color: var(--portal-primary-dark);
 }
 
@@ -415,4 +428,139 @@
     .portal-overview-hero .portal-occupancy-foot { margin-top: .5rem; flex-wrap: wrap; }
     .portal-tenant-tasks .portal-tenant-card { padding: 1.15rem; }
     .portal-tenant-tasks .portal-tenant-card .btn { width: 100%; }
+}
+/* Fix duplicate native dropdown arrow on styled selects */
+.portal-page .form-select {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+}
+
+/* Match inline code badges to the emerald theme */
+.portal-page code {
+    color: var(--portal-primary-dark);
+    background: var(--portal-pale);
+    padding: .1rem .35rem;
+    border-radius: .35rem;
+    font-size: .85em;
+}
+
+/* Vertically center close button in compact alerts */
+.portal-page .alert-dismissible.py-2 .btn-close {
+    padding: .65rem .85rem;
+}
+
+/* Guest Public Portal */
+.guest-hero {
+    padding: clamp(1.5rem, 4vw, 2.75rem);
+    border: 1px solid #b9ddd1;
+    border-radius: 1.25rem;
+    background: linear-gradient(135deg, #e7f4ef 0%, #f5f8f7 58%, #ffffff 100%);
+    box-shadow: 0 8px 28px rgba(8, 125, 104, 0.06);
+}
+.guest-hero h1 {
+    font-size: clamp(1.65rem, 3.2vw, 2.35rem);
+    font-weight: 800;
+    color: var(--portal-ink);
+    line-height: 1.2;
+}
+.guest-hero-stat {
+    background: #fff;
+    border: 1px solid var(--portal-line);
+    border-radius: .85rem;
+    padding: .8rem 1rem;
+    min-width: 9rem;
+}
+.guest-hero-stat strong {
+    display: block;
+    font-size: 1.35rem;
+    color: var(--portal-primary-dark);
+    line-height: 1.2;
+}
+.guest-hero-stat span {
+    font-size: .78rem;
+    color: var(--portal-muted);
+}
+.guest-room-card {
+    height: 100%;
+    background: #fff;
+    border: 1px solid var(--portal-line);
+    border-radius: .95rem;
+    padding: 1.15rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: .85rem;
+    transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.guest-room-card:hover {
+    border-color: var(--portal-primary);
+    box-shadow: 0 8px 24px rgba(8, 119, 102, 0.09);
+    transform: translateY(-2px);
+}
+.guest-step-card {
+    height: 100%;
+    background: #fff;
+    border: 1px solid var(--portal-line);
+    border-radius: .9rem;
+    padding: 1.1rem;
+}
+.guest-step-num {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    display: inline-grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: .9rem;
+    background: var(--portal-pale);
+    color: var(--portal-primary-dark);
+    margin-bottom: .6rem;
+}
+
+/* Soft pastel status pills (replaces harsh solid Bootstrap badges) */
+.status-pill-success {
+    background-color: #dcfce7;
+    color: #166534;
+    border: 1px solid #bbf7d0;
+    font-weight: 600;
+}
+.status-pill-warning {
+    background-color: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+    font-weight: 600;
+}
+.status-pill-danger {
+    background-color: #fee2e2;
+    color: #991b1b;
+    border: 1px solid #fecaca;
+    font-weight: 600;
+}
+.status-pill-info {
+    background-color: #dbeafe;
+    color: #1e40af;
+    border: 1px solid #bfdbfe;
+    font-weight: 600;
+}
+.status-pill-neutral {
+    background-color: #f1f5f9;
+    color: #334155;
+    border: 1px solid #e2e8f0;
+    font-weight: 600;
+}
+
+/* Clean neutral segmented tabs */
+.portal-segmented-tabs .btn {
+    border-radius: .55rem;
+    font-weight: 500;
+}
+.portal-segmented-tabs .btn-light {
+    background-color: #fff;
+    color: #475569;
+    border-color: var(--portal-line);
+}
+.portal-segmented-tabs .btn-light:hover {
+    background-color: #f1f5f9;
+    color: #0f172a;
 }

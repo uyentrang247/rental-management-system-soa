@@ -19,6 +19,8 @@ public class TracedExternalClient(ExternalServiceClient inner, SoaJournal journa
         journal.StepAsync("Auth", "Mở lại tài khoản", () => inner.ReactivateTenantAccountAsync(userId), r => r);
     public Task<bool> HasUnpaidInvoicesAsync(long roomId) =>
         journal.StepAsync("Billing", "Kiểm tra không còn công nợ", () => inner.HasUnpaidInvoicesAsync(roomId), r => !r);
-    public Task<bool> IsFinalPeriodSettledAsync(long contractId, long roomId, TerminateContractDto request) =>
-        journal.StepAsync("Billing", "Đối chiếu quyết toán và chỉ số cuối", () => inner.IsFinalPeriodSettledAsync(contractId, roomId, request), r => r);
+    public Task<bool> IsFinalPeriodBilledAsync(long contractId, long roomId, TerminateContractDto request) =>
+        journal.StepAsync("Billing", "Đối chiếu hóa đơn kỳ cuối và chỉ số cuối", () => inner.IsFinalPeriodBilledAsync(contractId, roomId, request), r => r);
+    public Task<BillingDebtSnapshot?> GetOutstandingDebtAsync(long contractId) =>
+        journal.StepAsync("Billing", "Lấy công nợ chưa thanh toán để cấn trừ cọc", () => inner.GetOutstandingDebtAsync(contractId), r => r is not null);
 }

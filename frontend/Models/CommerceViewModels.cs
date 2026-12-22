@@ -1,7 +1,7 @@
 namespace RentalManagement.Frontend.Models;
 
 public record CommerceProduct(long Id, string Name, decimal UnitPrice, decimal CostPrice, int StockQuantity);
-public record CommerceContract(long Id, long RoomId);
+public record CommerceContract(long Id, long RoomId, string? RoomCode = null);
 public record CommerceReceipt(long Id, long RoomId, int Quantity, decimal UnitPrice, decimal TotalAmount);
 public record CommerceOrder(long Id, long RoomId, long ContractId, int Quantity, decimal TotalAmount, string PaymentStatus, DateTime? PaidAt, bool HasCostSnapshot);
 

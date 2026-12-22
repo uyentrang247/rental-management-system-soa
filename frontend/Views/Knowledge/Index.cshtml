@@ -7,9 +7,8 @@
 <div class="portal-page-header">
     <div>
         <h2>Kho tri thức chatbot</h2>
-        <p class="text-muted small mb-0">
-            Import tệp nội quy (.docx, .pdf, .md, .txt) hoặc nhập trực tiếp theo chi nhánh. Hệ thống tự động chia đoạn theo cấu trúc (Structure-Aware Chunking) và vector hóa bằng <code>@(Model.Stats?.EmbeddingModel ?? "bge-m3")</code>.
-        </p>
+        <h2>Kho tri thức chatbot</h2>
+        <p>Thêm nội quy và chính sách theo chi nhánh từ tệp .docx, .pdf, .md, .txt hoặc nhập trực tiếp. Tài liệu được chia đoạn và tạo embedding bằng <code>@(Model.Stats?.EmbeddingModel ?? "bge-m3")</code>.</p>
     </div>
 </div>
 
@@ -22,27 +21,35 @@
 {
     <div class="row g-3 mb-4">
         <div class="col-6 col-md-3">
-            <div class="card border shadow-sm p-3">
-                <div class="text-muted small fw-semibold">Tài liệu đang hiệu lực</div>
-                <div class="fs-4 fw-bold">@st.ActiveDocuments</div>
+            <div class="portal-metric">
+                <dl class="mb-0">
+                    <dt>Tài liệu đang hiệu lực</dt>
+                    <dd>@st.ActiveDocuments</dd>
+                </dl>
             </div>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card border shadow-sm p-3">
-                <div class="text-muted small fw-semibold">Chunks đã lập chỉ mục</div>
-                <div class="fs-4 fw-bold">@st.ActiveChunks <small class="text-muted fs-6">(@st.EmbeddedChunks vector)</small></div>
+            <div class="portal-metric">
+                <dl class="mb-0">
+                    <dt>Chunks đã lập chỉ mục</dt>
+                    <dd>@st.ActiveChunks <small class="text-muted fs-6 fw-normal">(@st.EmbeddedChunks vector)</small></dd>
+                </dl>
             </div>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card border shadow-sm p-3">
-                <div class="text-muted small fw-semibold">Tổng câu hỏi khách gửi</div>
-                <div class="fs-4 fw-bold">@st.TotalQuestions</div>
+            <div class="portal-metric">
+                <dl class="mb-0">
+                    <dt>Tổng câu hỏi khách gửi</dt>
+                    <dd>@st.TotalQuestions</dd>
+                </dl>
             </div>
         </div>
         <div class="col-6 col-md-3">
-            <div class="card border shadow-sm p-3">
-                <div class="text-muted small fw-semibold">Câu hỏi chưa có thông tin</div>
-                <div class="fs-4 fw-bold @(st.UnansweredOrDisliked > 0 ? "text-warning" : "text-success")">@st.UnansweredOrDisliked</div>
+            <div class="portal-metric">
+                <dl class="mb-0">
+                    <dt>Câu hỏi chưa có thông tin</dt>
+                    <dd class="@(st.UnansweredOrDisliked > 0 ? "text-warning" : "text-success")">@st.UnansweredOrDisliked</dd>
+                </dl>
             </div>
         </div>
     </div>
@@ -94,7 +101,7 @@
                             <input type="date" name="effectiveDate" class="form-control form-control-sm" value="@DateTime.Now.ToString("yyyy-MM-dd")" />
                         </div>
                     </div>
-                    <button type="submit" class="btn btn-dark btn-sm mt-2">Nạp &amp; Vector hóa tài liệu</button>
+                    <button type="submit" class="btn btn-primary btn-sm mt-2">Nạp &amp; Vector hóa tài liệu</button>
                 </form>
             </div>
         </div>
@@ -139,7 +146,7 @@
                         <label class="form-label small fw-semibold">Nội dung (hỗ trợ Markdown: ## Điều 1..., bảng |...|) *</label>
                         <textarea name="content" class="form-control form-control-sm" rows="5" required placeholder="## Điều 1. Giờ đóng cổng&#10;Cổng chính đóng lúc 23h30..."></textarea>
                     </div>
-                    <button type="submit" class="btn btn-outline-dark btn-sm">Lưu &amp; Lập chỉ mục</button>
+                    <button type="submit" class="btn btn-outline-primary btn-sm">Lưu &amp; Lập chỉ mục</button>
                 </form>
             </div>
         </div>
@@ -154,7 +161,7 @@
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 small">
-            <thead class="table-light">
+            <thead>
                 <tr>
                     <th>Tiêu đề &amp; Tệp</th>
                     <th>Phân loại</th>
@@ -177,14 +184,24 @@
                         : (doc.BranchId.HasValue && branchMap.TryGetValue(doc.BranchId.Value, out var bName)
                             ? $"Chi nhánh: {bName}"
                             : (doc.BranchId.HasValue ? $"Chi nhánh #{doc.BranchId}" : "Toàn chuỗi của chủ trọ"));
+                    var categoryLabel = doc.Category switch
+                    {
+                        "NOI_QUY" => "Nội quy",
+                        "BANG_GIA" => "Biểu giá",
+                        "HOP_DONG_COC" => "Hợp đồng & Cọc",
+                        "DICH_VU" => "Dịch vụ nội khu",
+                        "DIA_CHI_LIEN_HE" => "Địa chỉ & Liên hệ",
+                        "HUONG_DAN_HE_THONG" => "Hướng dẫn hệ thống",
+                        _ => doc.Category
+                    };
                     <tr>
                         <td>
                             <div class="fw-semibold text-dark">@doc.Title</div>
                             <div class="text-muted" style="font-size: 0.78rem;">@doc.FileName · Tạo bởi @doc.CreatedBy</div>
                         </td>
-                        <td><span class="badge bg-light text-dark border">@doc.Category</span></td>
+                        <td class="text-nowrap"><span class="badge bg-light text-dark border">@categoryLabel</span></td>
                         <td>@scopeLabel</td>
-                        <td>v@(doc.Version)</td>
+                        <td class="text-nowrap">v@(doc.Version)</td>
                         <td>
                             <strong>@doc.ChunkCount</strong> chunks
                             @if (doc.EmbeddingDimension > 0)
@@ -196,8 +213,8 @@
                                 <span class="badge bg-secondary-subtle text-secondary ms-1">BM25 only</span>
                             }
                         </td>
-                        <td>@doc.EffectiveDate</td>
-                        <td class="text-end">
+                        <td class="text-nowrap">@doc.EffectiveDate</td>
+                        <td class="text-end text-nowrap">
                             @if (Model.IsAdmin || doc.AccessScope != "SYSTEM_PUBLIC")
                             {
                                 <form asp-action="Delete" asp-route-id="@doc.Id" method="post" class="d-inline" onsubmit="return confirm('Xóa tài liệu này khỏi kho tri thức Chatbot?');">
@@ -224,7 +241,7 @@
     </div>
     <div class="table-responsive">
         <table class="table table-sm table-hover align-middle mb-0 small">
-            <thead class="table-light">
+            <thead>
                 <tr>
                     <th>Câu hỏi của khách</th>
                     <th>Phân loại</th>

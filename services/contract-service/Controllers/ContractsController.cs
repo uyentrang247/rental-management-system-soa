@@ -21,26 +21,29 @@ public class ContractsController : ControllerBase
     private readonly IContractMemberSubService _memberService;
     private readonly ContractDbContext _db;
     private readonly IExternalServiceClient _external;
+    private readonly IHandoverSubService _handoverService;
     private long UserId => long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-    public ContractsController(IContractOrchestrationService contractService, IContractMemberSubService memberService, ContractDbContext db, IExternalServiceClient external)
+    public ContractsController(IContractOrchestrationService contractService, IContractMemberSubService memberService, ContractDbContext db, IExternalServiceClient external, IHandoverSubService? handoverService = null)
     {
         _contractService = contractService;
         _memberService = memberService;
         _db = db;
         _external = external;
+        _handoverService = handoverService ?? new HandoverSubService(db);
     }
 
     [HttpGet]
     public async Task<ActionResult<ApiResponse<List<TenancyContract>>>> GetAll(
         [FromQuery] long? landlordId, [FromQuery] long? tenantUserId, [FromQuery] string? status,
         [FromQuery, System.ComponentModel.DataAnnotations.Range(1, 100000)] int page = 1,
-        [FromQuery, System.ComponentModel.DataAnnotations.Range(1, 100)] int? pageSize = null)
+        [FromQuery, System.ComponentModel.DataAnnotations.Range(1, 100)] int? pageSize = null,
+        [FromQuery, System.ComponentModel.DataAnnotations.StringLength(ContractSearch.MaxLength)] string? search = null)
     {
         if (User.IsInRole("LANDLORD")) landlordId = UserId;
         if (User.IsInRole("TENANT")) tenantUserId = UserId;
         var result = await _contractService.GetContractsAsync(landlordId, tenantUserId, status,
-            pageSize.HasValue ? (page - 1) * pageSize.Value : null, pageSize + 1);
+            pageSize.HasValue ? (page - 1) * pageSize.Value : null, pageSize + 1, search);
         if (pageSize.HasValue && result.Data is not null)
         {
             var hasNext = result.Data.Count > pageSize.Value;
@@ -88,12 +91,22 @@ public class ContractsController : ControllerBase
         return StatusCode(result.StatusCode, result);
     }
 
+    // Sprint 2 - 3.2: Chỉ LANDLORD sở hữu HĐ được thanh lý (ADMIN chỉ xem & phục hồi qua /recover)
     [HttpPost("{id:long}/terminate")]
-    [Authorize(Roles = "ADMIN,LANDLORD")]
+    [Authorize(Roles = "LANDLORD")]
     public async Task<ActionResult<ApiResponse<object>>> Terminate(long id, [FromBody] TerminateContractDto dto)
     {
         if (!await CanAccessAsync(id)) return Forbid();
         var result = await _contractService.TerminateContractAsync(id, dto);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    // Bảng quyết toán cọc: LANDLORD/ADMIN xem HĐ trong phạm vi, TENANT chỉ xem HĐ của mình
+    [HttpGet("{id:long}/settlement")]
+    public async Task<ActionResult<ApiResponse<SettlementPreviewDto>>> GetSettlement(long id)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await _contractService.GetSettlementPreviewAsync(id);
         return StatusCode(result.StatusCode, result);
     }
 
@@ -121,6 +134,32 @@ public class ContractsController : ControllerBase
     {
         if (!await CanAccessAsync(id)) return Forbid();
         var result = await _memberService.RemoveMemberAsync(id, memberId);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpGet("{id:long}/handovers")]
+    public async Task<ActionResult<ApiResponse<List<HandoverRecordDto>>>> GetHandovers(long id)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await _handoverService.GetHandoversAsync(id);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpPost("{id:long}/handovers")]
+    [Authorize(Roles = "ADMIN,LANDLORD")]
+    public async Task<ActionResult<ApiResponse<HandoverRecordDto>>> CreateHandover(long id, [FromBody] UpsertHandoverRecordDto dto)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await _handoverService.CreateHandoverAsync(id, dto);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpPut("{id:long}/handovers/{handoverId:long}")]
+    [Authorize(Roles = "ADMIN,LANDLORD")]
+    public async Task<ActionResult<ApiResponse<HandoverRecordDto>>> UpdateHandover(long id, long handoverId, [FromBody] UpsertHandoverRecordDto dto)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await _handoverService.UpdateHandoverAsync(id, handoverId, dto);
         return StatusCode(result.StatusCode, result);
     }
 

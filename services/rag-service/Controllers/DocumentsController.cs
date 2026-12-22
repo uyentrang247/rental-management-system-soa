@@ -17,7 +17,8 @@ namespace RentalManagement.Services.Rag.Controllers;
 public class DocumentsController(
     RagVectorStore store,
     DocumentIngestionService ingestion,
-    IEmbeddingClient embeddingClient) : ControllerBase
+    IEmbeddingClient embeddingClient,
+    RagResponseCache? responseCache = null) : ControllerBase
 {
     [HttpGet("documents")]
     public ActionResult<ApiResponse<List<KnowledgeDocument>>> List([FromQuery] bool includeArchived = false)
@@ -53,6 +54,7 @@ public class DocumentsController(
                 strategy: ChunkingStrategy.StructureAware,
                 cancellationToken: cancellationToken);
 
+            responseCache?.Invalidate(landlordId);
             return StatusCode(201, ApiResponse<KnowledgeDocument>.Ok(doc));
         }
         catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
@@ -101,6 +103,7 @@ public class DocumentsController(
                 effectiveDate: effectiveDate,
                 cancellationToken: cancellationToken);
 
+            responseCache?.Invalidate(landlordId);
             return StatusCode(201, ApiResponse<KnowledgeDocument>.Ok(doc));
         }
         catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
@@ -117,6 +120,7 @@ public class DocumentsController(
         if (!deleted)
             return NotFound(ApiResponse<object>.Fail("Không tìm thấy tài liệu hoặc bạn không có quyền xóa tài liệu này.", 404));
 
+        responseCache?.Invalidate(isAdmin ? null : userId);
         return ApiResponse<object>.Ok(new { id, deleted = true });
     }
 

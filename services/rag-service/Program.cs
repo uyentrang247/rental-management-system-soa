@@ -82,6 +82,7 @@ builder.Services.AddSwaggerGen(c =>
 // Database-per-Service: rag.db (SQLite + FTS5 + Embedding BLOB)
 var dbPath = builder.Configuration["Rag:DbPath"] ?? Path.Combine(builder.Environment.ContentRootPath, "rag.db");
 builder.Services.AddSingleton(new RagVectorStore(dbPath));
+builder.Services.AddSingleton<RagResponseCache>();
 
 // LLM Providers: Gemini API (Cloud 1-2s, Free Tier) + Ollama (Local Offline) via CompositeLlmClient
 var ollamaBaseUrl = builder.Configuration["Ollama:BaseUrl"] ?? "http://127.0.0.1:11434";
