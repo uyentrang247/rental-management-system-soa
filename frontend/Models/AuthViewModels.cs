@@ -56,6 +56,36 @@ public class AuthResponseViewModel
     public string AccessToken { get; set; } = string.Empty;
     public string RefreshToken { get; set; } = string.Empty;
     public UserViewModel User { get; set; } = new();
+    public bool RequiresOtp { get; set; }
+    public string? ChallengeId { get; set; }
+}
+
+public class LoginOtpViewModel
+{
+    [Required(ErrorMessage = "Vui lòng nhập mã xác thực.")]
+    [RegularExpression("^[0-9]{6}$", ErrorMessage = "Mã xác thực gồm 6 chữ số.")]
+    public string Code { get; set; } = string.Empty;
+}
+
+public class ForgotPasswordViewModel
+{
+    [Required, EmailAddress(ErrorMessage = "Email không đúng định dạng.")]
+    public string Email { get; set; } = string.Empty;
+}
+
+public class ResetPasswordViewModel
+{
+    [Required, EmailAddress(ErrorMessage = "Email không đúng định dạng.")]
+    public string Email { get; set; } = string.Empty;
+
+    [Required, RegularExpression("^[0-9]{6}$", ErrorMessage = "Mã gồm 6 chữ số.")]
+    public string Code { get; set; } = string.Empty;
+
+    [Required, MinLength(8, ErrorMessage = "Mật khẩu mới cần ít nhất 8 ký tự.")]
+    public string NewPassword { get; set; } = string.Empty;
+
+    [Required, Compare(nameof(NewPassword), ErrorMessage = "Mật khẩu xác nhận không khớp.")]
+    public string ConfirmPassword { get; set; } = string.Empty;
 }
 
 public class ChangePasswordViewModel

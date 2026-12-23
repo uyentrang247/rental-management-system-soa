@@ -213,8 +213,8 @@ public class CreateContractRequest
     [Required(ErrorMessage = "Vui lòng chọn khách thuê")]
     public int TenantId { get; set; }
 
-    [Required(ErrorMessage = "Vui lòng nhập mã ID phòng")]
-    public int RoomId { get; set; } = 1;
+    [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn phòng trọ")]
+    public int RoomId { get; set; }
 
     [Required]
     public DateTime StartDate { get; set; } = DateTime.Today;

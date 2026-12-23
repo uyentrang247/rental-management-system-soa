@@ -234,7 +234,7 @@
                                 <td class="text-end fw-semibold text-danger">@log.RemainingAmount.ToString("N0") đ</td>
                                 <td class="text-nowrap">
                                     <span class="badge bg-light text-dark border me-1">@log.DeliveryMode</span>
-                                    <span class="badge @(log.Status == "SENT" ? "bg-success" : "bg-danger")">@log.Status</span>
+                                    <span class="badge @(log.Status == "SENT" ? "bg-success" : log.Status == "DRAFT" ? "bg-secondary" : "bg-danger")">@(log.Status == "SENT" ? "Đã gửi" : log.Status == "DRAFT" ? "Chỉ lưu local" : "Gửi lỗi")</span>
                                 </td>
                             </tr>
                         }

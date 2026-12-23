@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using RentalManagement.Common;
 using RentalManagement.Services.Auth.Models.DTOs;
 using RentalManagement.Services.Auth.Services;
@@ -13,16 +14,43 @@ namespace RentalManagement.Services.Auth.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
+    private readonly IAuthChallengeService _challenges;
 
-    public AuthController(IAuthService authService)
+    public AuthController(IAuthService authService, IAuthChallengeService challenges)
     {
         _authService = authService;
+        _challenges = challenges;
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting("AuthSensitive")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
     {
         var result = await _authService.LoginAsync(request);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpPost("verify-login-otp")]
+    [EnableRateLimiting("AuthSensitive")]
+    public async Task<IActionResult> VerifyLoginOtp([FromBody] VerifyLoginOtpRequest request)
+    {
+        var result = await _authService.VerifyLoginOtpAsync(request);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpPost("forgot-password")]
+    [EnableRateLimiting("AuthSensitive")]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
+    {
+        var result = await _challenges.RequestResetAsync(request.Email);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpPost("reset-password")]
+    [EnableRateLimiting("AuthSensitive")]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
+    {
+        var result = await _challenges.ResetPasswordAsync(request);
         return StatusCode(result.StatusCode, result);
     }
 
@@ -118,6 +146,15 @@ public class AuthController : ControllerBase
         var actorRole = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
         long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId);
         var result = await _authService.UpdateUserStatusAsync(id, request.IsActive, actorRole, currentUserId);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [Authorize(Roles = UserRoles.Admin)]
+    [HttpDelete("users/{id:long}")]
+    public async Task<IActionResult> DeleteUser(long id)
+    {
+        long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId);
+        var result = await _authService.DeleteUserAsync(id, UserRoles.Admin, currentUserId);
         return StatusCode(result.StatusCode, result);
     }
 

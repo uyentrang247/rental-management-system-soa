@@ -11,6 +11,7 @@ public class AuthDbContext : DbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<EmailLog> EmailLogs => Set<EmailLog>();
+    public DbSet<AuthChallenge> AuthChallenges => Set<AuthChallenge>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
