@@ -9,14 +9,14 @@
 <div class="contract-detail-page">
 <header class="contract-details-header mb-4">
     <div class="contract-details-heading">
-        <h1>Hợp đồng <span class="text-primary">@Model.ContractCode</span></h1>
+        <h1>Hợp đồng @Model.ContractCode</h1>
         <p class="text-muted mb-0">Phòng @(string.IsNullOrEmpty(Model.RoomCode) ? $"#{Model.RoomId}" : Model.RoomCode) · Sức chứa @Model.RoomMaxOccupants người</p>
     </div>
     <nav class="contract-header-actions" aria-label="Thao tác hợp đồng">
         @if (canManage && Model.Status == "DRAFT")
         {
             <form asp-action="Activate" asp-route-id="@Model.Id" method="post">
-                <button type="submit" class="btn btn-success">Ký & Kích Hoạt Hợp Đồng</button>
+                <button type="submit" class="btn btn-primary">Ký & Kích Hoạt Hợp Đồng</button>
             </form>
         }
         @if (Context.Session.GetString("Role") == "LANDLORD" && Model.Status == "ACTIVE")
@@ -66,7 +66,7 @@
                 <p><strong>Khách đại diện:</strong> @(Model.Tenant?.FullName ?? $"#{Model.TenantId}")</p>
                 <p><strong>CCCD / SĐT:</strong> @(Model.Tenant?.IdentityCard ?? "-") / @(Model.Tenant?.PhoneNumber ?? "-")</p>
                 <p><strong>Thời hạn thuê:</strong> @Model.StartDate.ToString("dd/MM/yyyy") &rarr; @Model.EndDate.ToString("dd/MM/yyyy")</p>
-                <p><strong>Tiền thuê/tháng:</strong> <span class="text-danger fw-bold">@Model.MonthlyRent.ToString("N0") VNĐ</span></p>
+                <p><strong>Tiền thuê/tháng:</strong> <span class="fw-bold text-dark">@Model.MonthlyRent.ToString("N0") VNĐ</span></p>
                 <p><strong>Tiền đặt cọc:</strong> @Model.DepositAmount.ToString("N0") VNĐ</p>
                 <p class="mb-0"><strong>Ghi chú:</strong> @(Model.Notes ?? "Không có")</p>
             </div>
@@ -92,7 +92,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <tr class="table-info">
+                        <tr>
                             <td class="fw-semibold">@(Model.Tenant?.FullName ?? "Chủ hợp đồng")</td>
                             <td>@(Model.Tenant?.IdentityCard ?? "-")</td>
                             <td><span class="badge bg-primary">Người đại diện</span></td>
