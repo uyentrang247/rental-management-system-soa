@@ -151,4 +151,6 @@ public record TenantScope(
     long? ContractId,
     string? RoomCode = null,
     string? ContractCode = null,
-    ScopeResolution Resolution = ScopeResolution.Resolved);
+    ScopeResolution Resolution = ScopeResolution.Resolved,
+    DateTime? StartDate = null,
+    DateTime? EndDate = null);
