@@ -55,11 +55,19 @@ public class ContractsController : Controller
         return View(result?.Data ?? new List<ContractViewModel>());
     }
 
+    private async Task LoadCreateFormOptionsAsync()
+    {
+        var tenantsTask = _apiClient.GetFromJsonAsync<ApiResponse<List<TenantViewModel>>>("/api/tenants");
+        var roomsTask = _apiClient.GetFromJsonAsync<ApiResponse<RoomGridSummaryViewModel>>("/api/rooms?status=AVAILABLE");
+        await Task.WhenAll(tenantsTask, roomsTask);
+        ViewBag.Tenants = tenantsTask.Result?.Data ?? new List<TenantViewModel>();
+        ViewBag.AvailableRooms = roomsTask.Result?.Data?.Rooms ?? new List<RoomItemViewModel>();
+    }
+
     [HttpGet]
     public async Task<IActionResult> Create()
     {
-        var tenantsRes = await _apiClient.GetFromJsonAsync<ApiResponse<List<TenantViewModel>>>("/api/tenants");
-        ViewBag.Tenants = tenantsRes?.Data ?? new List<TenantViewModel>();
+        await LoadCreateFormOptionsAsync();
         return View(new CreateContractRequest());
     }
 
@@ -68,8 +76,7 @@ public class ContractsController : Controller
     {
         if (!ModelState.IsValid)
         {
-            var tenantsRes = await _apiClient.GetFromJsonAsync<ApiResponse<List<TenantViewModel>>>("/api/tenants");
-            ViewBag.Tenants = tenantsRes?.Data ?? new List<TenantViewModel>();
+            await LoadCreateFormOptionsAsync();
             return View(model);
         }
 
@@ -83,8 +90,7 @@ public class ContractsController : Controller
         }
 
         ViewBag.Error = apiRes?.Message ?? "Tạo hợp đồng thất bại.";
-        var listRes = await _apiClient.GetFromJsonAsync<ApiResponse<List<TenantViewModel>>>("/api/tenants");
-        ViewBag.Tenants = listRes?.Data ?? new List<TenantViewModel>();
+        await LoadCreateFormOptionsAsync();
         return View(model);
     }
 

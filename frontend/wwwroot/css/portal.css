@@ -415,3 +415,67 @@
     background-color: #f1f5f9;
     color: #0f172a;
 }
+
+/* =========================================================
+   Unified SaaS Modals, Cards & Form Controls across ALL tabs
+   ========================================================= */
+.modal-content {
+    border: 1px solid var(--portal-line);
+    border-radius: 1rem;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.16);
+    overflow: hidden;
+}
+.modal-header {
+    background-color: #ffffff !important;
+    color: var(--portal-ink) !important;
+    border-bottom: 1px solid var(--portal-line);
+    padding: 1rem 1.25rem;
+}
+.modal-header .modal-title {
+    font-weight: 700;
+    font-size: 1.05rem;
+    color: var(--portal-ink) !important;
+}
+.modal-header .btn-close-white {
+    filter: none !important;
+}
+.modal-body {
+    padding: 1.25rem;
+    background-color: #ffffff;
+}
+.modal-footer {
+    background-color: #f8fafc;
+    border-top: 1px solid var(--portal-line);
+    padding: 0.85rem 1.25rem;
+}
+.card {
+    border: 1px solid var(--portal-line);
+    border-radius: 0.85rem;
+}
+.card > .card-header {
+    background-color: #ffffff !important;
+    color: var(--portal-ink) !important;
+    border-bottom: 1px solid var(--portal-line);
+    padding: 0.9rem 1.2rem;
+    font-weight: 600;
+}
+.card > .card-header.bg-dark,
+.card > .card-header.bg-primary,
+.card > .card-header.bg-success {
+    background-color: #f8fafc !important;
+    color: var(--portal-ink) !important;
+}
+.form-control,
+.form-select {
+    border-color: #cbd5e1;
+    border-radius: 0.55rem;
+}
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--portal-primary);
+    box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.14);
+}
+.btn {
+    border-radius: 0.55rem;
+    font-weight: 500;
+}
