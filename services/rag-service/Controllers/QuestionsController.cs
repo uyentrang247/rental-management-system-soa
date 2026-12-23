@@ -113,7 +113,12 @@ public class QuestionsController : ControllerBase
                     ?? _store.GetDocuments(scope.LandlordId)
                         .FirstOrDefault(d => d.Status == "ACTIVE" && d.LandlordId == scope.LandlordId && d.BranchId is null);
                 var policyName = branchDoc?.Title ?? $"Chi nhánh #{scope.BranchId}";
-                tenancyReply = $"Bạn hiện đang có hợp đồng hiệu lực {scope.ContractCode ?? $"#{scope.ContractId}"} tại phòng {scope.RoomCode} (áp dụng tài liệu: {policyName}). Mọi câu hỏi về giá điện nước, giờ đóng cổng hay nội quy mình sẽ tự động tra cứu đúng theo cơ sở này cho bạn.";
+                var termText = scope.StartDate.HasValue && scope.EndDate.HasValue
+                    ? $", thời hạn từ {scope.StartDate.Value:dd/MM/yyyy} đến {scope.EndDate.Value:dd/MM/yyyy}"
+                    : scope.EndDate.HasValue
+                        ? $", thời hạn đến {scope.EndDate.Value:dd/MM/yyyy}"
+                        : string.Empty;
+                tenancyReply = $"Bạn hiện đang có hợp đồng hiệu lực {scope.ContractCode ?? $"#{scope.ContractId}"} tại phòng {scope.RoomCode}{termText} (áp dụng tài liệu: {policyName}). Mọi câu hỏi về giá điện nước, giờ đóng cổng hay nội quy mình sẽ tự động tra cứu đúng theo cơ sở này cho bạn.";
             }
             else if (scope.ContractId.HasValue)
             {
@@ -439,7 +444,9 @@ public class QuestionsController : ControllerBase
         normalized.Contains("o chi nhanh nao", StringComparison.Ordinal) ||
         normalized.Contains("o co so nao", StringComparison.Ordinal) ||
         normalized.Contains("thue phong nao", StringComparison.Ordinal) ||
-        normalized.Contains("hop dong cua toi", StringComparison.Ordinal);
+        normalized.Contains("hop dong cua toi", StringComparison.Ordinal) ||
+        normalized.Contains("han hop dong", StringComparison.Ordinal) ||
+        normalized.Contains("ngay ket thuc hop dong", StringComparison.Ordinal);
 
     private static string[] MergeSuggestions(string[] routerSuggestions, string[] llmSuggestions) =>
         routerSuggestions.Concat(llmSuggestions)

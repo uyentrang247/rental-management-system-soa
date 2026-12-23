@@ -53,7 +53,16 @@ public class TenantScopeResolver(IHttpClientFactory httpClientFactory, ILogger<T
             if (!requestedContractId.HasValue && contracts.Count > 1) return Empty(ScopeResolution.Ambiguous);
             var selected = requestedContractId.HasValue ? contracts.Single(c => c.Id == requestedContractId.Value) : contracts[0];
 
-            return new TenantScope(tenantUserId, selected.LandlordId, selected.BranchId, selected.Id, selected.RoomCode, selected.ContractCode);
+            return new TenantScope(
+                tenantUserId,
+                selected.LandlordId,
+                selected.BranchId,
+                selected.Id,
+                selected.RoomCode,
+                selected.ContractCode,
+                ScopeResolution.Resolved,
+                selected.StartDate,
+                selected.EndDate);
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException ||
             ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
@@ -83,5 +92,9 @@ public class TenantScopeResolver(IHttpClientFactory httpClientFactory, ILogger<T
         public string? RoomCode { get; set; }
         [JsonPropertyName("contractCode")]
         public string? ContractCode { get; set; }
+        [JsonPropertyName("startDate")]
+        public DateTime? StartDate { get; set; }
+        [JsonPropertyName("endDate")]
+        public DateTime? EndDate { get; set; }
     }
 }
