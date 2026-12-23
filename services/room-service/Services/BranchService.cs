@@ -291,28 +291,35 @@ public class BranchService : IBranchService
     {
         var activeRooms = branch.Rooms?.Where(r => !r.IsDeleted).ToList() ?? new List<RoomEntity>();
         var availableRooms = activeRooms
-            .Where(r => r.Status == RoomStatuses.Available
-                && r.ActiveContractId == null
-                && (!r.ReservedUntil.HasValue || r.ReservedUntil.Value <= now))
-            .OrderBy(r => r.Floor)
+            .Where(r => r.Status == RoomStatuses.Available && r.ActiveContractId == null)
+            .OrderBy(r => r.ReservedUntil.HasValue && r.ReservedUntil.Value > now ? 1 : 0)
+            .ThenBy(r => r.Floor)
             .ThenBy(r => r.RoomCode)
-            .Select(r => new PublicAvailableRoomDto
+            .Select(r =>
             {
-                Id = r.Id,
-                RoomCode = r.RoomCode,
-                Name = r.Name,
-                Floor = r.Floor,
-                Area = r.Area,
-                BasePrice = r.BasePrice,
-                DepositAmount = r.DepositAmount,
-                MaxOccupants = r.MaxOccupants,
-                RoomType = r.RoomType,
-                Amenities = r.Amenities,
-                Status = r.Status,
-                WaitingCount = r.Waitlists?.Count(w => !w.IsDeleted && w.Status == WaitlistStatuses.Waiting) ?? 0,
-                Description = r.Description
+                var isReserved = r.ReservedUntil.HasValue && r.ReservedUntil.Value > now;
+                return new PublicAvailableRoomDto
+                {
+                    Id = r.Id,
+                    RoomCode = r.RoomCode,
+                    Name = r.Name,
+                    Floor = r.Floor,
+                    Area = r.Area,
+                    BasePrice = r.BasePrice,
+                    DepositAmount = r.DepositAmount,
+                    MaxOccupants = r.MaxOccupants,
+                    RoomType = r.RoomType,
+                    Amenities = r.Amenities,
+                    Status = r.Status,
+                    IsReserved = isReserved,
+                    ReservedUntil = isReserved ? r.ReservedUntil : null,
+                    WaitingCount = r.Waitlists?.Count(w => !w.IsDeleted && w.Status == WaitlistStatuses.Waiting) ?? 0,
+                    Description = r.Description
+                };
             })
             .ToList();
+
+        var unreservedCount = availableRooms.Count(r => !r.IsReserved);
 
         return new BranchMapDto
         {
@@ -326,7 +333,7 @@ public class BranchService : IBranchService
             Landmark = branch.Landmark,
             Description = branch.Description,
             TotalRooms = activeRooms.Count,
-            AvailableRoomsCount = availableRooms.Count,
+            AvailableRoomsCount = unreservedCount,
             MinPrice = availableRooms.Count > 0 ? availableRooms.Min(r => r.BasePrice) : null,
             MaxPrice = availableRooms.Count > 0 ? availableRooms.Max(r => r.BasePrice) : null,
             DistanceKm = distanceKm,

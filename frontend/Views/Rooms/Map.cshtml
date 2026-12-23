@@ -729,10 +729,12 @@
                             </div>
                             <div class="small text-muted">${r.area} m² &bull; Tầng ${r.floor} &bull; Tối đa ${r.maxOccupants} người</div>
                             ${r.amenities ? `<div class="small text-secondary text-truncate">${escapeHtml(r.amenities)}</div>` : ''}
+                            ${r.isReserved ? `<div class="small text-warning-emphasis mt-1"><i class="bi bi-clock me-1"></i>Đang có người giữ chỗ 24h${r.waitingCount > 0 ? ` (${r.waitingCount} người chờ)` : ''}</div>` : ''}
                             ${canGuestBook ? `
                             <div class="d-flex gap-1 mt-2">
-                                <button type="button" class="btn btn-primary btn-sm flex-fill" onclick="openReserveModal(${r.id}, '${escapeHtml(r.roomCode)}')">Giữ chỗ 24h</button>
-                                <button type="button" class="btn btn-outline-primary btn-sm flex-fill" onclick="openMapWaitlistModal(${r.id}, '${escapeHtml(r.roomCode)}')">Đăng ký chờ</button>
+                                ${r.isReserved
+                                    ? `<button type="button" class="btn btn-outline-warning text-dark btn-sm flex-fill" onclick="openMapWaitlistModal(${r.id}, '${escapeHtml(r.roomCode)}')">Đăng ký chờ</button>`
+                                    : `<button type="button" class="btn btn-primary btn-sm flex-fill" onclick="openReserveModal(${r.id}, '${escapeHtml(r.roomCode)}')">Giữ chỗ 24h</button>`}
                             </div>` : ''}
                         </div>
                     `).join('')

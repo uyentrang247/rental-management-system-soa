@@ -54,6 +54,7 @@ public class RoomItemViewModel
     public DateTime? ReservedUntil { get; set; }
     public bool IsReserved { get; set; }
     public string? ReservedByName { get; set; }
+    public string? ReservedByPhone { get; set; }
 }
 
 public class RoomGridSummaryViewModel
