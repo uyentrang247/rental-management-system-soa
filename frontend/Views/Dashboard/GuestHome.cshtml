@@ -402,7 +402,7 @@
                                 <h6 class="fw-bold mb-0">${esc(r.name)}</h6>
                             </div>
                             ${r.isReserved
-                                ? `<span class="badge status-pill-warning text-nowrap">Đang giữ chỗ</span>`
+                                ? `<span class="badge status-pill-warning text-nowrap">Đã có người giữ chỗ</span>`
                                 : `<span class="badge status-pill-success text-nowrap">Còn trống</span>`}
                         </div>
                         <div class="small text-muted mb-2">
@@ -417,7 +417,7 @@
                             <span><i class="bi bi-shield-check me-1"></i>Cọc ${fmtVnd(r.depositAmount)}</span>
                         </div>
                         ${r.amenities ? `<div class="small text-secondary text-truncate"><i class="bi bi-check2-circle me-1"></i>${esc(r.amenities)}</div>` : ''}
-                        ${r.isReserved ? `<div class="small text-warning-emphasis mt-1"><i class="bi bi-clock me-1"></i>Đang giữ đến ${esc(fmtReserveTime(r.reservedUntil))}${r.waitingCount > 0 ? ` · ${r.waitingCount} người chờ` : ''}</div>` : ''}
+                        ${r.isReserved ? `<div class="small text-warning-emphasis mt-1"><i class="bi bi-clock me-1"></i>Đã có người giữ đến ${esc(fmtReserveTime(r.reservedUntil))}${r.waitingCount > 0 ? ` · ${r.waitingCount} người chờ` : ''}</div>` : ''}
                     </div>
                     <div class="d-flex flex-wrap gap-2 pt-2 border-top">
                         ${r.isReserved
