@@ -105,6 +105,8 @@ public class PublicAvailableRoomDto
     public string RoomType { get; set; } = string.Empty;
     public string? Amenities { get; set; }
     public string Status { get; set; } = string.Empty;
+    public bool IsReserved { get; set; }
+    public DateTime? ReservedUntil { get; set; }
     public int WaitingCount { get; set; }
     public string? Description { get; set; }
 }
@@ -256,6 +258,7 @@ public class RoomResponseDto
         && ReservedUntil.HasValue
         && ReservedUntil.Value > DateTime.UtcNow;
     public string? ReservedByName { get; set; }
+    public string? ReservedByPhone { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 }

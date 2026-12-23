@@ -583,6 +583,7 @@ public class RoomService : IRoomService
         Description = room.Description,
         ReservedUntil = room.ReservedUntil,
         ReservedByName = (user != null && (user.IsAdmin || user.IsLandlord)) ? room.ReservedByName : null,
+        ReservedByPhone = (user != null && (user.IsAdmin || user.IsLandlord)) ? room.ReservedByPhone : null,
         CreatedAt = room.CreatedAt,
         UpdatedAt = room.UpdatedAt
     };

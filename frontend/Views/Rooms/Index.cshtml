@@ -440,6 +440,16 @@
                                         <span class="status-pill pill-maintenance">@room.WaitingCount khách chờ</span>
                                     }
                                 </div>
+                                @if (canManage && room.IsReserved && (!string.IsNullOrWhiteSpace(room.ReservedByName) || !string.IsNullOrWhiteSpace(room.ReservedByPhone)))
+                                {
+                                    <div class="small rounded-2 px-2 py-1 mb-2" style="background-color:#fffbeb; border:1px solid #fde68a; color:#92400e;">
+                                        <strong>Người giữ chỗ:</strong> @(string.IsNullOrWhiteSpace(room.ReservedByName) ? "Khách vãng lai" : room.ReservedByName)
+                                        @if (!string.IsNullOrWhiteSpace(room.ReservedByPhone))
+                                        {
+                                            <span> · <a href="tel:@room.ReservedByPhone" class="fw-semibold text-decoration-none" style="color:#92400e;">@room.ReservedByPhone</a></span>
+                                        }
+                                    </div>
+                                }
 
                                 <!-- Đổi trạng thái 1 click -->
                                 <div class="mt-auto pt-2 border-top">
@@ -473,19 +483,22 @@
                                                 Giữ chỗ 24h
                                             </button>
                                         }
-                                        else if (room.IsReserved && canManage)
+                                        else
                                         {
+                                            @if (room.IsReserved && canManage)
+                                            {
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-warning text-nowrap"
+                                                        onclick="releaseRoomReservation(@room.Id)">
+                                                    Nhả giữ chỗ
+                                                </button>
+                                            }
                                             <button type="button"
-                                                    class="btn btn-sm btn-outline-warning text-nowrap"
-                                                    onclick="releaseRoomReservation(@room.Id)">
-                                                Nhả giữ chỗ
+                                                    class="btn btn-sm btn-chatgpt-secondary flex-grow-1 text-nowrap"
+                                                    data-register-waitlist data-room-id="@room.Id" data-room-code="@room.RoomCode" data-branch-name="@room.BranchName">
+                                                Đăng ký chờ
                                             </button>
                                         }
-                                        <button type="button"
-                                                class="btn btn-sm btn-chatgpt-secondary flex-grow-1 text-nowrap"
-                                                data-register-waitlist data-room-id="@room.Id" data-room-code="@room.RoomCode" data-branch-name="@room.BranchName">
-                                            Đăng ký chờ
-                                        </button>
                                         @if (canManage)
                                         {
                                         <button type="button"
