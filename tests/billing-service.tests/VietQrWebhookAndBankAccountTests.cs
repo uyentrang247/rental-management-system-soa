@@ -135,6 +135,8 @@ public sealed class VietQrWebhookFixture() : ContractStubFixture("billing-servic
         new Dictionary<string, string>(base.Settings)
         {
             ["Webhook:Secret"] = WebhookSecret,
+            ["Payments:EnableExternalWebhook"] = "true",
+            ["Payments:EnableDemoWebhook"] = "true",
             ["ServiceUrls:CommerceService"] = "http://127.0.0.1:1"
         };
 }

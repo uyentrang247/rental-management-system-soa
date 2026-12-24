@@ -76,7 +76,13 @@ cho chủ trọ (`LANDLORD`, lọc theo `LandlordId` từ JWT), tổng hợp li�
 gồm doanh thu thực thu từ Billing (hóa đơn đã `PAID`) + đơn dịch vụ nội khu đã
 thu (có snapshot giá vốn) trừ chi phí nhà cung cấp (EVN/Nước/Rác) và chi phí sửa
 chữa chủ trọ chịu. Phí sửa chữa khách chịu (`tenantCharge`) tự động kéo sang
-Billing khi xuất hóa đơn và gạch nợ an toàn qua Webhook VietQR.
+Billing khi xuất hóa đơn và ghi nhận thanh toán theo giao dịch đã được chủ trọ đối soát.
+
+### Thanh toán VietQR không cần cổng thanh toán
+
+VietQR điền sẵn tài khoản, số tiền và mã hóa đơn. Trước khi dùng tiền thật, chủ trọ phải cấu hình và kiểm tra tài khoản ngân hàng nhận tiền; giá trị mặc định trong cấu hình chỉ dành cho demo. Quét QR hoặc mở ảnh QR không tự chuyển hóa đơn sang đã thu. Chủ trọ kiểm tra giao dịch trong ứng dụng ngân hàng, đối chiếu mã hóa đơn và số tiền, rồi chọn **Xác nhận đã nhận tiền**. Với chuyển khoản, nhập mã và thời gian giao dịch; hệ thống lưu người xác nhận, chống ghi trùng mã giao dịch và hỗ trợ thu một phần.
+
+Webhook bên ngoài và nút mô phỏng đều **tắt mặc định**. Chỉ khi demo luồng mô phỏng, đặt `Payments__EnableDemoWebhook=true` cho **cả Frontend và Billing Service** trước khi khởi động lại hai tiến trình. Không dùng mô phỏng để xác nhận tiền thật. Nếu sau này tích hợp nhà cung cấp webhook thực, cần bật riêng `Payments__EnableExternalWebhook=true`, cấu hình `Webhook__Secret` an toàn và xác minh định dạng/chữ ký theo nhà cung cấp trước khi sử dụng.
 
 ### Phân quyền Room API
 

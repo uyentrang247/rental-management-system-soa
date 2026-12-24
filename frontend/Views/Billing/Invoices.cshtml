@@ -159,12 +159,15 @@
                                                     •••
                                                 </button>
                                                 <ul class="dropdown-menu dropdown-menu-end shadow-sm small">
+                                                    @if (ViewData["EnableDemoWebhook"] is true)
+                                                    {
                                                     <li>
                                                         <button type="button" class="dropdown-item" data-invoice-action="sim"
                                                                 data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RemainingAmount.ToString("N0"), (long)inv.RemainingAmount })">
                                                             <i class="bi bi-lightning-charge me-2 text-primary"></i>Mô phỏng Webhook
                                                         </button>
                                                     </li>
+                                                    }
                                                     <li>
                                                         <button type="button" class="dropdown-item" data-invoice-action="remind"
                                                                 data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RoomCode, inv.TenantName, inv.RemainingAmount.ToString("N0") })">

@@ -17,6 +17,7 @@ public class BillingController : Controller
     private readonly string _billingBaseUrl;
     private readonly string _roomBaseUrl;
     private readonly string _contractBaseUrl;
+    private readonly bool _enableDemoWebhook;
 
     public BillingController(IHttpClientFactory httpClientFactory, IConfiguration configuration)
     {
@@ -24,6 +25,7 @@ public class BillingController : Controller
         _billingBaseUrl = configuration["ServiceUrls:BillingService"] ?? "http://localhost:5004";
         _roomBaseUrl = configuration["ServiceUrls:RoomService"] ?? "http://localhost:5002";
         _contractBaseUrl = configuration["ServiceUrls:ContractService"] ?? "http://localhost:5003";
+        _enableDemoWebhook = configuration.GetValue<bool>("Payments:EnableDemoWebhook");
     }
 
     private string? AccessToken => HttpContext.Session.GetString("AccessToken");
@@ -119,6 +121,7 @@ public class BillingController : Controller
         if (!IsLoggedIn) return RedirectToAction("Login", "Auth");
 
         ViewData["Title"] = "Hóa đơn & Thanh toán VietQR";
+        ViewData["EnableDemoWebhook"] = _enableDemoWebhook;
         var model = new BillingPageViewModel
         {
             ActiveTab = "invoices",
@@ -185,17 +188,19 @@ public class BillingController : Controller
         SendActionAsync(c => c.DeleteAsync($"/api/invoices/{id}"), "Xóa hóa đơn thất bại.", nameof(Invoices));
 
     [HttpPost, ValidateAntiForgeryToken]
-    public Task<IActionResult> PayInvoice(long invoiceId, decimal amount, string paymentMethod, string? notes, string? idempotencyKey) =>
+    public Task<IActionResult> PayInvoice(long invoiceId, decimal amount, string paymentMethod, string? notes, string? idempotencyKey, string? bankTransactionReference, DateTime? bankTransferredAt) =>
         SendActionAsync(c =>
         {
-            var req = new HttpRequestMessage(HttpMethod.Post, "/api/payments") { Content = JsonContent.Create(new { invoiceId, amount, paymentMethod, notes }) };
+            var req = new HttpRequestMessage(HttpMethod.Post, "/api/payments") { Content = JsonContent.Create(new { invoiceId, amount, paymentMethod, notes, bankTransactionReference, bankTransferredAt }) };
             req.Headers.Add("IdempotencyKey", string.IsNullOrWhiteSpace(idempotencyKey) ? Guid.NewGuid().ToString("N") : idempotencyKey);
             return c.SendAsync(req);
         }, "Ghi nhận thanh toán thất bại.", nameof(Invoices));
 
     [HttpPost, ValidateAntiForgeryToken]
     public Task<IActionResult> SimulateWebhook(long invoiceId, decimal? amount, string? transactionId) =>
-        SendActionAsync(c => c.PostAsJsonAsync("/api/payments/simulate-webhook", new { invoiceId, amount, transactionId }), "Mô phỏng webhook thất bại.", nameof(Invoices));
+        _enableDemoWebhook
+            ? SendActionAsync(c => c.PostAsJsonAsync("/api/payments/simulate-webhook", new { invoiceId, amount, transactionId }), "Mô phỏng webhook thất bại.", nameof(Invoices))
+            : Task.FromResult<IActionResult>(NotFound());
 
     [HttpPost, ValidateAntiForgeryToken]
     public Task<IActionResult> SendReminder(long invoiceId, string recipientMode, string? recipientEmail, string? customNote) =>

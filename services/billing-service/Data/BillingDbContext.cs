@@ -42,6 +42,10 @@ public class BillingDbContext : DbContext
             .IsUnique();
 
         modelBuilder.Entity<Payment>()
+            .HasIndex(p => p.BankTransactionReference)
+            .IsUnique();
+
+        modelBuilder.Entity<Payment>()
             .HasOne(p => p.Invoice)
             .WithMany(i => i.Payments)
             .HasForeignKey(p => p.InvoiceId)

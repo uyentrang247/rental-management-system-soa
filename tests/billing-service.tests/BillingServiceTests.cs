@@ -250,7 +250,9 @@ public class BillingServiceTests : IDisposable
         {
             InvoiceId = invoiceId,
             Amount = 1200000m,
-            PaymentMethod = "VIETQR"
+            PaymentMethod = "VIETQR",
+            BankTransactionReference = "TEST-PART-1",
+            BankTransferredAt = DateTime.UtcNow
         }, "idem-part-1", 2);
 
         Assert.True(pay1.Success);
@@ -301,7 +303,9 @@ public class BillingServiceTests : IDisposable
         {
             InvoiceId = invoiceId,
             Amount = 1500000m,
-            PaymentMethod = "VIETQR"
+            PaymentMethod = "VIETQR",
+            BankTransactionReference = "TEST-DUP-1",
+            BankTransferredAt = DateTime.UtcNow
         };
 
         var res1 = await paymentService.ProcessPaymentAsync(req, "same-key-999", 2);
