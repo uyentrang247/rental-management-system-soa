@@ -193,6 +193,12 @@ public static class QueryRouter
                 DefaultSuggestions);
         }
 
+        // 4.5. Built-in System Operational Guide (kiến thức vận hành cổng cư dân có sẵn, không cần đợi chủ trọ upload)
+        if (TryBuildSystemGuide(norm, history) is { } guideDecision)
+        {
+            return guideDecision;
+        }
+
         // 5. Short / Ambiguous single-topic query expansion (khách không gõ câu dài)
         if (ShortTopicMap.TryGetValue(norm, out var mapped))
         {
@@ -273,6 +279,85 @@ public static class QueryRouter
             });
         }
         return string.Join(" ", mapped).Replace("wi fi", "wifi", StringComparison.Ordinal);
+    }
+
+    private static RouteDecision? TryBuildSystemGuide(string norm, IReadOnlyList<(string Question, string Answer)>? history)
+    {
+        bool askingSteps = ContainsPhrase(norm, "tung buoc") || ContainsPhrase(norm, "chi tiet") ||
+                           ContainsPhrase(norm, "huong dan") || ContainsPhrase(norm, "cach lam") ||
+                           ContainsPhrase(norm, "lam sao") || ContainsPhrase(norm, "nhu the nao") ||
+                           ContainsPhrase(norm, "can lam gi") || ContainsPhrase(norm, "phai lam gi");
+
+        string lastContext = history is { Count: > 0 }
+            ? NormalizeColloquial(TextChunker.NormalizeVietnamese(history[^1].Question + " " + history[^1].Answer))
+            : string.Empty;
+
+        string[] maintenanceSymptoms =
+        [
+            "den chap chon", "bong den", "den hong", "chay den", "mat dien", "mat nuoc",
+            "ro nuoc", "ri nuoc", "voi nuoc", "voi sen", "tac cong", "nghet cong", "bon cau",
+            "may lanh", "dieu hoa", "nong lanh", "o cam", "khoa cua", "quat hong", "hu hong"
+        ];
+
+        bool hasMaintenanceSymptom = maintenanceSymptoms.Any(s => ContainsPhrase(norm, s));
+        bool isMaintenanceStepFollowUp = askingSteps && (
+            ContainsPhrase(norm, "bao hong") || ContainsPhrase(norm, "sua chua") ||
+            (!StandaloneTopicKeywords.Any(k => ContainsPhrase(norm, k)) &&
+             (ContainsPhrase(lastContext, "bao hong") || ContainsPhrase(lastContext, "sua chua"))));
+
+        if (hasMaintenanceSymptom || isMaintenanceStepFollowUp)
+        {
+            return new RouteDecision(
+                "SYSTEM_GUIDE",
+                norm,
+                "Khi thiết bị trong phòng gặp sự cố (đèn chập chờn, rò nước, điều hòa, khóa cửa...), bạn báo hỏng theo 4 bước sau:\n" +
+                "1. Mở mục **Báo hỏng & Sửa chữa** trên menu bên trái.\n" +
+                "2. Bấm **Gửi phiếu báo hỏng mới**, chọn đúng phòng của bạn.\n" +
+                "3. Nhập mô tả ngắn gọn sự cố và chọn mức độ ưu tiên (Thường / Khẩn cấp).\n" +
+                "4. Bấm **Gửi phiếu** và theo dõi tiến độ xử lý ngay trên trang (thường xử lý trong 24h, khẩn cấp trong 2h).",
+                ["Nếu báo hỏng thì tiền sửa chữa ai chịu?", "Số hotline quản lý khu trọ?"]);
+        }
+
+        bool isPaymentStep = askingSteps && (
+            ContainsPhrase(norm, "vietqr") || ContainsPhrase(norm, "quet qr") ||
+            ContainsPhrase(norm, "thanh toan hoa don") || ContainsPhrase(norm, "dong tien phong") ||
+            (!StandaloneTopicKeywords.Any(k => ContainsPhrase(norm, k)) &&
+             (ContainsPhrase(lastContext, "vietqr") || ContainsPhrase(lastContext, "hoa don"))));
+
+        if (isPaymentStep)
+        {
+            return new RouteDecision(
+                "SYSTEM_GUIDE",
+                norm,
+                "Để xem và thanh toán hóa đơn hàng tháng qua VietQR:\n" +
+                "1. Mở mục **Hóa đơn & Quét mã VietQR** trên menu bên trái.\n" +
+                "2. Bấm **Xem chi tiết / VietQR** ở hóa đơn cần đóng để kiểm tra tiền phòng, điện, nước và dịch vụ.\n" +
+                "3. Mở app ngân hàng quét mã VietQR (nội dung chuyển khoản và số tiền đã được điền sẵn) để thanh toán.",
+                ["Giá điện, nước và phí dịch vụ tính thế nào?", "Hạn thanh toán hóa đơn hàng tháng?"]);
+        }
+
+        if (askingSteps && (ContainsPhrase(norm, "dat nuoc") || ContainsPhrase(norm, "giat say")))
+        {
+            return new RouteDecision(
+                "SYSTEM_GUIDE",
+                norm,
+                "Để đặt nước uống hoặc giặt sấy nội khu:\n" +
+                "1. Mở mục **Đặt nước & Giặt sấy** trên menu bên trái.\n" +
+                "2. Chọn phòng đang thuê, chọn sản phẩm/dịch vụ và số lượng.\n" +
+                "3. Bấm **Đặt ngay** để quản lý tiếp nhận và giao tận phòng.",
+                ["Giá điện, nước và phí dịch vụ tính thế nào?"]);
+        }
+
+        if (ContainsPhrase(norm, "doi mat khau") || ContainsPhrase(norm, "quen mat khau"))
+        {
+            return new RouteDecision(
+                "SYSTEM_GUIDE",
+                norm,
+                "Để đổi mật khẩu: vào **Hồ sơ cá nhân** trên menu bên trái → nhập mật khẩu cũ và mật khẩu mới. Nếu quên mật khẩu khi đăng nhập, bấm **Quên mật khẩu** ở màn hình Đăng nhập để nhận mã 6 số qua email.",
+                ["Hợp đồng của tôi bao giờ kết thúc?"]);
+        }
+
+        return null;
     }
 
     private static bool ContainsPhrase(string haystack, string needle) =>
