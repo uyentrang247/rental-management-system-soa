@@ -44,7 +44,7 @@ public class TenantScopeResolver(IHttpClientFactory httpClientFactory, ILogger<T
 
             var body = await resp.Content.ReadFromJsonAsync<ContractListEnvelope>(cancellationToken: cancellationToken);
             var contracts = body?.Data;
-            if (body?.Success != true || contracts is null || contracts.Any(c => c.Id <= 0 || c.LandlordId <= 0 || c.BranchId <= 0)
+            if (body?.Success != true || contracts is null || contracts.Any(c => c.Id <= 0 || c.LandlordId <= 0)
                 || contracts.Select(c => c.Id).Distinct().Count() != contracts.Count)
                 return Empty(ScopeResolution.Unavailable);
             if (requestedContractId.HasValue && !contracts.Any(c => c.Id == requestedContractId.Value))
@@ -56,7 +56,7 @@ public class TenantScopeResolver(IHttpClientFactory httpClientFactory, ILogger<T
             return new TenantScope(
                 tenantUserId,
                 selected.LandlordId,
-                selected.BranchId,
+                selected.BranchId > 0 ? selected.BranchId : null,
                 selected.Id,
                 selected.RoomCode,
                 selected.ContractCode,
