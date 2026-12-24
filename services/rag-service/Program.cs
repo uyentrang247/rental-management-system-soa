@@ -110,6 +110,7 @@ builder.Services.AddHttpClient<IEmbeddingClient, OllamaEmbeddingClient>(client =
 });
 
 builder.Services.AddScoped<DocumentIngestionService>();
+builder.Services.AddHostedService<RagKnowledgeInitializationService>();
 builder.Services.AddScoped<HybridRetriever>();
 builder.Services.AddHttpClient("RagHealth", client => client.Timeout = TimeSpan.FromSeconds(3));
 builder.Services.AddHttpClient("NvidiaHealth", client => client.Timeout = TimeSpan.FromSeconds(3))
@@ -123,15 +124,6 @@ if (File.Exists(faqPath))
     builder.Services.AddSingleton(new FaqRetriever(File.ReadAllText(faqPath)));
 
 var app = builder.Build();
-
-// Seed default FAQ + Sample Rental Policy into rag.db on first startup
-using (var scope = app.Services.CreateScope())
-{
-    var ingestion = scope.ServiceProvider.GetRequiredService<DocumentIngestionService>();
-    var knowledgeDir = Path.Combine(AppContext.BaseDirectory, "Knowledge");
-    await ingestion.SeedDefaultKnowledgeIfEmptyAsync(knowledgeDir,
-        includeDemoPolicies: builder.Configuration.GetValue<bool?>("Rag:SeedDemoPolicies") ?? app.Environment.IsDevelopment());
-}
 
 if (app.Environment.IsDevelopment())
 {

@@ -63,6 +63,7 @@ public class HybridRetriever(RagVectorStore store, IEmbeddingClient embeddingCli
         ("giat do", "giat say may giat chung"),
         ("goi ai", "hotline quan ly khan cap"),
         ("so chu tro", "hotline quan ly lien he"),
+        ("so dien thoai chu tro", "hotline quan ly lien he"),
         ("so dien thoai", "hotline quan ly lien he"),
         ("o cho nao", "dia chi chi nhanh")
     ];

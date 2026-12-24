@@ -363,6 +363,16 @@ public class RagVectorStore
         return list;
     }
 
+    public bool HasDocumentContent(long documentId, string content)
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT RawContent = $content FROM KnowledgeDocuments WHERE Id = $id AND Status = 'ACTIVE'";
+        cmd.Parameters.AddWithValue("$id", documentId);
+        cmd.Parameters.AddWithValue("$content", content);
+        return Convert.ToInt32(cmd.ExecuteScalar() ?? 0) == 1;
+    }
+
     public bool DeleteDocument(long documentId, long? ownerLandlordId)
     {
         using var conn = OpenConnection();
@@ -737,7 +747,15 @@ public class RagVectorStore
     // Health probes must not create files, change journal mode or wait on long write locks.
     public (int ActiveDocuments, int ActiveChunks, int EmbeddedChunks) GetReadinessStats(string model)
     {
-        var settings = new SqliteConnectionStringBuilder(_connectionString) { Mode = SqliteOpenMode.ReadOnly, DefaultTimeout = 1 };
+        // A pooled read-only connection in SQLite shared cache can make subsequent
+        // chat-history writes fail with SQLITE_READONLY. Keep health probes isolated.
+        var settings = new SqliteConnectionStringBuilder(_connectionString)
+        {
+            Mode = SqliteOpenMode.ReadOnly,
+            Cache = SqliteCacheMode.Private,
+            Pooling = false,
+            DefaultTimeout = 1
+        };
         using var connection = new SqliteConnection(settings.ToString());
         connection.Open();
         using var command = connection.CreateCommand();
@@ -753,6 +771,46 @@ public class RagVectorStore
         using var reader = command.ExecuteReader();
         reader.Read();
         return (reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2));
+    }
+
+    public List<(long Id, string Content)> GetChunksNeedingEmbedding(string model, int limit)
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT c.Id, c.Content FROM KnowledgeChunks c
+            JOIN KnowledgeDocuments d ON d.Id = c.DocumentId
+            WHERE c.IsActive = 1 AND d.Status = 'ACTIVE'
+              AND NOT (c.EmbeddingModel = $model AND c.EmbeddingDimension > 0
+                       AND length(c.EmbeddingBlob) = c.EmbeddingDimension * 4)
+            ORDER BY c.Id LIMIT $limit;
+            """;
+        cmd.Parameters.AddWithValue("$model", model);
+        cmd.Parameters.AddWithValue("$limit", limit);
+        using var reader = cmd.ExecuteReader();
+        var chunks = new List<(long, string)>();
+        while (reader.Read()) chunks.Add((reader.GetInt64(0), reader.GetString(1)));
+        return chunks;
+    }
+
+    public void UpdateChunkEmbedding(long chunkId, string model, float[] vector)
+    {
+        if (vector.Length == 0) throw new ArgumentException("Embedding cannot be empty.", nameof(vector));
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE KnowledgeChunks SET EmbeddingModel = $model, EmbeddingDimension = $dimension,
+                EmbeddingBlob = $blob, EmbeddedAt = $at
+            WHERE Id = $id AND IsActive = 1
+              AND EXISTS (SELECT 1 FROM KnowledgeDocuments d
+                          WHERE d.Id = KnowledgeChunks.DocumentId AND d.Status = 'ACTIVE');
+            """;
+        cmd.Parameters.AddWithValue("$model", model);
+        cmd.Parameters.AddWithValue("$dimension", vector.Length);
+        cmd.Parameters.AddWithValue("$blob", ToBytes(vector));
+        cmd.Parameters.AddWithValue("$at", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+        cmd.Parameters.AddWithValue("$id", chunkId);
+        cmd.ExecuteNonQuery();
     }
 
     public RagStatsSummary GetStats(long? landlordIdFilter, string configuredEmbeddingModel)

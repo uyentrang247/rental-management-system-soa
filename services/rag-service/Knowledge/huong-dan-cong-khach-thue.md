@@ -37,3 +37,9 @@ Mở **Hồ sơ cá nhân** ở cuối menu để xem thông tin tài khoản.
 
 ## FAQ-12 Tìm phòng trống
 Mở **Bản đồ tìm phòng** trên cổng công khai để xem các phòng đang được đăng. Dùng bộ lọc trên bản đồ để tra cứu phòng phù hợp; tình trạng trống cần được xác nhận lại trước khi thuê.
+
+## FAQ-13 Chỉ số điện nước và hóa đơn hằng tháng
+Chủ trọ ghi chỉ số điện, nước theo kỳ cho phòng có hợp đồng đang hiệu lực. Sau khi ghi chỉ số, chủ trọ lập và phát hành hóa đơn cho kỳ đó. Khách thuê xem số tiền và tình trạng thanh toán ở **Hóa đơn & Quét mã VietQR**. Đơn giá điện, nước và số tiền phải trả cần đối chiếu trên hợp đồng, bảng giá được chủ trọ xác nhận và hóa đơn thực tế; hướng dẫn này không quy định một mức giá cố định.
+
+## FAQ-14 Quên mật khẩu
+Tại trang **Đăng nhập**, chọn **Quên mật khẩu?** và làm theo hướng dẫn gửi đến email của tài khoản. Nếu không nhận được thư, kiểm tra hộp thư rác và xác nhận địa chỉ email đã đăng ký với người quản lý nhà trọ.

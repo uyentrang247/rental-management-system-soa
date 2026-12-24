@@ -148,6 +148,25 @@ public class ComprehensiveRagScenarioTests : IDisposable
     }
 
     [Fact]
+    public async Task ClearGateQuestionAfterPriceQuestionUsesCurrentPolicyEvidence()
+    {
+        const string session = "gate-after-tariff";
+        _store.SaveChatMessage(session, 3, 2, 1, "Giá điện bao nhiêu?", null,
+            "POLICY_QUERY", "Giá điện theo nội quy.", [], 1, true, 1);
+        var (rawEvidence, _) = await _retriever.RetrieveAsync("mấy giờ đóng cổng", 2, 1, topK: 4);
+        Assert.Contains(rawEvidence, result => result.Chunk.ArticleNumber == "Điều 2");
+        Assert.True(EvidenceCoverage.Covers("mấy giờ đóng cổng", rawEvidence));
+        using var http = new HttpClient(new StubHandler(_ =>
+            throw new InvalidOperationException("An exact gate rule must not call the LLM.")))
+        { BaseAddress = new Uri("http://ollama.test") };
+
+        var controller = BuildController(new OllamaClient(http, new ConfigurationBuilder().Build()));
+        var result = await controller.Ask(new QuestionRequest("mấy giờ đóng cổng", session), default);
+        Assert.Contains("23h30", result.Value!.Data!.Answer);
+        Assert.Contains(result.Value.Data.Sources, source => source.Id == "Điều 2");
+    }
+
+    [Fact]
     public async Task CustomLandlordImportedPolicyIsImmediatelyAnswerable()
     {
         await _ingestion.IngestTextAsync(

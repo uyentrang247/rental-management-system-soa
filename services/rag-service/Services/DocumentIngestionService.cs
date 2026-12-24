@@ -12,6 +12,23 @@ public class DocumentIngestionService(
     private int MaxTokens => configuration.GetValue("Rag:ChunkMaxTokens", 320);
     private double OverlapRatio => configuration.GetValue("Rag:ChunkOverlapRatio", 0.15);
 
+    public async Task<int> BackfillMissingEmbeddingsAsync(CancellationToken cancellationToken = default)
+    {
+        var chunks = store.GetChunksNeedingEmbedding(embeddingClient.ModelName, 64);
+        var updated = 0;
+        foreach (var batch in chunks.Chunk(8))
+        {
+            var vectors = await embeddingClient.EmbedBatchAsync(batch.Select(c => c.Content).ToList(), cancellationToken);
+            for (var i = 0; i < batch.Length && i < vectors.Count; i++)
+            {
+                if (vectors[i] is not { Length: > 0 } vector) continue;
+                store.UpdateChunkEmbedding(batch[i].Id, embeddingClient.ModelName, vector);
+                updated++;
+            }
+        }
+        return updated;
+    }
+
     public async Task<KnowledgeDocument> IngestTextAsync(
         long landlordId,
         long? branchId,
@@ -86,7 +103,11 @@ public class DocumentIngestionService(
             d.FileName == file && d.LandlordId == owner && d.BranchId == branch);
 
         var faqPath = Path.Combine(knowledgeDir, "huong-dan-cong-khach-thue.md");
-        if (File.Exists(faqPath) && !Exists("huong-dan-cong-khach-thue.md", 0, null))
+        var currentFaq = active.FirstOrDefault(d => d.FileName == "huong-dan-cong-khach-thue.md" &&
+            d.LandlordId == 0 && d.BranchId is null && d.CreatedBy == "system" && d.AccessScope == "SYSTEM_PUBLIC");
+        var faqContent = File.Exists(faqPath) ? DocumentExtractor.CleanText(await File.ReadAllTextAsync(faqPath, cancellationToken)) : null;
+        if (faqContent is not null && (currentFaq is null && !Exists("huong-dan-cong-khach-thue.md", 0, null) ||
+            currentFaq is not null && !store.HasDocumentContent(currentFaq.Id, faqContent)))
         {
             await IngestTextAsync(
                 landlordId: 0,
@@ -94,7 +115,7 @@ public class DocumentIngestionService(
                 title: "Hướng dẫn sử dụng Cổng Khách Thuê (FAQ)",
                 category: "HUONG_DAN_HE_THONG",
                 fileName: "huong-dan-cong-khach-thue.md",
-                content: await File.ReadAllTextAsync(faqPath, cancellationToken),
+                content: faqContent,
                 accessScope: "SYSTEM_PUBLIC",
                 createdBy: "system",
                 effectiveDate: "2026-01-01",
