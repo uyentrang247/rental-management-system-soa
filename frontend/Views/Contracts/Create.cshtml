@@ -2,79 +2,108 @@
 @{
     ViewData["Title"] = "Lập Hợp Đồng Mới";
     var tenants = ViewBag.Tenants as List<RentalManagement.Frontend.Models.TenantViewModel> ?? new();
-    var rooms = ViewBag.Rooms as List<RentalManagement.Frontend.Models.RoomItemViewModel> ?? new();
+    var availableRooms = ViewBag.AvailableRooms as List<RentalManagement.Frontend.Models.RoomItemViewModel> ?? new();
 }
 
 <div class="portal-page-header">
-    <div><h2>Lập hợp đồng thuê phòng</h2><p>Chọn khách thuê, phòng và các điều khoản trước khi tạo bản nháp.</p></div>
+    <div>
+        <h2>Lập hợp đồng thuê phòng mới</h2>
+        <p>Chọn khách thuê đại diện và phòng đang trống — giá thuê và tiền cọc sẽ tự điền theo phòng đã chọn.</p>
+    </div>
+    <a asp-action="Index" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i>Quay lại danh sách
+    </a>
 </div>
+
 <div class="row justify-content-center">
-    <div class="col-lg-9 col-xl-8">
-        <div class="card shadow-sm">
-            <div class="card-header fw-bold">Thông tin hợp đồng</div>
-            <div class="card-body">
+    <div class="col-lg-9">
+        <div class="card portal-card shadow-sm">
+            <div class="card-header fw-semibold">Thông tin hợp đồng</div>
+            <div class="card-body p-4">
                 @if (ViewBag.Error != null)
                 {
-                <div class="alert alert-danger">@ViewBag.Error</div>
+                    <div class="alert alert-danger py-2 small">@ViewBag.Error</div>
                 }
                 <form asp-action="Create" method="post">
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
                             <label asp-for="TenantId" class="form-label fw-semibold">Khách thuê đại diện *</label>
                             <select asp-for="TenantId" class="form-select" required>
                                 <option value="">-- Chọn khách thuê --</option>
                                 @foreach (var t in tenants)
                                 {
-                                <option value="@t.Id">@t.FullName (@t.IdentityCard)</option>
+                                    <option value="@t.Id">@t.FullName (@t.IdentityCard)</option>
                                 }
                             </select>
                         </div>
-                        <div class="col-md-6 mb-3">
-                            <label asp-for="RoomId" class="form-label fw-semibold">Phòng trọ *</label>
-                            <select asp-for="RoomId" class="form-select" required>
-                                <option value="0">-- Chọn phòng trống --</option>
-                                @foreach (var room in rooms)
+                        <div class="col-md-6">
+                            <label asp-for="RoomId" class="form-label fw-semibold">Phòng trọ (Đang trống) *</label>
+                            <select asp-for="RoomId" id="contractRoomSelect" class="form-select" required>
+                                <option value="">-- Chọn phòng trống --</option>
+                                @foreach (var r in availableRooms)
                                 {
-                                    <option value="@room.Id">@room.RoomCode · @room.BranchName · Tầng @room.Floor (ID: @room.Id)</option>
+                                    <option value="@r.Id"
+                                            data-price="@((long)r.BasePrice)"
+                                            data-deposit="@((long)r.DepositAmount)">
+                                        @r.RoomCode - @r.Name · @r.BranchName (@r.BasePrice.ToString("N0") ₫)@(r.IsReserved ? " [Đang giữ chỗ]" : "")
+                                    </option>
                                 }
                             </select>
                             <span asp-validation-for="RoomId" class="text-danger small"></span>
-                            @if (rooms.Count == 0)
+                            @if (!availableRooms.Any())
                             {
-                                <div class="form-text">Chưa có phòng trống để lập hợp đồng. Hãy kiểm tra trạng thái phòng trong Quản lý phòng.</div>
+                                <div class="form-text text-danger">Hiện chưa có phòng trống nào để lập hợp đồng.</div>
                             }
                         </div>
                     </div>
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
                             <label asp-for="StartDate" class="form-label fw-semibold">Ngày bắt đầu *</label>
                             <input asp-for="StartDate" type="date" class="form-control" required />
                         </div>
-                        <div class="col-md-6 mb-3">
+                        <div class="col-md-6">
                             <label asp-for="EndDate" class="form-label fw-semibold">Ngày kết thúc *</label>
                             <input asp-for="EndDate" type="date" class="form-control" required />
                         </div>
                     </div>
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <label asp-for="MonthlyRent" class="form-label fw-semibold">Giá thuê hàng tháng (đ) *</label>
-                            <input asp-for="MonthlyRent" type="number" step="50000" class="form-control" required />
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label asp-for="MonthlyRent" class="form-label fw-semibold">Giá thuê hàng tháng (VNĐ) *</label>
+                            <input asp-for="MonthlyRent" id="contractMonthlyRent" type="number" step="50000" min="0" class="form-control" required />
                         </div>
-                        <div class="col-md-6 mb-3">
-                            <label asp-for="DepositAmount" class="form-label fw-semibold">Tiền cọc (đ) *</label>
-                            <input asp-for="DepositAmount" type="number" step="50000" class="form-control" required />
+                        <div class="col-md-6">
+                            <label asp-for="DepositAmount" class="form-label fw-semibold">Tiền cọc (VNĐ) *</label>
+                            <input asp-for="DepositAmount" id="contractDepositAmount" type="number" step="50000" min="0" class="form-control" required />
                         </div>
                     </div>
-                    <div class="mb-3">
-                        <label asp-for="Notes" class="form-label">Ghi chú điều khoản</label>
-                        <textarea asp-for="Notes" class="form-control" rows="2"></textarea>
+                    <div class="mb-4">
+                        <label asp-for="Notes" class="form-label fw-semibold">Ghi chú điều khoản</label>
+                        <textarea asp-for="Notes" class="form-control" rows="2" placeholder="VD: Bàn giao đầy đủ điều hòa, nóng lạnh, 2 chìa khóa..."></textarea>
                     </div>
                     <div class="d-flex justify-content-end gap-2">
-                        <a asp-action="Index" class="btn btn-secondary">Quay lại</a>
-                        <button type="submit" class="btn btn-primary">Tạo Hợp Đồng</button>
+                        <a asp-action="Index" class="btn btn-outline-secondary">Hủy</a>
+                        <button type="submit" class="btn btn-primary px-4">Tạo hợp đồng nháp</button>
                     </div>
                 </form>
             </div>
         </div>
     </div>
 </div>
+@section Scripts {
+<script>
+    (function () {
+        const select = document.getElementById('contractRoomSelect');
+        const rentInput = document.getElementById('contractMonthlyRent');
+        const depositInput = document.getElementById('contractDepositAmount');
+        if (!select) return;
+        select.addEventListener('change', function () {
+            const opt = select.options[select.selectedIndex];
+            if (!opt || !opt.value) return;
+            const price = opt.getAttribute('data-price');
+            const deposit = opt.getAttribute('data-deposit');
+            if (price && rentInput) rentInput.value = price;
+            if (deposit && depositInput) depositInput.value = deposit;
+        });
+    })();
+</script>
+}

@@ -86,12 +86,12 @@ public class ContractsController : Controller
 
     private async Task LoadCreateOptionsAsync()
     {
-        var tenantsRes = await _apiClient.GetFromJsonAsync<ApiResponse<List<TenantViewModel>>>("/api/tenants");
-        ViewBag.Tenants = tenantsRes?.Data ?? new List<TenantViewModel>();
-
-        var roomsRes = await _apiClient.GetFromJsonAsync<ApiResponseDto<RoomGridSummaryViewModel>>("/api/rooms?status=AVAILABLE");
-        ViewBag.Rooms = roomsRes?.Success == true
-            ? roomsRes.Data?.Rooms.Where(room => !room.IsReserved).ToList() ?? new List<RoomItemViewModel>()
+        var tenantsTask = _apiClient.GetFromJsonAsync<ApiResponse<List<TenantViewModel>>>("/api/tenants");
+        var roomsTask = _apiClient.GetFromJsonAsync<ApiResponseDto<RoomGridSummaryViewModel>>("/api/rooms?status=AVAILABLE");
+        await Task.WhenAll(tenantsTask, roomsTask);
+        ViewBag.Tenants = tenantsTask.Result?.Data ?? new List<TenantViewModel>();
+        ViewBag.AvailableRooms = roomsTask.Result?.Success == true
+            ? roomsTask.Result.Data?.Rooms ?? new List<RoomItemViewModel>()
             : new List<RoomItemViewModel>();
     }
 
