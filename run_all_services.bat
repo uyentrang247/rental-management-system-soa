@@ -15,7 +15,7 @@ call :launch "Contract Service" "services\contract-service" 5003
 call :launch "Billing Service" "services\billing-service" 5004
 call :launch "Commerce Service" "services\commerce-service" 5005
 call :launch "RAG Service" "services\rag-service" 5006
-call :launch "Frontend Web Portal" "frontend" 5000
+call :launch "Frontend Web Portal" "frontend" 5000 watch
 
 echo.
 echo Dang kiem tra 7 thanh phan...
@@ -38,8 +38,13 @@ if not exist "%~2\*.csproj" (
 powershell -NoProfile -Command "if (Get-NetTCPConnection -State Listen -LocalPort %~3 -ErrorAction SilentlyContinue) { exit 0 }; exit 1"
 if not errorlevel 1 (
     echo [DANG CHAY] %~1 - cong %~3
+    if "%~4"=="watch" echo   Neu frontend hien tai chay bang dotnet run, hay dong cua so do roi mo lai file BAT de bat Hot Reload.
     exit /b 0
 )
 echo [KHOI DONG] %~1 - cong %~3
-start "%~1" /D "%CD%\%~2" "%ComSpec%" /d /k dotnet run
+if "%~4"=="watch" (
+    start "%~1 - Hot Reload" /D "%CD%\%~2" "%ComSpec%" /d /k dotnet watch run
+) else (
+    start "%~1" /D "%CD%\%~2" "%ComSpec%" /d /k dotnet run
+)
 exit /b %ERRORLEVEL%

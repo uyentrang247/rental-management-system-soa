@@ -198,8 +198,8 @@ public class BillingController : Controller
         SendActionAsync(c => c.PostAsJsonAsync("/api/payments/simulate-webhook", new { invoiceId, amount, transactionId }), "Mô phỏng webhook thất bại.", nameof(Invoices));
 
     [HttpPost, ValidateAntiForgeryToken]
-    public Task<IActionResult> SendReminder(long invoiceId, string? recipientEmail, string? customNote) =>
-        SendActionAsync(c => c.PostAsJsonAsync($"/api/invoices/{invoiceId}/remind", new { recipientEmail, customNote }), "Gửi nhắc nợ thất bại.", nameof(Invoices));
+    public Task<IActionResult> SendReminder(long invoiceId, string recipientMode, string? recipientEmail, string? customNote) =>
+        SendActionAsync(c => c.PostAsJsonAsync($"/api/invoices/{invoiceId}/remind", new { recipientMode, recipientEmail, customNote }), "Gửi nhắc nợ thất bại.", nameof(Invoices));
 
     [HttpPost, ValidateAntiForgeryToken]
     public Task<IActionResult> SaveBankAccount(string bankId, string accountNo, string accountName) =>

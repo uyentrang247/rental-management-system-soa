@@ -19,6 +19,12 @@
                 <button type="submit" class="btn btn-primary">Ký & Kích Hoạt Hợp Đồng</button>
             </form>
         }
+        @if (Context.Session.GetString("Role") == "LANDLORD" && Model.Status == "DRAFT")
+        {
+            <form asp-action="CancelDraft" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Hủy bản nháp hợp đồng này? Hợp đồng sẽ được giữ trong lịch sử.');">
+                <button type="submit" class="btn btn-outline-danger">Hủy bản nháp</button>
+            </form>
+        }
         @if (Context.Session.GetString("Role") == "LANDLORD" && Model.Status == "ACTIVE")
         {
             <a class="btn btn-outline-danger" asp-action="Terminate" asp-route-id="@Model.Id">Thanh lý hợp đồng</a>

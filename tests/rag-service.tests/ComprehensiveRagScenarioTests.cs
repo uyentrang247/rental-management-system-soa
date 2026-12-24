@@ -44,9 +44,9 @@ public class ComprehensiveRagScenarioTests : IDisposable
 
     private async Task SeedDefault()
     {
-        var faq = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Knowledge", "faq-demo.md"));
+        var faq = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Knowledge", "huong-dan-cong-khach-thue.md"));
         var policy = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Knowledge", "noi-quy-nha-tro-mau.md"));
-        await _ingestion.IngestTextAsync(0, null, "FAQ Cổng Cư Dân", "HUONG_DAN_HE_THONG", "faq-demo.md", faq, "SYSTEM_PUBLIC", "system");
+        await _ingestion.IngestTextAsync(0, null, "FAQ Cổng Cư Dân", "HUONG_DAN_HE_THONG", "huong-dan-cong-khach-thue.md", faq, "SYSTEM_PUBLIC", "system");
         await _ingestion.IngestTextAsync(0, null, "Nội quy & Chính sách 2026", "NOI_QUY", "noi-quy-nha-tro-mau.md", policy, "SYSTEM_PUBLIC", "system");
     }
 

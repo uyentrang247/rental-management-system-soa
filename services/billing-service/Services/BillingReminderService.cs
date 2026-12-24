@@ -58,13 +58,21 @@ public class BillingReminderService : IBillingReminderService
         if (inv.Status == InvoiceStatuses.Paid || inv.RemainingAmount <= 0)
             return ApiResponse<InvoiceReminderLogDto>.Fail("Hóa đơn này đã thanh toán đủ, không cần gửi nhắc nợ.", 400);
 
-        // Lấy email: ưu tiên email nhập trên form nhắc nợ -> tự kéo email khách từ Contract Service
-        var recipientEmail = !string.IsNullOrWhiteSpace(request?.RecipientEmail)
-            ? request.RecipientEmail.Trim()
-            : await _externalClient.GetTenantEmailByContractAsync(inv.ContractId);
+        var contractEmail = await _externalClient.GetTenantEmailByContractAsync(inv.ContractId);
+        var suppliedEmail = request?.RecipientEmail?.Trim();
+        var alternate = string.Equals(request?.RecipientMode, "OTHER", StringComparison.OrdinalIgnoreCase);
+        if (request?.RecipientMode is not (null or "CONTRACT" or "OTHER"))
+            return ApiResponse<InvoiceReminderLogDto>.Fail("Cách chọn email người nhận không hợp lệ.", 400);
+        if (!alternate && !string.IsNullOrWhiteSpace(suppliedEmail))
+            return ApiResponse<InvoiceReminderLogDto>.Fail("Hãy chọn 'Nhập email khác' trước khi thay đổi người nhận.", 400);
+        var recipientEmail = alternate ? suppliedEmail : contractEmail?.Trim();
 
         if (string.IsNullOrWhiteSpace(recipientEmail))
-            return ApiResponse<InvoiceReminderLogDto>.Fail("Khách thuê chưa có email trên hợp đồng. Vui lòng nhập địa chỉ email nhận nhắc nợ.", 400);
+            return ApiResponse<InvoiceReminderLogDto>.Fail(alternate
+                ? "Vui lòng nhập email người nhận khác."
+                : "Hợp đồng chưa có email khách thuê. Hãy chọn 'Nhập email khác' và nhập địa chỉ nhận thư.", 400);
+        if (!MailAddress.TryCreate(recipientEmail, out var parsedEmail) || parsedEmail.Address != recipientEmail)
+            return ApiResponse<InvoiceReminderLogDto>.Fail("Email người nhận không hợp lệ.", 400);
 
         var isOverdue = DateTime.UtcNow > inv.DueDate;
         var subject = isOverdue
@@ -129,7 +137,7 @@ public class BillingReminderService : IBillingReminderService
         {
             // Fallback khi chạy trên máy chưa cấu hình SMTP (VD: unit test hoặc máy teammate)
             log.DeliveryMode = "OUTBOX_LOG";
-            log.Status = "SENT";
+            log.Status = "DRAFT";
             message = $"Đã tạo thông báo nhắc nợ gửi tới {recipientEmail} (lưu Nhật ký vì chưa cấu hình SMTP).";
         }
 

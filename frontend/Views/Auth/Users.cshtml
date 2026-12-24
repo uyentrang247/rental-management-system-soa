@@ -25,9 +25,10 @@
     <div class="alert alert-danger">@ViewBag.ErrorMessage</div>
 }
 
+<p class="portal-table-hint small text-muted mb-2">Vuốt ngang để xem đầy đủ tài khoản.</p>
 <div class="card shadow-sm">
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-hover align-middle mb-0 portal-wide-table">
             <thead>
                 <tr>
                     <th>ID</th>
@@ -84,16 +85,23 @@
                                 <form asp-action="ToggleStatus" method="post" class="d-inline">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="id" value="@user.Id" />
-                                    <input type="hidden" name="isActive" value="@(!user.IsActive)" />
                                     @if (user.IsActive)
                                     {
-                                        <button type="submit" class="btn btn-outline-danger btn-sm">Khóa</button>
+                                        <button type="submit" name="isActive" value="false" class="btn btn-outline-danger btn-sm">Khóa</button>
                                     }
                                     else
                                     {
-                                        <button type="submit" class="btn btn-outline-success btn-sm">Mở khóa</button>
+                                        <button type="submit" name="isActive" value="true" class="btn btn-outline-success btn-sm">Mở khóa</button>
                                     }
                                 </form>
+                                @if (actorRole == "ADMIN" && !user.IsActive && (user.Role is "TENANT" or "LANDLORD"))
+                                {
+                                    <form asp-action="DeleteUser" method="post" class="d-inline" onsubmit="return confirm('Xóa tài khoản này? Hệ thống sẽ kiểm tra các liên kết trước khi xóa.');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@user.Id" />
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Xóa</button>
+                                    </form>
+                                }
                             </td>
                         </tr>
                     }
@@ -114,11 +122,11 @@
             <h6 class="mb-0 fw-semibold">
                 <i class="bi bi-envelope-check me-1"></i> Nhật Ký Gửi Email Thông Tin Tài Khoản
             </h6>
-            <small class="text-muted">Tự động gửi qua SMTP khi cấu hình máy chủ mail, hoặc lưu tại đây khi chạy thử cục bộ.</small>
+            <small class="text-muted">Email cấp tài khoản hướng dẫn người nhận tự thiết lập mật khẩu; nhật ký không lưu mật khẩu.</small>
         </div>
     </div>
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 small">
+        <table class="table table-hover align-middle mb-0 small portal-wide-table">
             <thead>
                 <tr>
                     <th>Thời gian</th>

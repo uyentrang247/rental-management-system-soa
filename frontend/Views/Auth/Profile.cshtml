@@ -19,10 +19,13 @@
     };
 }
 
-<div class="row g-4">
+<div class="portal-page-header">
+    <div><h2>Hồ sơ cá nhân</h2><p>Xem thông tin tài khoản và cập nhật mật khẩu.</p></div>
+</div>
+<div class="row g-3">
     <!-- Cột trái: Thẻ tóm tắt thông tin tài khoản -->
     <div class="col-lg-5">
-        <div class="card border shadow-sm rounded-2">
+        <div class="card border shadow-sm">
             <div class="card-body p-4 border-bottom bg-white">
                 <h5 class="fw-bold mb-1 text-dark">@(user?.FullName ?? "Người dùng")</h5>
                 <p class="text-muted small mb-3">&#64;@(user?.Username ?? "username")</p>
@@ -47,7 +50,7 @@
                     </div>
                     <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center border-bottom">
                         <span class="text-muted">Địa chỉ Email</span>
-                        <span class="text-dark text-truncate ms-2" style="max-width: 200px;">@(user?.Email ?? "Chưa cập nhật")</span>
+                        <span class="text-dark portal-profile-value ms-2">@(user?.Email ?? "Chưa cập nhật")</span>
                     </div>
                     <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center border-bottom">
                         <span class="text-muted">Số điện thoại</span>
@@ -58,21 +61,19 @@
                         <span class="text-dark text-end">@roleName</span>
                     </div>
                     <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center">
-                        <span class="text-muted">Cơ chế bảo mật</span>
-                        <span class="text-muted">BCrypt + JWT SOA</span>
+                        <span class="text-muted">Bảo mật</span>
+                        <span class="text-muted">Mật khẩu và phiên đăng nhập</span>
                     </div>
                 </div>
 
-                <div class="bg-light p-3 rounded-2 mt-3 text-muted small">
-                    Tài khoản được bảo vệ bởi phiên làm việc JWT phân quyền RBAC. Mọi lượt đăng nhập đều được xác thực và kiểm soát trạng thái tự động.
-                </div>
+                <div class="bg-light p-3 rounded-2 mt-3 text-muted small">Bạn có thể đổi mật khẩu ở phần bên cạnh để bảo vệ tài khoản.</div>
             </div>
         </div>
     </div>
 
     <!-- Cột phải: Form Đổi mật khẩu bảo mật -->
     <div class="col-lg-7">
-        <div class="card border shadow-sm rounded-2">
+        <div class="card border shadow-sm">
             <div class="card-header bg-white border-bottom p-4">
                 <h6 class="fw-bold mb-1 text-dark">Đổi Mật Khẩu</h6>
                 <small class="text-muted">Cập nhật mật khẩu định kỳ để bảo vệ an toàn cho tài khoản của bạn.</small>

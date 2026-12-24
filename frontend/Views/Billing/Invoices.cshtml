@@ -16,7 +16,7 @@
 <div class="portal-page-header">
     <div>
         <h2>Hóa đơn &amp; Thanh toán VietQR</h2>
-        <p>@(isManager ? "Phát hành hóa đơn định kỳ, cộng phí sửa chữa, VietQR đa chủ trọ & Webhook tự gạch nợ." : "Xem chi tiết tiền phòng, chỉ số điện nước hàng tháng và quét mã VietQR thanh toán.")</p>
+        <p>@(isManager ? "Phát hành hóa đơn định kỳ, theo dõi thanh toán và đối soát công nợ." : "Xem số tiền cần thanh toán, lịch sử hóa đơn và mã VietQR nếu có.")</p>
     </div>
     @if (isManager)
     {
@@ -234,7 +234,7 @@
                                 <td class="text-end fw-semibold text-danger">@log.RemainingAmount.ToString("N0") đ</td>
                                 <td class="text-nowrap">
                                     <span class="badge bg-light text-dark border me-1">@log.DeliveryMode</span>
-                                    <span class="badge @(log.Status == "SENT" ? "bg-success" : "bg-danger")">@log.Status</span>
+                                    <span class="badge @(log.Status == "SENT" ? "bg-success" : log.Status == "DRAFT" ? "bg-secondary" : "bg-danger")">@(log.Status == "SENT" ? "Đã gửi" : log.Status == "DRAFT" ? "Chỉ lưu local" : "Gửi lỗi")</span>
                                 </td>
                             </tr>
                         }

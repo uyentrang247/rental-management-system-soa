@@ -55,28 +55,19 @@ public class ContractsController : Controller
         return View(result?.Data ?? new List<ContractViewModel>());
     }
 
-    private async Task LoadCreateFormOptionsAsync()
-    {
-        var tenantsTask = _apiClient.GetFromJsonAsync<ApiResponse<List<TenantViewModel>>>("/api/tenants");
-        var roomsTask = _apiClient.GetFromJsonAsync<ApiResponse<RoomGridSummaryViewModel>>("/api/rooms?status=AVAILABLE");
-        await Task.WhenAll(tenantsTask, roomsTask);
-        ViewBag.Tenants = tenantsTask.Result?.Data ?? new List<TenantViewModel>();
-        ViewBag.AvailableRooms = roomsTask.Result?.Data?.Rooms ?? new List<RoomItemViewModel>();
-    }
-
     [HttpGet]
     public async Task<IActionResult> Create()
     {
-        await LoadCreateFormOptionsAsync();
+        await LoadCreateOptionsAsync();
         return View(new CreateContractRequest());
     }
 
     [HttpPost]
     public async Task<IActionResult> Create(CreateContractRequest model)
     {
+        await LoadCreateOptionsAsync();
         if (!ModelState.IsValid)
         {
-            await LoadCreateFormOptionsAsync();
             return View(model);
         }
 
@@ -90,8 +81,18 @@ public class ContractsController : Controller
         }
 
         ViewBag.Error = apiRes?.Message ?? "Tạo hợp đồng thất bại.";
-        await LoadCreateFormOptionsAsync();
         return View(model);
+    }
+
+    private async Task LoadCreateOptionsAsync()
+    {
+        var tenantsTask = _apiClient.GetFromJsonAsync<ApiResponse<List<TenantViewModel>>>("/api/tenants");
+        var roomsTask = _apiClient.GetFromJsonAsync<ApiResponseDto<RoomGridSummaryViewModel>>("/api/rooms?status=AVAILABLE");
+        await Task.WhenAll(tenantsTask, roomsTask);
+        ViewBag.Tenants = tenantsTask.Result?.Data ?? new List<TenantViewModel>();
+        ViewBag.AvailableRooms = roomsTask.Result?.Success == true
+            ? roomsTask.Result.Data?.Rooms ?? new List<RoomItemViewModel>()
+            : new List<RoomItemViewModel>();
     }
 
     public async Task<IActionResult> Details(int id)
@@ -226,14 +227,27 @@ public class ContractsController : Controller
     }
 
     [HttpPost]
+    public async Task<IActionResult> CancelDraft(int id)
+    {
+        if (HttpContext.Session.GetString("Role") != "LANDLORD")
+            return RedirectToAction("AccessDenied", "Auth");
+        using var response = await _apiClient.PostAsync($"/api/contracts/{id}/cancel-draft", new { });
+        var result = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        TempData[response.IsSuccessStatusCode && result?.Success == true ? "Success" : "Error"] =
+            result?.Message ?? "Không thể hủy bản nháp hợp đồng.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost]
     public async Task<IActionResult> Recover(int id, string target)
     {
         if (HttpContext.Session.GetString("Role") != "ADMIN") return RedirectToAction("AccessDenied", "Auth");
         if (target is not ("ACTIVE" or "DRAFT")) return BadRequest();
         using var response = await _apiClient.PostAsync($"/api/contracts/{id}/recover?target={target}", new { });
+        var result = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
         TempData[response.IsSuccessStatusCode ? "Success" : "Error"] = response.IsSuccessStatusCode
             ? "Đã phục hồi trạng thái Room/Auth và hợp đồng."
-            : "Chưa phục hồi được. Vui lòng kiểm tra dịch vụ và thử lại.";
+            : result?.Message ?? "Chưa phục hồi được. Vui lòng kiểm tra dịch vụ và thử lại.";
         return RedirectToAction(nameof(Details), new { id });
     }
 

@@ -13,11 +13,11 @@ public record EmailDispatchResult(bool Sent, string DeliveryMode, string Message
 
 public interface IEmailService
 {
+    Task<EmailDispatchResult> SendSecurityCodeAsync(string toEmail, string subject, string content);
     Task<EmailDispatchResult> SendAccountCredentialsAsync(
         string? toEmail,
         string fullName,
         string username,
-        string rawPassword,
         string role,
         string reason,
         long? relatedUserId = null);
@@ -36,11 +36,39 @@ public class EmailService : IEmailService
         _logger = logger;
     }
 
+    public async Task<EmailDispatchResult> SendSecurityCodeAsync(string toEmail, string subject, string content)
+    {
+        var host = _config["Smtp:Host"];
+        var from = _config["Smtp:From"];
+        var user = _config["Smtp:User"];
+        var password = _config["Smtp:Password"];
+        if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(from) ||
+            string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(password))
+            return new EmailDispatchResult(false, "NOT_CONFIGURED", "Máy chủ email chưa được cấu hình.");
+
+        try
+        {
+            var port = int.TryParse(_config["Smtp:Port"], out var p) ? p : 587;
+            using var client = new SmtpClient(host, port)
+            {
+                EnableSsl = true,
+                Credentials = new NetworkCredential(user, password)
+            };
+            using var mail = new MailMessage(from, toEmail, subject, content);
+            await client.SendMailAsync(mail);
+            return new EmailDispatchResult(true, "SMTP", "Đã gửi email xác thực.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không gửi được email bảo mật tới {Email}.", toEmail);
+            return new EmailDispatchResult(false, "SMTP_FAILED", "Không gửi được email xác thực.");
+        }
+    }
+
     public async Task<EmailDispatchResult> SendAccountCredentialsAsync(
         string? toEmail,
         string fullName,
         string username,
-        string rawPassword,
         string role,
         string reason,
         long? relatedUserId = null)
@@ -57,16 +85,16 @@ public class EmailService : IEmailService
             _ => "Khách thuê trọ"
         };
 
-        var loginUrl = _config["FrontendUrl"] ?? "http://localhost:5001";
-        var subject = "[Quản Lý Nhà Trọ] Thông tin tài khoản đăng nhập hệ thống";
+        var loginUrl = _config["FrontendUrl"] ?? "http://localhost:5000";
+        var subject = "[Quản lý nhà trọ] Thông tin tài khoản đăng nhập hệ thống";
         var content =
             $"Xin chào {fullName},\n" +
             $"{reason}\n\n" +
             $"- Vai trò: {roleName}\n" +
             $"- Tên đăng nhập: {username}\n" +
-            $"- Mật khẩu khởi tạo: {rawPassword}\n" +
-            $"- Đường dẫn đăng nhập: {loginUrl}\n\n" +
-            "Vui lòng đăng nhập và đổi mật khẩu tại mục Hồ sơ cá nhân sau lần truy cập đầu tiên.";
+            $"- Đường dẫn đăng nhập: {loginUrl}\n" +
+            $"- Thiết lập mật khẩu: {loginUrl.TrimEnd('/')}/Auth/ForgotPassword\n\n" +
+            "Vui lòng dùng email này để nhận mã và tự thiết lập mật khẩu trước lần đăng nhập đầu tiên.";
 
         var smtpHost = _config["Smtp:Host"];
         var smtpFrom = _config["Smtp:From"];

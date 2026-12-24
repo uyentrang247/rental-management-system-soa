@@ -214,7 +214,7 @@ public class InvoiceBillingAndReminderTests : IDisposable
         await meter.RecordMeterReadingAsync(new CreateMeterReadingRequest { RoomId = 10, RoomCode = "A10", BillingMonth = 12, BillingYear = 2026, ElectricityNew = 10, WaterNew = 1 }, 2);
         await meter.RecordMeterReadingAsync(new CreateMeterReadingRequest { RoomId = 20, RoomCode = "B20", BillingMonth = 12, BillingYear = 2026, ElectricityNew = 10, WaterNew = 1 }, 4);
 
-        var extA = new StubExternalClient { LandlordId = 2, TenantUserId = 3 };
+        var extA = new StubExternalClient { LandlordId = 2, TenantUserId = 3, TenantEmail = "demo@gmail.com" };
         var extB = new StubExternalClient { LandlordId = 4, TenantUserId = 6 };
         var invSvcA = new InvoiceService(_db, _vietQrService, extA);
         var invSvcB = new InvoiceService(_db, _vietQrService, extB);
@@ -242,11 +242,19 @@ public class InvoiceBillingAndReminderTests : IDisposable
         // Nhắc nợ: Chủ trọ B bị chặn 403 trên hóa đơn A; Chủ trọ A gửi thành công & chỉ thấy log của mình
         var remSvc = new BillingReminderService(_db, invSvcA, extA, _config, NullLogger<BillingReminderService>.Instance);
         Assert.Equal(403, (await remSvc.SendReminderAsync(invA.Id, null, 4, UserRoles.Landlord)).StatusCode);
-        var sent = await remSvc.SendReminderAsync(invA.Id, new SendInvoiceReminderRequest { RecipientEmail = "demo@gmail.com" }, 2, UserRoles.Landlord);
+        Assert.Equal(400, (await remSvc.SendReminderAsync(invA.Id, new SendInvoiceReminderRequest { RecipientEmail = "other@example.com" }, 2, UserRoles.Landlord)).StatusCode);
+        var sent = await remSvc.SendReminderAsync(invA.Id, new SendInvoiceReminderRequest(), 2, UserRoles.Landlord);
         Assert.True(sent.Success);
         Assert.Equal("OUTBOX_LOG", sent.Data!.DeliveryMode);
+        Assert.Equal("DRAFT", sent.Data.Status);
+        Assert.Contains("img.vietqr.io", (await _db.InvoiceReminderLogs.SingleAsync()).Content);
         Assert.Single((await remSvc.GetReminderLogsAsync(2, UserRoles.Landlord)).Data!);
         Assert.Empty((await remSvc.GetReminderLogsAsync(4, UserRoles.Landlord)).Data!);
         Assert.Single((await remSvc.GetReminderLogsAsync(1, UserRoles.Admin)).Data!);
+        var alternate = await remSvc.SendReminderAsync(invA.Id,
+            new SendInvoiceReminderRequest { RecipientMode = "OTHER", RecipientEmail = "other@example.com" },
+            2, UserRoles.Landlord);
+        Assert.True(alternate.Success);
+        Assert.Equal("other@example.com", alternate.Data!.RecipientEmail);
     }
 }

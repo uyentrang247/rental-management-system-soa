@@ -3,10 +3,13 @@
     ViewData["Title"] = "Thêm Khách Thuê";
 }
 
+<div class="portal-page-header">
+    <div><h2>Thêm hồ sơ khách thuê</h2><p>Điền thông tin liên hệ để quản lý việc thuê phòng.</p></div>
+</div>
 <div class="row justify-content-center">
-    <div class="col-md-7">
+    <div class="col-lg-9 col-xl-8">
         <div class="card shadow-sm">
-            <div class="card-header bg-dark text-white fw-bold">Thêm Hồ Sơ Khách Thuê Mới</div>
+            <div class="card-header fw-bold">Thông tin khách thuê</div>
             <div class="card-body">
                 @if (!string.IsNullOrWhiteSpace(ViewBag.Error as string))
                 {

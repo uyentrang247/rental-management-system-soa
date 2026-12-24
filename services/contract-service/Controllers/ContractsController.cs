@@ -41,7 +41,13 @@ public class ContractsController : ControllerBase
         [FromQuery, System.ComponentModel.DataAnnotations.StringLength(ContractSearch.MaxLength)] string? search = null)
     {
         if (User.IsInRole("LANDLORD")) landlordId = UserId;
-        if (User.IsInRole("TENANT")) tenantUserId = UserId;
+        if (User.IsInRole("TENANT"))
+        {
+            tenantUserId = UserId;
+            status = status?.Equals("ACTIVE", StringComparison.OrdinalIgnoreCase) == true ? "ACTIVE"
+                : status?.Equals("TERMINATED", StringComparison.OrdinalIgnoreCase) == true ? "TERMINATED"
+                : "ACTIVE,TERMINATED";
+        }
         var result = await _contractService.GetContractsAsync(landlordId, tenantUserId, status,
             pageSize.HasValue ? (page - 1) * pageSize.Value : null, pageSize + 1, search);
         if (pageSize.HasValue && result.Data is not null)
@@ -80,6 +86,29 @@ public class ContractsController : ControllerBase
         if (!await CanAccessAsync(id)) return Forbid();
         var result = await _contractService.ActivateContractAsync(id);
         return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpPost("{id:long}/cancel-draft")]
+    [Authorize(Roles = "LANDLORD")]
+    public async Task<ActionResult<ApiResponse<object>>> CancelDraft(long id)
+    {
+        var contract = await _db.TenancyContracts.AsNoTracking()
+            .Where(c => c.Id == id)
+            .Select(c => new { c.LandlordId, c.Status })
+            .FirstOrDefaultAsync();
+        if (contract is null) return NotFound(ApiResponse<object>.Fail("Không tìm thấy hợp đồng.", 404));
+        if (contract.LandlordId != UserId) return Forbid();
+        if (contract.Status != "DRAFT")
+            return Conflict(ApiResponse<object>.Fail("Chỉ được hủy hợp đồng còn ở trạng thái bản nháp.", 409));
+
+        var updated = await _db.TenancyContracts
+            .Where(c => c.Id == id && c.LandlordId == UserId && c.Status == "DRAFT")
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(c => c.Status, "CANCELLED")
+                .SetProperty(c => c.UpdatedAt, DateTime.UtcNow));
+        return updated == 1
+            ? Ok(ApiResponse<object>.Ok(new { id, status = "CANCELLED" }, "Đã hủy bản nháp hợp đồng."))
+            : Conflict(ApiResponse<object>.Fail("Trạng thái hợp đồng đã thay đổi. Vui lòng tải lại trang.", 409));
     }
 
     [HttpPost("{id:long}/renew")]
@@ -209,6 +238,7 @@ public class ContractsController : ControllerBase
         var isLandlord = User.IsInRole("LANDLORD");
         return _db.TenancyContracts.AnyAsync(contract => contract.Id == id &&
             (isAdmin || (isLandlord && contract.LandlordId == userId) ||
-             (!isLandlord && contract.Tenant != null && contract.Tenant.UserId == userId)));
+             (!isLandlord && contract.Tenant != null && contract.Tenant.UserId == userId &&
+              (contract.Status == "ACTIVE" || contract.Status == "ENDED" || contract.Status == "TERMINATED"))));
     }
 }

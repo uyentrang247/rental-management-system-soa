@@ -12,6 +12,7 @@ public class User : BaseEntity
     public string? Phone { get; set; }
     public string Role { get; set; } = UserRoles.Tenant;
     public bool IsActive { get; set; } = true;
+    public string SecurityStamp { get; set; } = Guid.NewGuid().ToString("N");
 }
 
 public class RefreshToken : BaseEntity
@@ -23,6 +24,19 @@ public class RefreshToken : BaseEntity
 
     public bool IsExpired => DateTime.UtcNow >= ExpiryDate;
     public bool IsActive => !IsRevoked && !IsExpired;
+}
+
+public class AuthChallenge
+{
+    public long Id { get; set; }
+    public long UserId { get; set; }
+    public string Purpose { get; set; } = string.Empty;
+    public string ChallengeId { get; set; } = string.Empty;
+    public string TokenHash { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+    public DateTime ExpiresAt { get; set; }
+    public DateTime? UsedAt { get; set; }
+    public int FailedAttempts { get; set; }
 }
 
 public class EmailLog : BaseEntity
