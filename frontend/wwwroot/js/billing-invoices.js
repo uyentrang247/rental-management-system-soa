@@ -1,6 +1,21 @@
 ﻿(() => {
     const $ = id => document.getElementById(id);
     const showModal = id => new bootstrap.Modal($(id)).show();
+    const remindContract = $('remindUseContract');
+    const remindOther = $('remindUseOther');
+    const remindEmail = $('remindOtherEmail');
+    if (remindContract && remindOther && remindEmail) {
+        const syncRecipient = () => {
+            remindEmail.disabled = !remindOther.checked;
+            remindEmail.required = remindOther.checked;
+            if (!remindOther.checked) remindEmail.value = '';
+        };
+        remindContract.addEventListener('change', syncRecipient);
+        remindOther.addEventListener('change', syncRecipient);
+        $('remindForm').addEventListener('submit', event => {
+            if (remindOther.checked && !confirm(`Gửi thông tin hóa đơn đến ${remindEmail.value.trim()}?`)) event.preventDefault();
+        });
+    }
 
     const meterSelect = $('invMeterSelect');
     if (meterSelect) {
@@ -107,6 +122,13 @@
             showModal('simWebhookModal');
         },
         remind: (id, code, room, tenant, remainingText) => {
+            if (remindContract) {
+                remindContract.checked = true;
+                remindOther.checked = false;
+                remindEmail.value = '';
+                remindEmail.disabled = true;
+                remindEmail.required = false;
+            }
             $('remindInvoiceId').value = id;
             $('remindInvoiceCode').innerText = code;
             $('remindSummary').innerText = `Phòng ${room} • Khách thuê: ${tenant} • Còn nợ: ${remainingText} đ`;

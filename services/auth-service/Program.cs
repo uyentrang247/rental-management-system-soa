@@ -2,9 +2,11 @@ using System;
 using System.Linq;
 using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -57,13 +59,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 }
 
                 var db = context.HttpContext.RequestServices.GetRequiredService<AuthDbContext>();
-                var isActive = await db.Users
+                var user = await db.Users
                     .AsNoTracking()
-                    .AnyAsync(u => u.Id == userId && !u.IsDeleted && u.IsActive);
+                    .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted && u.IsActive);
 
-                if (!isActive)
+                if (user == null || string.IsNullOrEmpty(user.SecurityStamp) ||
+                    user.SecurityStamp != context.Principal?.FindFirstValue("securityStamp"))
                 {
-                    context.Fail("Tài khoản đã bị khóa hoặc không còn tồn tại.");
+                    context.Fail("Phiên đăng nhập đã hết hiệu lực hoặc tài khoản không còn hoạt động.");
                 }
             },
             OnChallenge = async context =>
@@ -91,6 +94,24 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddPolicy("AuthSensitive", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.OnRejected = async (context, _) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        await context.HttpContext.Response.WriteAsJsonAsync(ApiResponse<object>.Fail("Thử lại sau ít phút.", 429));
+    };
+});
 
 // 3. Controllers & Swagger UI với JWT Bearer
 builder.Services.AddControllers();
@@ -135,6 +156,7 @@ builder.Services.AddCors(options =>
 
 // 5. Đăng ký Services nghiệp vụ Auth
 builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<IAuthChallengeService, AuthChallengeService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 
@@ -145,6 +167,39 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
     db.Database.EnsureCreated();
+    // Existing SQLite databases predate the security-stamp column.
+    var connection = db.Database.GetDbConnection();
+    connection.Open();
+    bool hasSecurityStamp;
+    using (var command = connection.CreateCommand())
+    {
+        command.CommandText = "PRAGMA table_info(Users)";
+        using var reader = command.ExecuteReader();
+        hasSecurityStamp = false;
+        while (reader.Read())
+            if (reader.GetString(1) == "SecurityStamp") hasSecurityStamp = true;
+    }
+    connection.Close();
+    if (!hasSecurityStamp)
+        db.Database.ExecuteSqlRaw("ALTER TABLE Users ADD COLUMN SecurityStamp TEXT NOT NULL DEFAULT '';");
+    db.Database.ExecuteSqlRaw("UPDATE Users SET SecurityStamp = lower(hex(randomblob(16))) WHERE SecurityStamp = '';");
+    // EnsureCreated does not extend an existing SQLite schema.
+    db.Database.ExecuteSqlRaw("""
+        CREATE TABLE IF NOT EXISTS AuthChallenges (
+            Id INTEGER PRIMARY KEY AUTOINCREMENT,
+            UserId INTEGER NOT NULL,
+            Purpose TEXT NOT NULL,
+            ChallengeId TEXT NOT NULL,
+            TokenHash TEXT NOT NULL,
+            CreatedAt TEXT NOT NULL,
+            ExpiresAt TEXT NOT NULL,
+            UsedAt TEXT NULL,
+            FailedAttempts INTEGER NOT NULL DEFAULT 0
+        );
+        """);
+    db.Database.ExecuteSqlRaw("CREATE UNIQUE INDEX IF NOT EXISTS IX_AuthChallenges_ChallengeId ON AuthChallenges (ChallengeId);");
+    db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_AuthChallenges_UserId_Purpose_CreatedAt ON AuthChallenges (UserId, Purpose, CreatedAt);");
+    db.Database.ExecuteSqlRaw("DELETE FROM AuthChallenges WHERE ExpiresAt < {0};", DateTime.UtcNow.AddDays(-30));
 
     var seedUsers = new[]
     {
@@ -250,6 +305,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("AllowAll");
+app.UseRateLimiter();
 app.UseMiddleware<SoaRequestMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();

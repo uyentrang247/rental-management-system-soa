@@ -47,6 +47,17 @@ public class AuthController : Controller
 
             if (response.IsSuccessStatusCode && apiResult?.Success == true && apiResult.Data != null)
             {
+                if (apiResult.Data.RequiresOtp)
+                {
+                    if (string.IsNullOrWhiteSpace(apiResult.Data.ChallengeId))
+                    {
+                        ViewBag.ErrorMessage = "Không tạo được phiên xác thực. Vui lòng thử lại.";
+                        return View(model);
+                    }
+                    HttpContext.Session.SetString("LoginOtpChallengeId", apiResult.Data.ChallengeId);
+                    return RedirectToAction(nameof(VerifyOtp));
+                }
+                HttpContext.Session.Remove("LoginOtpChallengeId");
                 HttpContext.Session.SetString("AccessToken", apiResult.Data.AccessToken);
                 HttpContext.Session.SetString("Username", apiResult.Data.User.Username);
                 HttpContext.Session.SetString("FullName", apiResult.Data.User.FullName);
@@ -70,6 +81,104 @@ public class AuthController : Controller
             ViewBag.ErrorMessage = "Không thể kết nối đến máy chủ Backend API (:5000).";
         }
 
+        return View(model);
+    }
+
+    [HttpGet]
+    public IActionResult VerifyOtp()
+    {
+        if (string.IsNullOrEmpty(HttpContext.Session.GetString("LoginOtpChallengeId")))
+            return RedirectToAction(nameof(Login));
+        return View(new LoginOtpViewModel());
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> VerifyOtp(LoginOtpViewModel model)
+    {
+        var challengeId = HttpContext.Session.GetString("LoginOtpChallengeId");
+        if (string.IsNullOrEmpty(challengeId)) return RedirectToAction(nameof(Login));
+        if (!ModelState.IsValid) return View(model);
+        try
+        {
+            var response = await _apiClient.PostAsync("/api/auth/verify-login-otp", new { challengeId, model.Code });
+            var result = await response.Content.ReadFromJsonAsync<ApiResponse<AuthResponseViewModel>>();
+            if (response.IsSuccessStatusCode && result?.Success == true && result.Data != null && !string.IsNullOrEmpty(result.Data.AccessToken))
+            {
+                HttpContext.Session.Remove("LoginOtpChallengeId");
+                HttpContext.Session.SetString("AccessToken", result.Data.AccessToken);
+                HttpContext.Session.SetString("Username", result.Data.User.Username);
+                HttpContext.Session.SetString("FullName", result.Data.User.FullName);
+                HttpContext.Session.SetString("Role", result.Data.User.Role);
+                TempData["LoginSuccessMessage"] = "Đăng nhập thành công.";
+                return result.Data.User.Role == "TENANT"
+                    ? RedirectToAction("TenantHome", "Dashboard")
+                    : RedirectToAction("Index", "Dashboard");
+            }
+            ModelState.AddModelError(nameof(model.Code), result?.Message ?? "Mã không hợp lệ hoặc đã hết hạn.");
+        }
+        catch (Exception)
+        {
+            ModelState.AddModelError(string.Empty, "Không thể kết nối đến dịch vụ xác thực.");
+        }
+        return View(model);
+    }
+
+    [HttpGet]
+    public IActionResult ForgotPassword() => View(new ForgotPasswordViewModel());
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordViewModel model)
+    {
+        if (!ModelState.IsValid) return View(model);
+        try
+        {
+            var response = await _apiClient.PostAsync("/api/auth/forgot-password", model);
+            if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+            {
+                ModelState.AddModelError(string.Empty, "Bạn đã yêu cầu quá nhiều lần. Vui lòng thử lại sau ít phút.");
+                return View(model);
+            }
+            if (!response.IsSuccessStatusCode)
+            {
+                ModelState.AddModelError(string.Empty, "Chưa thể xử lý yêu cầu. Vui lòng thử lại sau.");
+                return View(model);
+            }
+            TempData["SuccessMessage"] = "Nếu email thuộc một tài khoản, mã đặt lại mật khẩu sẽ được gửi đến hộp thư đó.";
+            return RedirectToAction(nameof(ResetPassword));
+        }
+        catch (Exception)
+        {
+            ModelState.AddModelError(string.Empty, "Không thể kết nối đến dịch vụ xác thực.");
+            return View(model);
+        }
+    }
+
+    [HttpGet]
+    public IActionResult ResetPassword() => View(new ResetPasswordViewModel());
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResetPassword(ResetPasswordViewModel model)
+    {
+        if (!ModelState.IsValid) return View(model);
+        try
+        {
+            var response = await _apiClient.PostAsync("/api/auth/reset-password", new { model.Email, model.Code, model.NewPassword });
+            var result = await response.Content.ReadFromJsonAsync<ApiResponse<bool>>();
+            if (response.IsSuccessStatusCode && result?.Success == true)
+            {
+                HttpContext.Session.Clear();
+                TempData["SuccessMessage"] = "Đã đặt lại mật khẩu. Vui lòng đăng nhập.";
+                return RedirectToAction(nameof(Login));
+            }
+            ModelState.AddModelError(nameof(model.Code), result?.Message ?? "Mã không hợp lệ hoặc đã hết hạn.");
+        }
+        catch (Exception)
+        {
+            ModelState.AddModelError(string.Empty, "Không thể kết nối đến dịch vụ xác thực.");
+        }
         return View(model);
     }
 
@@ -187,8 +296,9 @@ public class AuthController : Controller
 
             if (response.IsSuccessStatusCode && apiResult?.Success == true)
             {
-                TempData["SuccessMessage"] = apiResult.Message;
-                return RedirectToAction(nameof(Profile));
+                HttpContext.Session.Clear();
+                TempData["SuccessMessage"] = "Đã đổi mật khẩu. Vui lòng đăng nhập lại.";
+                return RedirectToAction(nameof(Login));
             }
 
             TempData["ErrorMessage"] = apiResult?.Message ?? "Đổi mật khẩu thất bại.";
@@ -261,6 +371,25 @@ public class AuthController : Controller
             TempData["ErrorMessage"] = "Lỗi khi cập nhật trạng thái tài khoản.";
         }
 
+        return RedirectToAction(nameof(Users));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteUser(long id)
+    {
+        if (HttpContext.Session.GetString("Role") != "ADMIN") return RedirectToAction(nameof(AccessDenied));
+        try
+        {
+            using var response = await _apiClient.DeleteAsync($"/api/auth/users/{id}");
+            var result = await response.Content.ReadFromJsonAsync<ApiResponse<bool>>();
+            TempData[response.IsSuccessStatusCode && result?.Success == true ? "SuccessMessage" : "ErrorMessage"] =
+                result?.Message ?? "Không thể xóa tài khoản.";
+        }
+        catch (Exception)
+        {
+            TempData["ErrorMessage"] = "Không thể kết nối dịch vụ tài khoản.";
+        }
         return RedirectToAction(nameof(Users));
     }
 

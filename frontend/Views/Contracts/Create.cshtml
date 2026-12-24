@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = "Lập Hợp Đồng Mới";
     var tenants = ViewBag.Tenants as List<RentalManagement.Frontend.Models.TenantViewModel> ?? new();
+    var rooms = ViewBag.Rooms as List<RentalManagement.Frontend.Models.RoomItemViewModel> ?? new();
 }
 
 <div class="portal-page-header">
@@ -29,8 +30,19 @@
                             </select>
                         </div>
                         <div class="col-md-6 mb-3">
-                            <label asp-for="RoomId" class="form-label fw-semibold">ID phòng trọ *</label>
-                            <input asp-for="RoomId" type="number" min="1" class="form-control" required />
+                            <label asp-for="RoomId" class="form-label fw-semibold">Phòng trọ *</label>
+                            <select asp-for="RoomId" class="form-select" required>
+                                <option value="0">-- Chọn phòng trống --</option>
+                                @foreach (var room in rooms)
+                                {
+                                    <option value="@room.Id">@room.RoomCode · @room.BranchName · Tầng @room.Floor (ID: @room.Id)</option>
+                                }
+                            </select>
+                            <span asp-validation-for="RoomId" class="text-danger small"></span>
+                            @if (rooms.Count == 0)
+                            {
+                                <div class="form-text">Chưa có phòng trống để lập hợp đồng. Hãy kiểm tra trạng thái phòng trong Quản lý phòng.</div>
+                            }
                         </div>
                     </div>
                     <div class="row">

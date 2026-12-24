@@ -185,6 +185,7 @@ public class ContractAuthorizationTests(ContractApiFixture api) : IClassFixture<
 
 public class ContractApiFixture() : ServiceApiFixture("contract-service", "RentalManagement.Services.Contract")
 {
+    public string Directory => directory;
     protected override async Task SeedAsync()
     {
         await using var db = new ContractDbContext(new DbContextOptionsBuilder<ContractDbContext>()

@@ -19,6 +19,7 @@ namespace RentalManagement.Services.Auth.Services;
 public interface IAuthService
 {
     Task<ApiResponse<AuthResponse>> LoginAsync(LoginRequest request);
+    Task<ApiResponse<AuthResponse>> VerifyLoginOtpAsync(VerifyLoginOtpRequest request);
     Task<ApiResponse<UserDto>> RegisterAsync(RegisterRequest request, string actorRole);
     Task<ApiResponse<ProvisionTenantResponse>> ProvisionTenantAccountAsync(ProvisionTenantRequest request);
     Task<ApiResponse<AuthResponse>> RefreshTokenAsync(RefreshTokenRequest request);
@@ -26,6 +27,7 @@ public interface IAuthService
     Task<ApiResponse<List<UserDto>>> GetAllUsersAsync(string actorRole);
     Task<ApiResponse<List<EmailLogDto>>> GetEmailLogsAsync(string actorRole);
     Task<ApiResponse<UserDto>> UpdateUserStatusAsync(long userId, bool isActive, string actorRole, long currentUserId);
+    Task<ApiResponse<bool>> DeleteUserAsync(long userId, string actorRole, long currentUserId);
     Task<ApiResponse<bool>> ChangePasswordAsync(long userId, ChangePasswordRequest request);
 }
 
@@ -35,13 +37,15 @@ public class AuthService : IAuthService
     private readonly IConfiguration _config;
     private readonly IEmailService _emailService;
     private readonly TenantOwnershipClient? _ownership;
+    private readonly IAuthChallengeService? _challenges;
 
-    public AuthService(AuthDbContext context, IConfiguration config, IEmailService emailService, TenantOwnershipClient? ownership = null)
+    public AuthService(AuthDbContext context, IConfiguration config, IEmailService emailService, TenantOwnershipClient? ownership = null, IAuthChallengeService? challenges = null)
     {
         _context = context;
         _config = config;
         _emailService = emailService;
         _ownership = ownership;
+        _challenges = challenges;
     }
 
     public async Task<ApiResponse<AuthResponse>> LoginAsync(LoginRequest request)
@@ -61,6 +65,29 @@ public class AuthService : IAuthService
             return ApiResponse<AuthResponse>.Fail("Tài khoản của bạn đã bị khóa quyền truy cập. Vui lòng liên hệ quản lý.", 403);
         }
 
+        if (_config.GetValue<bool>("Auth:RequireEmailOtp"))
+        {
+            if (_challenges == null) return ApiResponse<AuthResponse>.Fail("Xác thực OTP chưa sẵn sàng.", 503);
+            if (string.IsNullOrWhiteSpace(user.Email))
+                return ApiResponse<AuthResponse>.Fail("Tài khoản chưa có email nhận mã. Vui lòng liên hệ quản lý.", 403);
+            var (sent, challengeId) = await _challenges.StartLoginAsync(user);
+            if (!sent) return ApiResponse<AuthResponse>.Fail("Chưa gửi được mã xác thực. Vui lòng thử lại sau hoặc kiểm tra cấu hình email.", 503);
+            return ApiResponse<AuthResponse>.Ok(new AuthResponse { RequiresOtp = true, ChallengeId = challengeId, User = MapToDto(user) }, "Đã gửi mã xác thực đến email tài khoản.");
+        }
+
+        return await IssueTokensAsync(user);
+    }
+
+    public async Task<ApiResponse<AuthResponse>> VerifyLoginOtpAsync(VerifyLoginOtpRequest request)
+    {
+        if (_challenges == null) return ApiResponse<AuthResponse>.Fail("Xác thực OTP chưa sẵn sàng.", 503);
+        var user = await _challenges.VerifyLoginAsync(request.ChallengeId.Trim(), request.Code.Trim());
+        if (user == null) return ApiResponse<AuthResponse>.Fail("Mã không hợp lệ hoặc đã hết hạn.", 401);
+        return await IssueTokensAsync(user);
+    }
+
+    private async Task<ApiResponse<AuthResponse>> IssueTokensAsync(User user)
+    {
         var accessToken = GenerateJwtToken(user);
         var refreshToken = await CreateRefreshTokenAsync(user.Id);
 
@@ -113,7 +140,6 @@ public class AuthService : IAuthService
             user.Email,
             user.FullName,
             user.Username,
-            request.Password,
             user.Role,
             "Tài khoản của bạn đã được cấp trên Hệ thống Quản lý Nhà trọ.",
             user.Id);
@@ -149,6 +175,11 @@ public class AuthService : IAuthService
             }, "Đã kích hoạt lại tài khoản khách thuê hiện có.");
         }
 
+        if (!string.IsNullOrWhiteSpace(request.Email) &&
+            await _context.Users.AnyAsync(u => !u.IsDeleted && u.Email == request.Email.Trim()))
+            return ApiResponse<ProvisionTenantResponse>.Fail(
+                "Email đã thuộc tài khoản khác nhưng số điện thoại không khớp. Cần đối chiếu hồ sơ khách thuê trước khi kích hoạt.", 409);
+
         var baseUsername = !string.IsNullOrWhiteSpace(request.Username) ? request.Username.Trim() : phone;
         var candidateUsername = baseUsername;
         var suffix = 1;
@@ -181,7 +212,6 @@ public class AuthService : IAuthService
             newUser.Email,
             newUser.FullName,
             newUser.Username,
-            rawPassword,
             newUser.Role,
             "Hợp đồng thuê phòng của bạn vừa được kích hoạt.",
             newUser.Id);
@@ -323,6 +353,44 @@ public class AuthService : IAuthService
         return ApiResponse<UserDto>.Ok(MapToDto(user), message);
     }
 
+    public async Task<ApiResponse<bool>> DeleteUserAsync(long userId, string actorRole, long currentUserId)
+    {
+        if (actorRole != UserRoles.Admin)
+            return ApiResponse<bool>.Fail("Chỉ quản trị viên được xóa tài khoản.", 403);
+        if (userId == currentUserId)
+            return ApiResponse<bool>.Fail("Không thể tự xóa tài khoản đang đăng nhập.", 400);
+
+        var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted);
+        if (user is null) return ApiResponse<bool>.Fail("Không tìm thấy tài khoản.", 404);
+        if (user.Role is not (UserRoles.Tenant or UserRoles.Landlord))
+            return ApiResponse<bool>.Fail("Không hỗ trợ xóa tài khoản quản trị.", 400);
+        if (user.IsActive)
+            return ApiResponse<bool>.Fail("Hãy khóa tài khoản trước khi xóa.", 409);
+
+        var blocking = _ownership is null ? null : user.Role == UserRoles.Landlord
+            ? await _ownership.HasLandlordDataAsync(userId)
+            : await _ownership.HasBlockingContractsAsync(userId);
+        if (blocking is null)
+            return ApiResponse<bool>.Fail("Chưa kiểm tra được dữ liệu hợp đồng và chi nhánh. Vui lòng thử lại khi các dịch vụ hoạt động.", 503);
+        if (blocking.Value)
+            return ApiResponse<bool>.Fail(user.Role == UserRoles.Landlord
+                ? "Chủ trọ còn chi nhánh hoặc hợp đồng; không thể xóa tài khoản."
+                : "Tài khoản còn liên kết với hợp đồng chưa kết thúc.", 409);
+
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        user.IsDeleted = true;
+        user.IsActive = false;
+        user.Email = null;
+        user.Phone = null;
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        user.UpdatedAt = DateTime.UtcNow;
+        await _context.RefreshTokens.Where(t => t.UserId == userId && !t.IsRevoked)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.IsRevoked, true));
+        await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return ApiResponse<bool>.Ok(true, "Đã xóa tài khoản và giải phóng email.");
+    }
+
     public async Task<ApiResponse<bool>> ChangePasswordAsync(long userId, ChangePasswordRequest request)
     {
         var user = await _context.Users
@@ -338,9 +406,14 @@ public class AuthService : IAuthService
             return ApiResponse<bool>.Fail("Mật khẩu hiện tại không chính xác.", 400);
         }
 
+        await using var transaction = await _context.Database.BeginTransactionAsync();
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
         user.UpdatedAt = DateTime.UtcNow;
+        await _context.RefreshTokens.Where(t => t.UserId == user.Id && !t.IsRevoked)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.IsRevoked, true));
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return ApiResponse<bool>.Ok(true, "Đổi mật khẩu thành công.");
     }
@@ -356,7 +429,8 @@ public class AuthService : IAuthService
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim(ClaimTypes.Name, user.Username),
             new Claim("fullName", user.FullName),
-            new Claim(ClaimTypes.Role, user.Role)
+            new Claim(ClaimTypes.Role, user.Role),
+            new Claim("securityStamp", user.SecurityStamp)
         };
 
         var expiryMinutes = int.TryParse(_config["Jwt:ExpiryMinutes"], out var mins) ? mins : 60;

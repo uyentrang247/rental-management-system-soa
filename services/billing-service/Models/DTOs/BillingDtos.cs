@@ -279,6 +279,7 @@ public class LandlordBankAccountDto
 // ==================== 6. INVOICE REMINDER DTOs ====================
 public class SendInvoiceReminderRequest
 {
+    public string RecipientMode { get; set; } = "CONTRACT";
     [EmailAddress(ErrorMessage = "Email người nhận không đúng định dạng.")]
     public string? RecipientEmail { get; set; }
 
