@@ -15,6 +15,25 @@ public class DemoKnowledgeSeedTests : IDisposable
     private DocumentIngestionService Service(Dictionary<string,string?>? values=null)=>new(store,new FullRagPipelineTests.FakeEmbeddingClient(),new ConfigurationBuilder().AddInMemoryCollection(values??[]).Build());
 
     [Fact]
+    public async Task SystemFaqRefreshesWhenGuideChangesButKeepsOneActiveVersion()
+    {
+        var guideDir = Path.Combine(directory, "guide");
+        Directory.CreateDirectory(guideDir);
+        var guidePath = Path.Combine(guideDir, "huong-dan-cong-khach-thue.md");
+        await File.WriteAllTextAsync(guidePath, "# Hướng dẫn\n## FAQ-01 Xem hóa đơn\nMở trang hóa đơn.");
+        var service = Service();
+        await service.SeedDefaultKnowledgeIfEmptyAsync(guideDir);
+        await File.WriteAllTextAsync(guidePath, "# Hướng dẫn\n## FAQ-01 Xem hóa đơn\nMở trang hóa đơn và xem số tiền.");
+        await service.SeedDefaultKnowledgeIfEmptyAsync(guideDir);
+        await service.SeedDefaultKnowledgeIfEmptyAsync(guideDir);
+
+        var active = Assert.Single(store.GetDocuments(null));
+        Assert.Equal(2, active.Version);
+        Assert.Equal(2, store.GetDocuments(null, includeArchived: true).Count);
+        Assert.Contains(store.GetAccessibleChunks(null, null), c => c.Content.Contains("xem số tiền"));
+    }
+
+    [Fact]
     public async Task SeedReplacesLegacySystemFaqWithoutKeepingDuplicateChunks()
     {
         var service = Service();

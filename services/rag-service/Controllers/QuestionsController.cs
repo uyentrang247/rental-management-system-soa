@@ -243,8 +243,9 @@ public class QuestionsController : ControllerBase
                 mode: RetrievalMode.HybridRrf,
                 cancellationToken: cancellationToken);
 
-            // Nếu câu hỏi tự thân đã khớp rất rõ (score >= 1.8), xem là chủ đề mới, không trộn lịch sử cũ
-            if (rawRetrieved.Count > 0 && rawRetrieved[0].FinalScore >= 1.8)
+            // Bằng chứng bao phủ câu hỏi hiện tại là đủ để coi đây là chủ đề độc lập.
+            // Điểm RRF có thể dưới 1.8 khi tài liệu cũ chưa được tạo embedding.
+            if (rawRetrieved.Count > 0 && EvidenceCoverage.Covers(question, rawRetrieved))
             {
                 retrieved = rawRetrieved;
                 effectiveMode = rawMode;
@@ -293,6 +294,30 @@ public class QuestionsController : ControllerBase
                     ? routed.Suggestions
                     : ["Giá điện, nước và phí dịch vụ tính thế nào?", "Số hotline quản lý khu trọ?"],
                 Verification: new VerificationInfo(false, true, effectiveMode, 0, routed.EffectiveQuery, routed.Intent)));
+        }
+
+        // A gate-hours question can be answered verbatim from a scoped policy line.
+        // This avoids an LLM refusal despite an exact, current rule being available.
+        var gateQuestion = QueryRouter.NormalizeColloquial(TextChunker.NormalizeVietnamese(question));
+        if (gateQuestion.Contains("dong cong", StringComparison.Ordinal) &&
+            (gateQuestion.Contains("may gio", StringComparison.Ordinal) || gateQuestion.Contains("bao gio", StringComparison.Ordinal)))
+        {
+            var gateEvidence = retrieved.FirstOrDefault(r => r.Chunk.Category == "NOI_QUY" &&
+                r.Chunk.Content.Split('\n').Any(line =>
+                    TextChunker.NormalizeVietnamese(line).Contains("gio dong cong", StringComparison.Ordinal)));
+            var gateLine = gateEvidence?.Chunk.Content.Split('\n').FirstOrDefault(line =>
+                TextChunker.NormalizeVietnamese(line).Contains("gio dong cong", StringComparison.Ordinal));
+            if (gateEvidence is not null && gateLine is not null && EvidenceCoverage.Covers(question, [gateEvidence]))
+            {
+                var answer = gateLine.Trim().TrimStart('-').Trim().Replace("**", "", StringComparison.Ordinal);
+                var citations = BuildCitations([gateEvidence.Chunk], retrieved);
+                sw.Stop();
+                var messageId = _store.SaveChatMessage(sessionId, tenantUserId, scope.LandlordId, scope.BranchId,
+                    question, null, "POLICY_EXTRACTIVE", answer, citations, gateEvidence.FinalScore, true, sw.ElapsedMilliseconds);
+                return ApiResponse<QuestionAnswer>.Ok(new QuestionAnswer(answer, ToLegacySources(citations),
+                    sessionId, messageId, routed.Suggestions,
+                    new VerificationInfo(true, true, "PolicyExtractive", gateEvidence.FinalScore, question, "POLICY_EXTRACTIVE")));
+            }
         }
 
         // Step 3: Grounded LLM Generation (chỉ truyền history khi thực sự là câu hỏi nối tiếp cùng chủ đề)
