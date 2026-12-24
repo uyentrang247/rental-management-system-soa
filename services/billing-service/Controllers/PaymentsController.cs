@@ -53,6 +53,7 @@ public class PaymentsController : ControllerBase
         [FromBody] VietQrWebhookRequest request,
         [FromHeader(Name = "X-Webhook-Secret")] string? webhookSecret = null)
     {
+        if (!_configuration.GetValue<bool>("Payments:EnableExternalWebhook")) return NotFound();
         var expectedSecret = _configuration["Webhook:Secret"] ?? string.Empty;
         if (string.IsNullOrWhiteSpace(expectedSecret) || !SecretsMatch(webhookSecret, expectedSecret))
         {
@@ -70,6 +71,7 @@ public class PaymentsController : ControllerBase
     [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
     public async Task<IActionResult> SimulateWebhook([FromBody] SimulateWebhookRequest request)
     {
+        if (!_configuration.GetValue<bool>("Payments:EnableDemoWebhook")) return NotFound();
         long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId);
         var role = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
 

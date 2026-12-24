@@ -1,6 +1,21 @@
 ﻿(() => {
     const $ = id => document.getElementById(id);
     const showModal = id => new bootstrap.Modal($(id)).show();
+    const payMethod = $('payMethod');
+    if (payMethod) {
+        const syncBankFields = () => {
+            const transfer = payMethod.value === 'VIETQR';
+            $('payBankFields').hidden = !transfer;
+            $('payBankReference').required = transfer;
+            $('payBankTime').required = transfer;
+            if (!transfer) {
+                $('payBankReference').value = '';
+                $('payBankTime').value = '';
+            }
+        };
+        payMethod.addEventListener('change', syncBankFields);
+        syncBankFields();
+    }
     const remindContract = $('remindUseContract');
     const remindOther = $('remindUseOther');
     const remindEmail = $('remindOtherEmail');
@@ -79,7 +94,10 @@
                     const row = document.createElement('tr');
                     [list.length - idx, new Date(p.paidAt).toLocaleString('vi-VN'),
                     p.paymentMethod === 'VIETQR' ? 'VietQR' : 'Tiền mặt',
-                    '+' + Number(p.amount).toLocaleString('vi-VN') + ' đ', p.notes || '-']
+                    '+' + Number(p.amount).toLocaleString('vi-VN') + ' đ',
+                    [p.bankTransactionReference ? `Mã NH: ${p.bankTransactionReference}` : '',
+                     p.bankTransferredAt ? `NH: ${new Date(p.bankTransferredAt).toLocaleString('vi-VN')}` : '',
+                     p.recordedByUserId ? `Xác nhận bởi #${p.recordedByUserId}` : '', p.notes || ''].filter(Boolean).join(' · ') || '-']
                         .forEach((val, i) => {
                             const td = document.createElement('td');
                             td.textContent = String(val);
@@ -110,6 +128,12 @@
             $('payAmount').value = remaining;
             $('payAmount').max = remaining;
             $('payIdempotencyKey').value = `pay-${id}-${Date.now()}`;
+            $('payBankReference').value = '';
+            $('payBankTime').value = '';
+            $('payMethod').value = 'VIETQR';
+            $('payBankFields').hidden = false;
+            $('payBankReference').required = true;
+            $('payBankTime').required = true;
             showModal('payModal');
         },
         sim: (id, code, remainingText, remainingRaw) => {

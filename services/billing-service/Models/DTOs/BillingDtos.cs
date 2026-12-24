@@ -195,6 +195,11 @@ public class CreatePaymentRequest
 
     [MaxLength(300)]
     public string? Notes { get; set; }
+
+    [MaxLength(150)]
+    public string? BankTransactionReference { get; set; }
+
+    public DateTime? BankTransferredAt { get; set; }
 }
 
 public class PaymentDto
@@ -207,6 +212,9 @@ public class PaymentDto
     public string IdempotencyKey { get; set; } = string.Empty;
     public DateTime PaidAt { get; set; }
     public string? Notes { get; set; }
+    public string? BankTransactionReference { get; set; }
+    public DateTime? BankTransferredAt { get; set; }
+    public long? RecordedByUserId { get; set; }
     public string InvoiceStatus { get; set; } = string.Empty;
     public decimal RemainingBalance { get; set; }
 }

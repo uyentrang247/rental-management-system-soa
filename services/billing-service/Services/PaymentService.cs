@@ -15,7 +15,7 @@ namespace RentalManagement.Services.Billing.Services;
 
 public interface IPaymentService
 {
-    Task<ApiResponse<PaymentDto>> ProcessPaymentAsync(CreatePaymentRequest request, string idempotencyKey, long? recordedByUserId);
+    Task<ApiResponse<PaymentDto>> ProcessPaymentAsync(CreatePaymentRequest request, string idempotencyKey, long? recordedByUserId, bool verifiedWebhook = false);
     Task<ApiResponse<PaymentDto>> ProcessVietQrWebhookAsync(VietQrWebhookRequest request, long? actorUserId = null);
     Task<ApiResponse<List<PaymentDto>>> GetPaymentsByInvoiceAsync(long invoiceId);
 }
@@ -30,7 +30,7 @@ public class PaymentService : IPaymentService
         _db = db;
     }
 
-    public async Task<ApiResponse<PaymentDto>> ProcessPaymentAsync(CreatePaymentRequest request, string idempotencyKey, long? recordedByUserId)
+    public async Task<ApiResponse<PaymentDto>> ProcessPaymentAsync(CreatePaymentRequest request, string idempotencyKey, long? recordedByUserId, bool verifiedWebhook = false)
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey))
             return ApiResponse<PaymentDto>.Fail("Thiếu header IdempotencyKey để đảm bảo an toàn giao dịch.", 400);
@@ -47,6 +47,10 @@ public class PaymentService : IPaymentService
             return ApiResponse<PaymentDto>.Fail("IdempotencyKey quá dài.", 400);
 
         var notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
+        var bankReference = string.IsNullOrWhiteSpace(request.BankTransactionReference)
+            ? null : request.BankTransactionReference.Trim().ToUpperInvariant();
+        if (bankReference is { Length: > 150 })
+            return ApiResponse<PaymentDto>.Fail("Mã giao dịch ngân hàng quá dài.", 400);
 
         // Chống thanh toán trùng lặp bằng IdempotencyKey (AC-05)
         var existingPayment = await _db.Payments
@@ -58,7 +62,8 @@ public class PaymentService : IPaymentService
             if (paymentRecord.IsDeleted || paymentRecord.Invoice is null || paymentRecord.Invoice.IsDeleted ||
                 paymentRecord.RecordedByUserId != recordedByUserId || paymentRecord.InvoiceId != request.InvoiceId ||
                 paymentRecord.Amount != request.Amount || paymentRecord.PaymentMethod.Trim().ToUpperInvariant() != method ||
-                (string.IsNullOrWhiteSpace(paymentRecord.Notes) ? null : paymentRecord.Notes.Trim()) != notes)
+                (string.IsNullOrWhiteSpace(paymentRecord.Notes) ? null : paymentRecord.Notes.Trim()) != notes ||
+                paymentRecord.BankTransactionReference != bankReference || paymentRecord.BankTransferredAt != request.BankTransferredAt)
                 return ApiResponse<PaymentDto>.Fail("IdempotencyKey đã được dùng cho một yêu cầu khác.", 409);
 
             var inv = paymentRecord.Invoice!;
@@ -72,6 +77,9 @@ public class PaymentService : IPaymentService
                 IdempotencyKey = paymentRecord.IdempotencyKey,
                 PaidAt = paymentRecord.PaidAt,
                 Notes = paymentRecord.Notes,
+                BankTransactionReference = paymentRecord.BankTransactionReference,
+                BankTransferredAt = paymentRecord.BankTransferredAt,
+                RecordedByUserId = paymentRecord.RecordedByUserId,
                 InvoiceStatus = inv.Status,
                 RemainingBalance = Math.Max(0, inv.TotalAmount - inv.PaidAmount)
             }, "Giao dịch đã được ghi nhận trước đó (Idempotent).");
@@ -79,11 +87,18 @@ public class PaymentService : IPaymentService
 
         if (existingPayment is not null) return Replay(existingPayment);
 
+        if (!verifiedWebhook && recordedByUserId is not null && method == PaymentMethods.VietQr &&
+            (bankReference is null || request.BankTransferredAt is null))
+            return ApiResponse<PaymentDto>.Fail("Chuyển khoản cần mã giao dịch và thời gian giao dịch sau khi đã kiểm tra tài khoản ngân hàng.", 400);
+
         await using var transaction = await _db.Database.BeginTransactionAsync();
         try
         {
             var concurrentReceipt = await _db.Payments.Include(p => p.Invoice).FirstOrDefaultAsync(p => p.IdempotencyKey == key);
             if (concurrentReceipt is not null) return Replay(concurrentReceipt);
+
+            if (bankReference is not null && await _db.Payments.AnyAsync(p => p.BankTransactionReference == bankReference))
+                return ApiResponse<PaymentDto>.Fail("Mã giao dịch ngân hàng đã được ghi nhận cho hóa đơn khác.", 409);
 
             var invoice = await _db.Invoices.FirstOrDefaultAsync(i => i.Id == request.InvoiceId && !i.IsDeleted);
             if (invoice == null)
@@ -105,6 +120,8 @@ public class PaymentService : IPaymentService
                 PaidAt = DateTime.UtcNow,
                 RecordedByUserId = recordedByUserId,
                 Notes = notes,
+                BankTransactionReference = bankReference,
+                BankTransferredAt = request.BankTransferredAt,
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -136,6 +153,9 @@ public class PaymentService : IPaymentService
                 IdempotencyKey = payment.IdempotencyKey,
                 PaidAt = payment.PaidAt,
                 Notes = payment.Notes,
+                BankTransactionReference = payment.BankTransactionReference,
+                BankTransferredAt = payment.BankTransferredAt,
+                RecordedByUserId = payment.RecordedByUserId,
                 InvoiceStatus = invoice.Status,
                 RemainingBalance = Math.Max(0, invoice.TotalAmount - invoice.PaidAmount)
             }, "Ghi nhận thanh toán thành công.");
@@ -191,7 +211,7 @@ public class PaymentService : IPaymentService
                 : $"Webhook VietQR ({request.TransactionId.Trim()}): {request.Description.Trim()}"
         };
 
-        return await ProcessPaymentAsync(paymentReq, idempotencyKey, actorUserId);
+        return await ProcessPaymentAsync(paymentReq, idempotencyKey, actorUserId, verifiedWebhook: true);
     }
 
     public async Task<ApiResponse<List<PaymentDto>>> GetPaymentsByInvoiceAsync(long invoiceId)
@@ -212,6 +232,9 @@ public class PaymentService : IPaymentService
             IdempotencyKey = p.IdempotencyKey,
             PaidAt = p.PaidAt,
             Notes = p.Notes,
+            BankTransactionReference = p.BankTransactionReference,
+            BankTransferredAt = p.BankTransferredAt,
+            RecordedByUserId = p.RecordedByUserId,
             InvoiceStatus = p.Invoice?.Status ?? "",
             RemainingBalance = p.Invoice != null ? Math.Max(0, p.Invoice.TotalAmount - p.Invoice.PaidAmount) : 0
         }).ToList();

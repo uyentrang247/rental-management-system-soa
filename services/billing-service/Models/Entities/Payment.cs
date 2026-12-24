@@ -16,4 +16,6 @@ public class Payment : BaseEntity
 
     public long? RecordedByUserId { get; set; }
     public string? Notes { get; set; }
+    public string? BankTransactionReference { get; set; }
+    public DateTime? BankTransferredAt { get; set; }
 }

@@ -201,6 +201,20 @@ static void EnsureSprint2SchemaAndSeed(BillingDbContext db)
         if (!invoiceCols.Contains("MaintenanceCharge"))
             db.Database.ExecuteSqlRaw("ALTER TABLE Invoices ADD COLUMN MaintenanceCharge TEXT NOT NULL DEFAULT '0';");
 
+        var paymentCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "PRAGMA table_info('Payments');";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                if (!reader.IsDBNull(1)) paymentCols.Add(reader.GetString(1));
+        }
+        if (!paymentCols.Contains("BankTransactionReference"))
+            db.Database.ExecuteSqlRaw("ALTER TABLE Payments ADD COLUMN BankTransactionReference TEXT NULL;");
+        if (!paymentCols.Contains("BankTransferredAt"))
+            db.Database.ExecuteSqlRaw("ALTER TABLE Payments ADD COLUMN BankTransferredAt TEXT NULL;");
+        db.Database.ExecuteSqlRaw("CREATE UNIQUE INDEX IF NOT EXISTS IX_Payments_BankTransactionReference ON Payments(BankTransactionReference);");
+
         db.Database.ExecuteSqlRaw("""
             CREATE TABLE IF NOT EXISTS LandlordBankAccounts (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,

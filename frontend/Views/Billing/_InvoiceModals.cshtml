@@ -62,6 +62,7 @@
             <div class="modal-body">
                 <p class="mb-1">Hóa đơn: <strong id="qrInvoiceCode"></strong> - Phòng <strong id="qrRoomCode"></strong></p>
                 <p class="text-danger fs-5 fw-bold mb-2">Cần thanh toán: <span id="qrAmount"></span> đ</p>
+                <p class="alert alert-warning small text-start">Hãy kiểm tra tài khoản nhận và nội dung chuyển khoản trước khi quét. Hóa đơn vẫn chờ thanh toán cho đến khi chủ trọ đối chiếu tiền trong ngân hàng và xác nhận thủ công.</p>
                 <img id="qrImage" src="" alt="VietQR" class="img-fluid rounded border p-2 mb-3" style="max-height: 290px;" />
                 <div class="bg-light rounded p-2 text-start small">
                     <div>Ngân hàng: <strong id="qrBankInfo"></strong></div>
@@ -147,7 +148,25 @@
     </div>
 
     <div class="modal fade" id="payModal" tabindex="-1">
-        <div class="modal-dialog"><form method="post" asp-controller="Billing" asp-action="PayInvoice" class="modal-content">@Html.AntiForgeryToken()<input type="hidden" name="invoiceId" id="payInvoiceId" /><input type="hidden" name="idempotencyKey" id="payIdempotencyKey" /><div class="modal-header"><h5 class="modal-title">Thu tiền Hóa đơn <span id="payInvoiceCode"></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="mb-3"><label class="form-label">Số tiền thực thu (đ)</label><input type="number" name="amount" id="payAmount" class="form-control" min="1" required /></div><div class="mb-3"><label class="form-label">Hình thức</label><select name="paymentMethod" class="form-select"><option value="VIETQR">Chuyển khoản VietQR</option><option value="CASH">Tiền mặt</option></select></div><div><label class="form-label">Ghi chú</label><input type="text" name="notes" class="form-control" /></div></div><div class="modal-footer"><button type="submit" class="btn btn-success">Xác nhận thu tiền</button></div></form></div>
+                <div class="modal-dialog">
+                    <form method="post" asp-controller="Billing" asp-action="PayInvoice" class="modal-content">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="invoiceId" id="payInvoiceId" />
+                        <input type="hidden" name="idempotencyKey" id="payIdempotencyKey" />
+                        <div class="modal-header"><h5 class="modal-title">Xác nhận đã nhận tiền · <span id="payInvoiceCode"></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                        <div class="modal-body">
+                            <p class="alert alert-info small">Chỉ xác nhận sau khi đã kiểm tra tiền trong tài khoản ngân hàng. Quét QR không tự ghi nhận thanh toán.</p>
+                            <div class="mb-3"><label class="form-label" for="payAmount">Số tiền thực nhận (đ)</label><input type="number" name="amount" id="payAmount" class="form-control" min="1" required /></div>
+                            <div class="mb-3"><label class="form-label" for="payMethod">Hình thức</label><select name="paymentMethod" id="payMethod" class="form-select"><option value="VIETQR">Chuyển khoản VietQR</option><option value="CASH">Tiền mặt</option></select></div>
+                            <div id="payBankFields">
+                                <div class="mb-3"><label class="form-label" for="payBankReference">Mã giao dịch trên ứng dụng ngân hàng</label><input name="bankTransactionReference" id="payBankReference" class="form-control" maxlength="150" autocomplete="off" required /></div>
+                                <div class="mb-3"><label class="form-label" for="payBankTime">Thời gian giao dịch</label><input type="datetime-local" name="bankTransferredAt" id="payBankTime" class="form-control" required /></div>
+                            </div>
+                            <div><label class="form-label" for="payNotes">Ghi chú đối soát</label><input type="text" name="notes" id="payNotes" class="form-control" maxlength="300" /></div>
+                        </div>
+                        <div class="modal-footer"><button type="submit" class="btn btn-success">Xác nhận đã nhận tiền</button></div>
+                    </form>
+                </div>
     </div>
 
     <div class="modal fade" id="simWebhookModal" tabindex="-1">
