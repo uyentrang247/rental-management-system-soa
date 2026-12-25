@@ -416,59 +416,25 @@ public class RagVectorStore
         return true;
     }
 
+    private const string SelectActiveChunkColumns = """
+        SELECT c.Id, c.ChunkKey, c.DocumentId, c.LandlordId, c.BranchId, c.Category,
+               c.DocumentTitle, c.FileName, c.HeadingPath, c.ArticleNumber, c.PageNumber,
+               c.ChunkIndex, c.Content, c.NormalizedContent, c.ParentContent, c.TokenCount,
+               c.EmbeddingModel, c.EmbeddingDimension, c.EmbeddingBlob, c.IsActive
+        FROM KnowledgeChunks c
+        INNER JOIN KnowledgeDocuments d ON d.Id = c.DocumentId
+        WHERE c.IsActive = 1 AND d.Status = 'ACTIVE'
+        """;
+
     /// <summary>
-    /// Lấy toàn bộ chunk đang ACTIVE trên mọi khu trọ/chủ trọ và tài liệu công khai
-    /// dành riêng cho Chatbot tư vấn đa nguồn của Khách vãng lai (Guest).
+    /// Lấy toàn bộ chunk đang ACTIVE trên mọi khu trọ/chủ trọ (cho Chatbot Guest đa nguồn).
     /// </summary>
     public List<KnowledgeChunk> GetAllActiveChunks()
     {
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT c.Id, c.ChunkKey, c.DocumentId, c.LandlordId, c.BranchId, c.Category,
-                   c.DocumentTitle, c.FileName, c.HeadingPath, c.ArticleNumber, c.PageNumber,
-                   c.ChunkIndex, c.Content, c.NormalizedContent, c.ParentContent, c.TokenCount,
-                   c.EmbeddingModel, c.EmbeddingDimension, c.EmbeddingBlob, c.IsActive
-            FROM KnowledgeChunks c
-            INNER JOIN KnowledgeDocuments d ON d.Id = c.DocumentId
-            WHERE c.IsActive = 1 AND d.Status = 'ACTIVE';
-            """;
-
-        var list = new List<KnowledgeChunk>();
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
-        {
-            float[]? embedding = null;
-            if (!reader.IsDBNull(18))
-            {
-                var bytes = (byte[])reader[18];
-                embedding = FromBytes(bytes);
-            }
-
-            list.Add(new KnowledgeChunk(
-                Id: reader.GetInt64(0),
-                ChunkKey: reader.GetString(1),
-                DocumentId: reader.GetInt64(2),
-                LandlordId: reader.GetInt64(3),
-                BranchId: reader.IsDBNull(4) ? null : reader.GetInt64(4),
-                Category: reader.GetString(5),
-                DocumentTitle: reader.GetString(6),
-                FileName: reader.GetString(7),
-                HeadingPath: reader.GetString(8),
-                ArticleNumber: reader.IsDBNull(9) ? null : reader.GetString(9),
-                PageNumber: reader.IsDBNull(10) ? null : reader.GetInt32(10),
-                ChunkIndex: reader.GetInt32(11),
-                Content: reader.GetString(12),
-                NormalizedContent: reader.GetString(13),
-                ParentContent: reader.GetString(14),
-                TokenCount: reader.GetInt32(15),
-                EmbeddingModel: reader.IsDBNull(16) ? string.Empty : reader.GetString(16),
-                EmbeddingDimension: reader.GetInt32(17),
-                Embedding: embedding,
-                IsActive: reader.GetInt32(19) == 1));
-        }
-
-        return list;
+        cmd.CommandText = SelectActiveChunkColumns + ";";
+        return ReadChunks(cmd);
     }
 
     /// <summary>
@@ -501,17 +467,8 @@ public class RagVectorStore
                 : "(c.LandlordId = $landlordId AND c.BranchId IS NULL)";
 
             cmd.CommandText = $"""
-                SELECT c.Id, c.ChunkKey, c.DocumentId, c.LandlordId, c.BranchId, c.Category,
-                       c.DocumentTitle, c.FileName, c.HeadingPath, c.ArticleNumber, c.PageNumber,
-                       c.ChunkIndex, c.Content, c.NormalizedContent, c.ParentContent, c.TokenCount,
-                       c.EmbeddingModel, c.EmbeddingDimension, c.EmbeddingBlob, c.IsActive
-                FROM KnowledgeChunks c
-                INNER JOIN KnowledgeDocuments d ON d.Id = c.DocumentId
-                WHERE c.IsActive = 1 AND d.Status = 'ACTIVE'
-                  AND (
-                      d.AccessScope = 'SYSTEM_PUBLIC'
-                      OR {landlordClause}
-                  );
+                {SelectActiveChunkColumns}
+                  AND (d.AccessScope = 'SYSTEM_PUBLIC' OR {landlordClause});
                 """;
             cmd.Parameters.AddWithValue("$landlordId", landlordId.Value);
             if (hasBranchOverride)
@@ -519,29 +476,19 @@ public class RagVectorStore
         }
         else
         {
-            cmd.CommandText = """
-                SELECT c.Id, c.ChunkKey, c.DocumentId, c.LandlordId, c.BranchId, c.Category,
-                       c.DocumentTitle, c.FileName, c.HeadingPath, c.ArticleNumber, c.PageNumber,
-                       c.ChunkIndex, c.Content, c.NormalizedContent, c.ParentContent, c.TokenCount,
-                       c.EmbeddingModel, c.EmbeddingDimension, c.EmbeddingBlob, c.IsActive
-                FROM KnowledgeChunks c
-                INNER JOIN KnowledgeDocuments d ON d.Id = c.DocumentId
-                WHERE c.IsActive = 1 AND d.Status = 'ACTIVE'
-                  AND d.AccessScope = 'SYSTEM_PUBLIC';
-                """;
+            cmd.CommandText = SelectActiveChunkColumns + " AND d.AccessScope = 'SYSTEM_PUBLIC';";
         }
 
+        return ReadChunks(cmd);
+    }
+
+    private static List<KnowledgeChunk> ReadChunks(SqliteCommand cmd)
+    {
         var list = new List<KnowledgeChunk>();
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
-            float[]? embedding = null;
-            if (!reader.IsDBNull(18))
-            {
-                var bytes = (byte[])reader[18];
-                embedding = FromBytes(bytes);
-            }
-
+            var embedding = reader.IsDBNull(18) ? null : FromBytes((byte[])reader[18]);
             list.Add(new KnowledgeChunk(
                 reader.GetInt64(0),
                 reader.GetString(1),
@@ -559,12 +506,11 @@ public class RagVectorStore
                 reader.GetString(13),
                 reader.GetString(14),
                 reader.GetInt32(15),
-                reader.GetString(16),
+                reader.IsDBNull(16) ? string.Empty : reader.GetString(16),
                 reader.GetInt32(17),
                 embedding,
                 reader.GetInt32(19) == 1));
         }
-
         return list;
     }
 
