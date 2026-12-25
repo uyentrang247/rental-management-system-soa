@@ -1,0 +1,28 @@
+@model List<RentalManagement.Frontend.Models.PendingRenewalRequestViewModel>
+@* Yêu cầu gia hạn khách gửi, chờ chủ trọ duyệt *@
+@if (Model.Count > 0)
+{
+    <section class="card shadow-sm mb-4 renewal-requests" aria-labelledby="renewalRequestsTitle">
+        <div class="card-header bg-light"><h2 class="h6 fw-bold mb-0" id="renewalRequestsTitle"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Yêu cầu gia hạn cần theo dõi (@Model.Count)</h2></div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0" aria-labelledby="renewalRequestsTitle">
+                <thead><tr><th>Phòng</th><th>Khách thuê</th><th>Hết hạn</th><th>Muốn gia hạn</th><th class="text-end">Xử lý</th></tr></thead>
+                <tbody>
+                    @foreach (var item in Model)
+                    {
+                        <tr>
+                            <td class="fw-semibold text-nowrap">@item.RoomCode</td>
+                            <td>@item.TenantName<div class="small text-muted">@item.TenantPhone</div></td>
+                            <td class="text-nowrap">@item.EndDate.ToString("dd/MM/yyyy")</td>
+                            <td>Thêm @LeaseTerms.Label(item.ExtendMonths)@if (!string.IsNullOrEmpty(item.Note)) { <div class="small text-muted">@item.Note</div> }</td>
+                            <td class="text-end">
+                                @if (item.Status == "OFFERED") { <div class="small text-muted mb-1">Chờ khách đồng ý giá @item.OfferedMonthlyRent?.ToString("N0") đ</div> }
+                                <a asp-controller="Contracts" asp-action="Details" asp-route-id="@item.ContractId" asp-fragment="contractTerm" class="btn btn-sm @(item.Status == "OFFERED" ? "btn-outline-primary" : "btn-primary") text-nowrap">@(item.Status == "OFFERED" ? "Xem" : "Xem và duyệt")</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}

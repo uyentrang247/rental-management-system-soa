@@ -29,6 +29,7 @@
         {
             <a class="btn btn-outline-danger" asp-action="Terminate" asp-route-id="@Model.Id">Thanh lý hợp đồng</a>
         }
+        <a asp-action="Print" asp-route-id="@Model.Id" target="_blank" class="btn btn-outline-primary">In / Lưu PDF</a>
         <a asp-action="Index" class="btn btn-outline-secondary">Danh sách</a>
     </nav>
 </header>
@@ -58,6 +59,11 @@
 <div class="alert alert-danger alert-dismissible fade show">@TempData["Error"]<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
 }
 
+@if (ViewBag.RenewalNotices is List<RentalManagement.Frontend.Models.RenewalNoticeViewModel> renewalNotices)
+{
+    <partial name="_RenewalNotices" model="renewalNotices" />
+}
+@{ var membersEditable = canManage && Model.Status is ("DRAFT" or "ACTIVE"); }
 <div class="row g-4 contract-detail-sections">
     <!-- Thông tin hợp đồng -->
     <div class="col-md-5">
@@ -94,7 +100,7 @@
                             <th>Họ Tên</th>
                             <th>CCCD</th>
                             <th>Quan Hệ</th>
-                            @if (canManage) { <th class="text-center">Xóa</th> }
+                            @if (membersEditable) { <th class="text-center">Xóa</th> }
                         </tr>
                     </thead>
                     <tbody>
@@ -102,7 +108,7 @@
                             <td class="fw-semibold">@(Model.Tenant?.FullName ?? "Chủ hợp đồng")</td>
                             <td>@(Model.Tenant?.IdentityCard ?? "-")</td>
                             <td><span class="badge bg-primary">Người đại diện</span></td>
-                            @if (canManage) { <td class="text-center text-muted">-</td> }
+                            @if (membersEditable) { <td class="text-center text-muted">-</td> }
                         </tr>
                         @foreach (var m in Model.Members)
                         {
@@ -110,10 +116,10 @@
                             <td>@m.FullName</td>
                             <td>@m.IdentityCard</td>
                             <td>@(m.Relationship ?? "Ở ghép")</td>
-                            @if (canManage)
+                            @if (membersEditable)
                             {
                             <td class="text-center">
-                                <form asp-action="RemoveMember" method="post" class="d-inline">
+                                <form asp-action="RemoveMember" method="post" class="d-inline" onsubmit="return confirm('Xóa người này khỏi danh sách ở cùng phòng?');">
                                     <input type="hidden" name="contractId" value="@Model.Id" />
                                     <input type="hidden" name="memberId" value="@m.Id" />
                                     <button type="submit" class="btn btn-sm btn-outline-danger py-0" aria-label="Xóa thành viên @m.FullName">X</button>
@@ -126,7 +132,7 @@
                 </table>
                 </div>
 
-                @if (canManage)
+                @if (membersEditable && currentPeople < Model.RoomMaxOccupants)
                 {
                 <hr />
                 <h6 class="fw-bold mb-2">Thêm Người Ở Ghép Mới</h6>
@@ -135,19 +141,19 @@
                     <input type="hidden" name="roomMaxOccupants" value="@Model.RoomMaxOccupants" />
                     <div class="col-md-6">
                         <label class="form-label" for="memberFullName">Họ tên</label>
-                        <input type="text" id="memberFullName" name="FullName" class="form-control form-control-sm" placeholder="Họ tên *" required />
+                        <input type="text" id="memberFullName" name="FullName" class="form-control form-control-sm" placeholder="Họ tên *" minlength="2" maxlength="150" required />
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="memberIdentityCard">Số CCCD</label>
-                        <input type="text" id="memberIdentityCard" name="IdentityCard" class="form-control form-control-sm" placeholder="Số CCCD *" required />
+                        <input type="text" id="memberIdentityCard" name="IdentityCard" class="form-control form-control-sm" placeholder="Số CCCD *" inputmode="numeric" maxlength="12" pattern="[0-9]{12}" title="CCCD gồm đúng 12 chữ số" required />
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="memberPhoneNumber">Số điện thoại</label>
-                        <input type="tel" id="memberPhoneNumber" name="PhoneNumber" class="form-control form-control-sm" placeholder="Số điện thoại" />
+                        <input type="tel" id="memberPhoneNumber" name="PhoneNumber" class="form-control form-control-sm" placeholder="Số điện thoại *" maxlength="10" pattern="0[0-9]{9}" title="10 chữ số, bắt đầu bằng 0" required />
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="memberRelationship">Quan hệ</label>
-                        <input type="text" id="memberRelationship" name="Relationship" class="form-control form-control-sm" placeholder="Quan hệ (VD: Bạn cùng phòng)" />
+                        <input type="text" id="memberRelationship" name="Relationship" class="form-control form-control-sm" maxlength="50" placeholder="Quan hệ (VD: Bạn cùng phòng)" />
                     </div>
                     <div class="col-12 text-end mt-2">
                         <button type="submit" class="btn btn-sm btn-primary">+ Thêm Thành Viên</button>
@@ -159,12 +165,15 @@
     </div>
 </div>
 
+<partial name="_LeaseLifecycle" model="Model" />
+
 @* Sprint 2 - 3.1: Biên bản bàn giao tài sản *@
 @{
     var checkInRecord = Model.Handovers.FirstOrDefault(h => h.HandoverType == "CHECK_IN");
     var checkOutRecord = Model.Handovers.FirstOrDefault(h => h.HandoverType == "CHECK_OUT");
     var handoverEditable = canManage && Model.Status is "DRAFT" or "ACTIVE";
     var today = DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd");
+    var latestHandover = Model.StartDate.ToString("yyyy-MM-dd").CompareTo(today) > 0 ? Model.StartDate.ToString("yyyy-MM-dd") : today;
 
     async Task RenderHandoverForm(string type, HandoverRecordViewModel? record)
     {
@@ -182,7 +191,7 @@
             <div class="row g-3">
                 <div class="col-md-4">
                     <label class="form-label" for="@(prefix)Date">Ngày bàn giao</label>
-                    <input id="@(prefix)Date" name="HandoverDate" type="date" class="form-control" value="@date" required />
+                    <input id="@(prefix)Date" name="HandoverDate" type="date" class="form-control" value="@date" min="@((type == "CHECK_OUT" ? Model.StartDate : Model.StartDate.AddDays(-30)).ToString("yyyy-MM-dd"))" max="@latestHandover" required />
                 </div>
                 <div class="col-md-4">
                     <label class="form-label" for="@(prefix)Electric">Chỉ số điện</label>
@@ -226,7 +235,7 @@
                     <div class="col-md-4">
                         <label class="form-label" for="@(prefix)Damage">Phí bồi thường hư hỏng (đ)</label>
                         <input id="@(prefix)Damage" name="DamageCompensation" type="number" min="0" step="1000" class="form-control" value="@((record?.DamageCompensation ?? 0).ToString("0"))" />
-                        <div class="form-text">Không nhập lại các khoản đã có phiếu sửa chữa tính vào hóa đơn.</div>
+                        <div class="form-text">Có thu thì phải ghi lý do hoặc đánh dấu thiết bị hư hỏng. Không nhập lại các khoản đã có phiếu sửa chữa tính vào hóa đơn.</div>
                     </div>
                 }
                 <div class="@(type == "CHECK_OUT" ? "col-md-8" : "col-12")">
@@ -323,9 +332,13 @@
             }
             <table class="table settlement-table mb-2" aria-describedby="settlementTitle">
                 <tbody>
-                    <tr><th scope="row">Tiền cọc gốc</th><td class="text-end fw-semibold">@settlement.DepositAmount.ToString("N0") đ</td></tr>
+                    <tr><th scope="row">Tiền cọc đã thu</th><td class="text-end fw-semibold">@settlement.DepositAmount.ToString("N0") đ</td></tr>
                     <tr><th scope="row">(−) Công nợ hóa đơn chưa thanh toán</th><td class="text-end text-danger">@settlement.UnpaidDebt.ToString("N0") đ</td></tr>
                     <tr><th scope="row">(−) Bồi thường hư hỏng</th><td class="text-end text-danger">@settlement.DamageCompensation.ToString("N0") đ</td></tr>
+                    @if (settlement.EarlyTerminationPenalty > 0)
+                    {
+                        <tr><th scope="row">(−) Trả phòng trước hạn@(settlement.IsFinal ? "" : $" (báo thiếu {settlement.MissingNoticeDays} ngày)")</th><td class="text-end text-danger">@settlement.EarlyTerminationPenalty.ToString("N0") đ</td></tr>
+                    }
                     <tr class="settlement-total">
                         <th scope="row">@(settlement.RefundAmount >= 0 ? "Tiền hoàn cọc cho khách" : "Khách cần đóng thêm")</th>
                         <td class="text-end fs-5 fw-bold">@Math.Abs(settlement.RefundAmount).ToString("N0") đ</td>
@@ -333,7 +346,7 @@
                 </tbody>
             </table>
             <p class="small text-muted mb-0">
-                Tiền hoàn cọc = Tiền cọc gốc − Công nợ − Bồi thường.
+                Tiền hoàn cọc = Tiền cọc đã thu − Công nợ − Bồi thường − Khoản trừ trả phòng trước hạn (nếu có).
                 @if (!settlement.IsFinal) { <text>Số liệu tạm tính theo công nợ hiện tại, sẽ được chốt khi chủ trọ thanh lý hợp đồng.</text> }
             </p>
         </div>

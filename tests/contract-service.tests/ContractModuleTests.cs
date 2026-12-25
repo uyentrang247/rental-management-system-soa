@@ -151,7 +151,7 @@ public class ContractModuleTests
             RoomId = 101,
             TenantId = 1,
             StartDate = DateTime.UtcNow,
-            EndDate = DateTime.UtcNow.AddDays(15), // Chỉ 15 ngày < 30 ngày
+            EndDate = DateTime.UtcNow.AddDays(15), // Chỉ 15 ngày < 3 tháng
             MonthlyRent = 2500000
         });
 
@@ -185,6 +185,8 @@ public class ContractModuleTests
         await db.SaveChangesAsync();
 
         var mockExternal = new Mock<IExternalServiceClient>();
+        db.DepositReceipts.Add(new DepositReceipt { ContractId = contract.Id, PayerName = tenant.FullName, Amount = 3500000 });
+        await db.SaveChangesAsync();
         mockExternal.Setup(x => x.ProvisionTenantAccountAsync(It.IsAny<ProvisionTenantRequest>()))
             .ReturnsAsync(new ProvisionTenantResponse { UserId = 88, Username = "0909888777" });
         mockExternal.Setup(x => x.UpdateRoomStatusAsync(102, "OCCUPIED", It.IsAny<long>()))
@@ -254,7 +256,7 @@ public class ContractModuleTests
             RoomCode = "P104",
             TenantId = tenant.Id,
             StartDate = DateTime.UtcNow.AddMonths(-6),
-            EndDate = DateTime.UtcNow.AddMonths(6),
+            EndDate = DateTime.UtcNow, // trả phòng đúng hạn
             MonthlyRent = 3000000,
             DepositAmount = 3000000,
             Status = "ACTIVE"

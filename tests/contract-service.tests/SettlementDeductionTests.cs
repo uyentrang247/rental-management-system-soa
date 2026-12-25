@@ -29,7 +29,8 @@ public class SettlementDeductionTests
         {
             ContractCode = "SETTLE-1", LandlordId = 1, RoomId = RoomId, TenantId = tenant.Id, Status = status,
             MonthlyRent = 2_500_000, DepositAmount = deposit,
-            StartDate = DateTime.UtcNow.Date.AddMonths(-6), EndDate = DateTime.UtcNow.Date.AddMonths(6)
+            StartDate = DateTime.UtcNow.Date.AddMonths(-6), EndDate = DateTime.UtcNow.Date.AddMonths(6),
+            MoveOutNoticeAt = DateTime.UtcNow.AddDays(-40) // đã báo trước đủ 30 ngày, không bị trừ trả phòng sớm
         };
         db.TenancyContracts.Add(contract);
         await db.SaveChangesAsync();
@@ -64,7 +65,7 @@ public class SettlementDeductionTests
 
         var result = await new ContractOrchestrationService(db, remote.Object).TerminateContractAsync(contract.Id, new TerminateContractDto
         {
-            ActualEndDate = DateTime.UtcNow, DamageCompensation = 500_000,
+            ActualEndDate = DateTime.UtcNow, DamageCompensation = 500_000, TerminationNote = "Hỏng máy lạnh",
             UnpaidInvoiceAmount = 1 // giá trị nhập tay bị bỏ qua, hệ thống tự lấy từ Billing
         });
 
@@ -84,7 +85,7 @@ public class SettlementDeductionTests
     {
         var (db, contract) = await SeedAsync(deposit: 1_000_000);
         var result = await new ContractOrchestrationService(db, Remote(contract.Id, Debt(1_200_000)).Object)
-            .TerminateContractAsync(contract.Id, new TerminateContractDto { ActualEndDate = DateTime.UtcNow, DamageCompensation = 100_000 });
+            .TerminateContractAsync(contract.Id, new TerminateContractDto { ActualEndDate = DateTime.UtcNow, DamageCompensation = 100_000, TerminationNote = "Vỡ bồn rửa" });
 
         Assert.True(result.Success, result.Message);
         Assert.Contains("đóng thêm", result.Message);

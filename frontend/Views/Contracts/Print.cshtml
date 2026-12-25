@@ -1,0 +1,70 @@
+@model RentalManagement.Frontend.Models.ContractPrintViewModel
+@{
+    Layout = "_PrintLayout";
+    var c = Model.Contract;
+    ViewData["Title"] = $"Hop-dong-{c.ContractCode}";
+    ViewData["BackUrl"] = Url.Action("Details", new { id = c.Id });
+    const string blank = "........................................";
+    string Or(string? value) => string.IsNullOrWhiteSpace(value) ? blank : value;
+    var months = (c.EndDate.Year - c.StartDate.Year) * 12 + c.EndDate.Month - c.StartDate.Month;
+}
+@if (c.Status is "DRAFT" or "CANCELLED")
+{
+    <p class="draft-mark">@(c.Status == "DRAFT" ? "BẢN NHÁP - CHƯA CÓ HIỆU LỰC" : "HỢP ĐỒNG ĐÃ HỦY")</p>
+}
+<h1 class="doc-title">HỢP ĐỒNG THUÊ PHÒNG TRỌ</h1>
+<p class="doc-code">Số: @c.ContractCode</p>
+
+<h2>BÊN CHO THUÊ (BÊN A)</h2>
+<p>Họ và tên: <strong>@Or(Model.LandlordName)</strong></p>
+<p>CCCD: @blank &nbsp; Điện thoại: @blank</p>
+
+<h2>BÊN THUÊ (BÊN B)</h2>
+<p>Họ và tên: <strong>@Or(c.Tenant?.FullName)</strong></p>
+<p>Ngày sinh: @(c.Tenant?.DateOfBirth?.ToString("dd/MM/yyyy") ?? blank) &nbsp; Quê quán: @Or(c.Tenant?.Hometown)</p>
+<p>CCCD: @Or(c.Tenant?.IdentityCard) &nbsp; Điện thoại: @Or(c.Tenant?.PhoneNumber)</p>
+
+<h2>Điều 1. Phòng cho thuê</h2>
+<p>Bên A cho Bên B thuê phòng <strong>@c.RoomCode</strong>@(string.IsNullOrWhiteSpace(Model.BranchName) ? "" : $", {Model.BranchName}"), tối đa @c.RoomMaxOccupants người ở.</p>
+<p>Địa chỉ: @Or(Model.Address)</p>
+@if (c.Members.Count > 0)
+{
+    <p>Người ở cùng phòng:</p>
+    <table>
+        <thead><tr><th>Họ và tên</th><th>CCCD</th><th>Điện thoại</th></tr></thead>
+        <tbody>@foreach (var m in c.Members) { <tr><td>@m.FullName</td><td>@m.IdentityCard</td><td>@m.PhoneNumber</td></tr> }</tbody>
+    </table>
+}
+
+<h2>Điều 2. Thời hạn thuê</h2>
+<p>@(months > 0 ? $"{months} tháng, từ" : "Từ") ngày <strong>@c.StartDate.ToString("dd/MM/yyyy")</strong> đến ngày <strong>@c.EndDate.ToString("dd/MM/yyyy")</strong>.</p>
+@if (c.Renewals.Count > 0)
+{
+    <p>Thời hạn trên đã bao gồm các lần gia hạn:</p>
+    <ul>@foreach (var r in c.Renewals.OrderBy(r => r.CreatedAt)) { <li>Gia hạn từ @r.OldEndDate.ToString("dd/MM/yyyy") đến @r.NewEndDate.ToString("dd/MM/yyyy"), giá thuê @r.NewMonthlyRent.ToString("N0") đ/tháng.</li> }</ul>
+}
+
+<h2>Điều 3. Giá thuê và tiền cọc</h2>
+<ol>
+    <li>Giá thuê: <strong>@c.MonthlyRent.ToString("N0") đồng/tháng</strong>, chưa gồm điện, nước và dịch vụ sử dụng thực tế.</li>
+    <li>Tiền cọc: <strong>@c.DepositAmount.ToString("N0") đồng</strong>@(c.Deposit == null ? "" : $", đã thu {c.Deposit.CollectedAmount:N0} đồng").</li>
+    <li>Khi trả phòng, Bên A hoàn lại tiền cọc sau khi trừ hóa đơn chưa thanh toán, bồi thường hư hỏng và khoản trừ trả phòng trước hạn (nếu có).</li>
+</ol>
+
+<h2>Điều 4. Gia hạn và trả phòng trước hạn</h2>
+<ol>
+    <li>Bên B muốn ở tiếp thì gửi yêu cầu gia hạn để Bên A xem xét. Nếu giá thuê mới cao hơn tiền cọc, Bên B đóng bù cho đủ một tháng tiền thuê.</li>
+    <li>Bên B trả phòng trước hạn phải báo trước ít nhất 30 ngày. Báo thiếu ngày nào thì trừ vào tiền cọc tiền thuê của ngày đó (một tháng tính 30 ngày).</li>
+</ol>
+
+<h2>Điều 5. Trách nhiệm của hai bên</h2>
+<ol>
+    <li>Bên A bàn giao phòng và thiết bị đúng hiện trạng ghi trong biên bản bàn giao, sửa chữa hư hỏng không do Bên B gây ra.</li>
+    <li>Bên B thanh toán đúng hạn, giữ gìn tài sản, không cho người khác thuê lại khi chưa được Bên A đồng ý và tuân thủ nội quy khu trọ.</li>
+</ol>
+
+<h2>Điều 6. Thỏa thuận khác</h2>
+<p>@(string.IsNullOrWhiteSpace(c.Notes) ? "Không có." : c.Notes)</p>
+<p>Hợp đồng được lập thành 02 bản có giá trị như nhau, mỗi bên giữ 01 bản.</p>
+
+<partial name="_PrintSignatures" model="(Model.LandlordName, c.Tenant?.FullName)" />

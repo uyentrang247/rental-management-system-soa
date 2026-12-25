@@ -18,13 +18,15 @@ public class RentalLifecycleTests
         var contractUrl = $"http://127.0.0.1:{((IPEndPoint)reserve.LocalEndpoint).Port}";
         reserve.Stop();
         var services = new List<ServiceApiFixture>();
+        string? authDatabase = null;
         try
         {
             async Task<ConfiguredService> Start(string folder, string assembly, Dictionary<string, string>? settings = null)
             {
-                var host = new ConfiguredService(folder, assembly, settings ?? []);
+                var host = new ConfiguredService(folder, assembly, settings ?? []) { AuthDatabase = authDatabase };
                 services.Add(host);
                 await host.InitializeAsync();
+                if (folder == "auth-service") authDatabase = host.DatabasePath;
                 return host;
             }
             // Auth cần gọi ngược contract-service để xác minh chủ trọ sở hữu HĐ khi LANDLORD khóa tài khoản khách lúc thanh lý
@@ -114,6 +116,7 @@ public class RentalLifecycleTests
                 tenantId = tenant.GetProperty("id").GetInt64(), startDate = DateTime.UtcNow.Date,
                 endDate = DateTime.UtcNow.Date.AddMonths(6), monthlyRent = 2000000, depositAmount = 2000000 });
             var id = draft.GetProperty("id").GetInt64();
+            await Call(contracts, $"/api/contracts/{id}/deposit-receipts", new { amount = 2000000, method = "CASH" });
             await Call(contracts, $"/api/contracts/{id}/activate", new { });
             Assert.Equal(id, (await Call(room, $"/api/rooms/{roomId}")).GetProperty("activeContractId").GetInt64());
             using var manualRelease = await room.SendAsync(HttpMethod.Patch, $"/api/rooms/{roomId}/status", token, new { status = "AVAILABLE" });
@@ -150,7 +153,8 @@ public class RentalLifecycleTests
                 billingYear = 2026, electricityOld = 0, electricityNew = 10, waterOld = 0, waterNew = 2 });
             var invoice = await Call(billing, "/api/invoices/generate", new { roomId, billingMonth = 12, billingYear = 2026 });
             var landlordToken = contracts.Token("LANDLORD", "2");
-            var finalPeriod = new { actualEndDate = DateTime.UtcNow, finalElectricReading = 10, finalWaterReading = 2 };
+            var finalPeriod = new { actualEndDate = DateTime.UtcNow, finalElectricReading = 10, finalWaterReading = 2,
+                waiveEarlyPenalty = true }; // chủ trọ miễn khoản trừ trả phòng trước hạn
             // Sprint 2 - 3.2: chỉ LANDLORD sở hữu HĐ được thanh lý
             using var adminTerminate = await contracts.SendAsync(HttpMethod.Post, $"/api/contracts/{id}/terminate", token, finalPeriod);
             Assert.Equal(HttpStatusCode.Forbidden, adminTerminate.StatusCode);
@@ -228,5 +232,8 @@ public class RentalLifecycleTests
         : ServiceApiFixture(folder, folder == "frontend" ? "RentalManagement.Frontend" : "RentalManagement.Services." + assembly)
     {
         protected override IReadOnlyDictionary<string, string> Settings => settings;
+        public string? AuthDatabase { get; init; }
+        public string DatabasePath => Path.Combine(directory, "service.db");
+        protected override string? SecurityStampFor(string userId) => AuthStamps.Read(AuthDatabase, userId);
     }
 }

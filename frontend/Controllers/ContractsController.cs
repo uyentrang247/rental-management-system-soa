@@ -16,7 +16,8 @@ public class ContractsController : Controller
         if (string.IsNullOrEmpty(HttpContext.Session.GetString("AccessToken")))
             context.Result = RedirectToAction("Login", "Auth");
         else if (role is not ("ADMIN" or "LANDLORD" or "TENANT") ||
-                 (role == "TENANT" && context.ActionDescriptor.RouteValues["action"] is not ("Index" or "Details")))
+                 (role == "TENANT" && context.ActionDescriptor.RouteValues["action"] is not ("Index" or "Details" or "NotifyMoveOut" or "CancelMoveOut"
+                     or "RequestRenewal" or "CancelRenewal" or "AcceptRenewalOffer" or "MarkRenewalSeen" or "Print")))
             context.Result = RedirectToAction("AccessDenied", "Auth");
         base.OnActionExecuting(context);
     }
@@ -52,6 +53,13 @@ public class ContractsController : Controller
         ViewBag.HasNext = response.Headers.TryGetValues("X-Has-Next", out var values) && values.Contains("true");
         ViewBag.Status = status;
         ViewBag.Search = search;
+        if (HttpContext.Session.GetString("Role") == "LANDLORD")
+            ViewBag.RenewalRequests = (await _apiClient.GetFromJsonAsync<ApiResponse<List<PendingRenewalRequestViewModel>>>("/api/contracts/renewal-requests/pending"))?.Data;
+        if (HttpContext.Session.GetString("Role") == "TENANT")
+            ViewBag.RenewalNotices = (await _apiClient.GetFromJsonAsync<ApiResponse<List<RenewalNoticeViewModel>>>("/api/contracts/renewal-requests/notices"))?.Data;
+        ViewBag.Expiring = HttpContext.Session.GetString("Role") == "LANDLORD"
+            ? (await _apiClient.GetFromJsonAsync<ApiResponse<List<ExpiringContractViewModel>>>("/api/contracts/expiring"))?.Data
+            : null;
         return View(result?.Data ?? new List<ContractViewModel>());
     }
 
@@ -108,6 +116,12 @@ public class ContractsController : Controller
         contractRes.Data.Members = membersRes?.Data ?? new List<ContractMemberViewModel>();
         var handoversRes = await _apiClient.GetFromJsonAsync<ApiResponse<List<HandoverRecordViewModel>>>($"/api/contracts/{id}/handovers");
         contractRes.Data.Handovers = handoversRes?.Data ?? new List<HandoverRecordViewModel>();
+        contractRes.Data.Deposit = (await _apiClient.GetFromJsonAsync<ApiResponse<DepositSummaryViewModel>>($"/api/contracts/{id}/deposit"))?.Data;
+        contractRes.Data.Renewals = (await _apiClient.GetFromJsonAsync<ApiResponse<List<ContractRenewalViewModel>>>($"/api/contracts/{id}/renewals"))?.Data ?? new List<ContractRenewalViewModel>();
+        contractRes.Data.RenewalRequests = (await _apiClient.GetFromJsonAsync<ApiResponse<List<RenewalRequestViewModel>>>($"/api/contracts/{id}/renewal-requests"))?.Data ?? new List<RenewalRequestViewModel>();
+        if (HttpContext.Session.GetString("Role") == "TENANT")
+            ViewBag.RenewalNotices = (await _apiClient.GetFromJsonAsync<ApiResponse<List<RenewalNoticeViewModel>>>("/api/contracts/renewal-requests/notices"))?.Data?
+                .Where(n => n.ContractId == id && n.Status != "OFFERED").ToList(); // giá mới đã có sẵn nút trả lời trong trang
         if (contractRes.Data.Status is "ACTIVE" or "ENDED")
         {
             // Bảng hoàn cọc: TENANT chỉ xem đúng HĐ của mình (backend tự kiểm tra quyền)
@@ -115,6 +129,119 @@ public class ContractsController : Controller
             ViewBag.Settlement = settlementRes?.Data;
         }
         return View(contractRes.Data);
+    }
+
+    // Bản in hợp đồng: trình duyệt in ra giấy hoặc lưu thành PDF
+    [HttpGet]
+    public async Task<IActionResult> Print(int id)
+    {
+        var model = await LoadPrintAsync(id);
+        if (model == null) return NotFound();
+        model.Contract.Members = (await _apiClient.GetFromJsonAsync<ApiResponse<List<ContractMemberViewModel>>>($"/api/contracts/{id}/members"))?.Data ?? new List<ContractMemberViewModel>();
+        model.Contract.Deposit = (await _apiClient.GetFromJsonAsync<ApiResponse<DepositSummaryViewModel>>($"/api/contracts/{id}/deposit"))?.Data;
+        model.Contract.Renewals = (await _apiClient.GetFromJsonAsync<ApiResponse<List<ContractRenewalViewModel>>>($"/api/contracts/{id}/renewals"))?.Data ?? new List<ContractRenewalViewModel>();
+        return View(model);
+    }
+
+    private async Task<ContractPrintViewModel?> LoadPrintAsync(int id)
+    {
+        using var response = await _apiClient.GetAsync($"/api/contracts/{id}"); // backend kiểm tra quyền xem hợp đồng
+        if (!response.IsSuccessStatusCode) return null;
+        var contract = (await response.Content.ReadFromJsonAsync<ApiResponse<ContractViewModel>>())?.Data;
+        if (contract == null) return null;
+        var model = new ContractPrintViewModel
+        {
+            Contract = contract,
+            // Chỉ phiên của chính chủ trọ mới biết tên bên A; vai trò khác để trống cho hai bên điền tay
+            LandlordName = HttpContext.Session.GetString("Role") == "LANDLORD" ? HttpContext.Session.GetString("FullName") : null
+        };
+        try
+        {
+            using var roomResponse = await _apiClient.GetAsync($"/api/rooms/{contract.RoomId}");
+            if (roomResponse.IsSuccessStatusCode)
+            {
+                var room = (await roomResponse.Content.ReadFromJsonAsync<ApiResponse<RoomItemViewModel>>())?.Data;
+                model.BranchName = room?.BranchName;
+                model.Address = room?.BranchAddress;
+            }
+        }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException) { } // vẫn in được, địa chỉ để trống
+        return model;
+    }
+
+    [HttpPost]
+    public Task<IActionResult> RequestRenewal(int contractId, RequestRenewalForm request) =>
+        SubmitAsync(contractId, "contractTerm", "Không gửi được yêu cầu gia hạn.",
+            () => _apiClient.PostAsync($"/api/contracts/{contractId}/renewal-requests", request));
+
+    [HttpPost]
+    public Task<IActionResult> CancelRenewal(int contractId, long requestId) =>
+        SubmitAsync(contractId, "contractTerm", "Không hủy được yêu cầu gia hạn.",
+            () => _apiClient.DeleteAsync($"/api/contracts/{contractId}/renewal-requests/{requestId}"));
+
+    [HttpPost]
+    public Task<IActionResult> AcceptRenewalOffer(int contractId, long requestId) =>
+        SubmitAsync(contractId, "contractTerm", "Không gia hạn được hợp đồng.",
+            () => _apiClient.PostAsync($"/api/contracts/{contractId}/renewal-requests/{requestId}/accept", new { }));
+
+    [HttpPost]
+    public async Task<IActionResult> MarkRenewalSeen(int contractId, long requestId)
+    {
+        using var response = await _apiClient.PostAsync($"/api/contracts/{contractId}/renewal-requests/{requestId}/seen", new { });
+        if (!response.IsSuccessStatusCode) TempData["Error"] = "Chưa đánh dấu được thông báo, vui lòng thử lại.";
+        return RedirectToAction(nameof(Details), new { id = contractId });
+    }
+
+    [HttpPost]
+    public Task<IActionResult> ApproveRenewal(int contractId, long requestId, ApproveRenewalForm request) =>
+        SubmitAsync(contractId, "contractTerm", "Không duyệt được yêu cầu gia hạn.",
+            () => _apiClient.PostAsync($"/api/contracts/{contractId}/renewal-requests/{requestId}/approve", request));
+
+    [HttpPost]
+    public Task<IActionResult> RejectRenewal(int contractId, long requestId, RejectRenewalForm request) =>
+        SubmitAsync(contractId, "contractTerm", "Không từ chối được yêu cầu gia hạn.",
+            () => _apiClient.PostAsync($"/api/contracts/{contractId}/renewal-requests/{requestId}/reject", request));
+
+    [HttpPost]
+    public Task<IActionResult> AddDeposit(int contractId, AddDepositRequest request) =>
+        SubmitAsync(contractId, "contractDeposit", "Không ghi nhận được tiền cọc.",
+            () => _apiClient.PostAsync($"/api/contracts/{contractId}/deposit-receipts", request));
+
+    [HttpPost]
+    public Task<IActionResult> RemoveDeposit(int contractId, long receiptId) =>
+        SubmitAsync(contractId, "contractDeposit", "Không hủy được phiếu thu cọc.",
+            () => _apiClient.DeleteAsync($"/api/contracts/{contractId}/deposit-receipts/{receiptId}"));
+
+    [HttpPost]
+    public Task<IActionResult> Renew(int contractId, RenewContractRequest request) =>
+        SubmitAsync(contractId, "contractTerm", "Không gia hạn được hợp đồng.",
+            () => _apiClient.PostAsync($"/api/contracts/{contractId}/renew", request));
+
+    [HttpPost]
+    public Task<IActionResult> NotifyMoveOut(int contractId, MoveOutNoticeRequest request) =>
+        SubmitAsync(contractId, "contractTerm", "Không lưu được thông báo trả phòng.",
+            () => _apiClient.PostAsync($"/api/contracts/{contractId}/move-out-notice", request));
+
+    [HttpPost]
+    public Task<IActionResult> CancelMoveOut(int contractId) =>
+        SubmitAsync(contractId, "contractTerm", "Không hủy được thông báo trả phòng.",
+            () => _apiClient.DeleteAsync($"/api/contracts/{contractId}/move-out-notice"));
+
+    // Gửi thao tác tới contract-service rồi quay lại đúng mục trên trang chi tiết kèm thông báo
+    private async Task<IActionResult> SubmitAsync(int contractId, string section, string failure, Func<Task<HttpResponseMessage>> send)
+    {
+        if (!ModelState.IsValid)
+            TempData["Error"] = failure + " Vui lòng kiểm tra lại thông tin đã nhập.";
+        else
+        {
+            using var response = await send();
+            string? message = null;
+            try { message = (await response.Content.ReadFromJsonAsync<ApiResponse<object>>())?.Message; }
+            catch (System.Text.Json.JsonException) { } // 401/403 không có nội dung
+            TempData[response.IsSuccessStatusCode ? "Success" : "Error"] =
+                string.IsNullOrWhiteSpace(message) ? (response.IsSuccessStatusCode ? "Đã lưu." : failure) : message;
+        }
+        return RedirectToAction(nameof(Details), null, new { id = contractId }, section);
     }
 
     // Sprint 2 - 3.2: Màn hình thanh lý hợp đồng & tự động cấn trừ tiền cọc (chỉ LANDLORD)
@@ -147,7 +274,7 @@ public class ContractsController : Controller
             Request = new TerminateContractRequest
             {
                 // Điền sẵn từ biên bản trả phòng (3.1) nếu chủ trọ đã lập
-                ActualEndDate = settlement.ActualEndDate?.Date ?? today,
+                ActualEndDate = new[] { settlement.ActualEndDate?.Date ?? contractRes.Data.PlannedMoveOutDate?.Date ?? today, today }.Min(),
                 FinalElectricReading = settlement.FinalElectricReading ?? 0,
                 FinalWaterReading = settlement.FinalWaterReading ?? 0,
                 DamageCompensation = settlement.DamageCompensation
@@ -197,6 +324,11 @@ public class ContractsController : Controller
     [HttpPost]
     public async Task<IActionResult> AddMember(int contractId, int roomMaxOccupants, AddMemberRequest request)
     {
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = string.Join(". ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).Distinct()) + ".";
+            return RedirectToAction(nameof(Details), new { id = contractId });
+        }
         var response = await _apiClient.PostAsync($"/api/contracts/{contractId}/members?roomMaxOccupants={roomMaxOccupants}", request);
         var apiRes = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
 

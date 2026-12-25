@@ -1,0 +1,31 @@
+@model List<RentalManagement.Frontend.Models.ExpiringContractViewModel>
+@* Góp ý: nhắc chủ trọ phòng sắp trống để tìm khách mới trước khi khách cũ chuyển đi *@
+@if (Model.Count > 0)
+{
+    <section class="card shadow-sm mb-4 expiring-contracts" aria-labelledby="expiringTitle">
+        <div class="card-header bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h2 class="h6 fw-bold mb-0" id="expiringTitle"><i class="bi bi-bell me-1" aria-hidden="true"></i>Phòng sắp trống (@Model.Count)</h2>
+            <span class="small text-muted">Hết hạn hoặc khách báo trả trong 45 ngày tới</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0" aria-labelledby="expiringTitle">
+                <thead><tr><th>Phòng</th><th>Khách thuê</th><th>Dự kiến trống</th><th>Lý do</th><th class="text-end">Xử lý</th></tr></thead>
+                <tbody>
+                    @foreach (var item in Model)
+                    {
+                        <tr>
+                            <td class="fw-semibold text-nowrap">@item.RoomCode</td>
+                            <td>@item.TenantName<div class="small text-muted">@item.TenantPhone</div></td>
+                            <td class="text-nowrap">@item.ExpectedVacantDate.ToString("dd/MM/yyyy")<div><span class="badge @item.LevelCss">@item.DaysLabel</span></div></td>
+                            <td>@item.ReasonLabel</td>
+                            <td class="text-end text-nowrap">
+                                <a asp-controller="Contracts" asp-action="Details" asp-route-id="@item.ContractId" class="btn btn-sm btn-outline-primary">@(item.Reason == "MOVE_OUT_NOTICE" ? "Xem hợp đồng" : "Gia hạn")</a>
+                                <a asp-controller="Rooms" asp-action="Index" asp-route-tab="waitlist" class="btn btn-sm btn-primary">Tìm khách mới</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}

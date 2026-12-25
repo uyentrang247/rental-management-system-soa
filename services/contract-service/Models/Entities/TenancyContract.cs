@@ -29,6 +29,9 @@ public class TenancyContract : BaseEntity
     public decimal DepositAmount { get; set; }   // Tiền cọc
     public int BillingCycleDay { get; set; } = 5; // Ngày chốt tiền hàng tháng
 
+    [MaxLength(1000)]
+    public string? Notes { get; set; } // Ghi chú điều khoản khi lập hợp đồng
+
     // DRAFT | ACTIVE | ENDED | CANCELLED
     [Required, MaxLength(20)]
     public string Status { get; set; } = "DRAFT";
@@ -38,6 +41,22 @@ public class TenancyContract : BaseEntity
     public decimal? DeductionAmount { get; set; }
     [MaxLength(500)]
     public string? TerminationNote { get; set; }
+
+    // Trừ cọc vì trả phòng trước hạn mà báo thiếu ngày
+    public decimal? EarlyTerminationPenalty { get; set; }
+
+    // Khách báo trả phòng: thời điểm báo và ngày dự kiến trả
+    public DateTime? MoveOutNoticeAt { get; set; }
+    public DateTime? PlannedMoveOutDate { get; set; }
+    [MaxLength(500)]
+    public string? MoveOutNote { get; set; }
+
+    public void ClearMoveOutNotice()
+    {
+        MoveOutNoticeAt = null;
+        PlannedMoveOutDate = null;
+        MoveOutNote = null;
+    }
 
     public ICollection<ContractMember> Members { get; set; } = new List<ContractMember>();
     public ICollection<HandoverRecord> HandoverRecords { get; set; } = new List<HandoverRecord>();

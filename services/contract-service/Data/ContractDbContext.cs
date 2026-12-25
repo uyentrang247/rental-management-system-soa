@@ -13,6 +13,9 @@ public class ContractDbContext : DbContext
     public DbSet<TenancyContract> TenancyContracts => Set<TenancyContract>();
     public DbSet<ContractMember> ContractMembers => Set<ContractMember>();
     public DbSet<HandoverRecord> HandoverRecords => Set<HandoverRecord>();
+    public DbSet<DepositReceipt> DepositReceipts => Set<DepositReceipt>();
+    public DbSet<ContractRenewal> ContractRenewals => Set<ContractRenewal>();
+    public DbSet<ContractRenewalRequest> ContractRenewalRequests => Set<ContractRenewalRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -23,6 +26,16 @@ public class ContractDbContext : DbContext
         modelBuilder.Entity<TenancyContract>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<ContractMember>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<HandoverRecord>().HasQueryFilter(x => !x.IsDeleted);
+
+        modelBuilder.Entity<DepositReceipt>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<ContractRenewal>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<ContractRenewalRequest>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<ContractRenewalRequest>().HasOne<TenancyContract>().WithMany()
+            .HasForeignKey(x => x.ContractId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<DepositReceipt>().HasOne<TenancyContract>().WithMany()
+            .HasForeignKey(x => x.ContractId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ContractRenewal>().HasOne<TenancyContract>().WithMany()
+            .HasForeignKey(x => x.ContractId).OnDelete(DeleteBehavior.Restrict);
 
         // Unique Indexes & Restrict Delete
         modelBuilder.Entity<TenantProfile>()

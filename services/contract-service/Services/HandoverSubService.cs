@@ -116,6 +116,9 @@ public class HandoverSubService : IHandoverSubService
         if (contract.Status is "ACTIVATING" or "TERMINATING" or "RECOVERY_REQUIRED")
             return ApiResponse<HandoverRecordDto>.Fail("Hợp đồng đang chờ đồng bộ/đối soát, tạm thời không thể sửa biên bản.", 409);
 
+        if (dto.HandoverDate.Date > LeasePolicy.LatestEventDate(contract))
+            return ApiResponse<HandoverRecordDto>.Fail("Ngày bàn giao không được ở tương lai.", 400);
+
         if (type == HandoverTypes.CheckOut)
         {
             if (contract.Status != "ACTIVE")
@@ -132,13 +135,22 @@ public class HandoverSubService : IHandoverSubService
                     return ApiResponse<HandoverRecordDto>.Fail(
                         $"Chỉ số trả phòng không được nhỏ hơn chỉ số nhận phòng (điện {checkIn.ElectricMeterReading}, nước {checkIn.WaterMeterReading}).", 400);
             }
+
+            var hasReason = !string.IsNullOrWhiteSpace(dto.Notes)
+                || dto.Assets.Any(a => a.Condition.Trim().ToUpperInvariant() is AssetConditions.Damaged or AssetConditions.Missing);
+            if (dto.DamageCompensation > 0 && !hasReason)
+                return ApiResponse<HandoverRecordDto>.Fail("Thu phí bồi thường phải ghi lý do hoặc đánh dấu thiết bị hư hỏng/thất lạc.", 400);
         }
         else
         {
+            if (dto.HandoverDate.Date < contract.StartDate.Date.AddDays(-30) || dto.HandoverDate.Date > contract.EndDate.Date)
+                return ApiResponse<HandoverRecordDto>.Fail("Ngày nhận phòng phải nằm trong thời hạn hợp đồng (được nhận sớm tối đa 30 ngày).", 400);
             if (dto.DamageCompensation != 0)
                 return ApiResponse<HandoverRecordDto>.Fail("Phí bồi thường chỉ ghi nhận ở biên bản trả phòng (CHECK_OUT).", 400);
 
             var checkOut = existing.FirstOrDefault(h => h.HandoverType == HandoverTypes.CheckOut && h.Id != editingId);
+            if (checkOut != null && dto.HandoverDate.Date > checkOut.HandoverDate.Date)
+                return ApiResponse<HandoverRecordDto>.Fail("Ngày nhận phòng không được sau ngày trả phòng đã ghi.", 400);
             if (checkOut != null &&
                 (dto.ElectricMeterReading > checkOut.ElectricMeterReading || dto.WaterMeterReading > checkOut.WaterMeterReading))
                 return ApiResponse<HandoverRecordDto>.Fail("Chỉ số nhận phòng không được lớn hơn chỉ số trả phòng đã ghi.", 400);

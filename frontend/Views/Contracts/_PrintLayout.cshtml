@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"]</title>
+    <link rel="stylesheet" href="~/css/contract-print.css" asp-append-version="true" />
+</head>
+<body>
+    <div class="print-toolbar">
+        <button type="button" onclick="window.print()">In / Lưu PDF</button>
+        <a href="@ViewData["BackUrl"]">Quay lại hợp đồng</a>
+        <span>Để lưu PDF, chọn máy in "Lưu dưới dạng PDF" (Save as PDF).</span>
+    </div>
+    <main class="sheet">
+        <div class="nation">
+            <p>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p>
+            <p class="motto">Độc lập - Tự do - Hạnh phúc</p>
+        </div>
+        @RenderBody()
+    </main>
+</body>
+</html>

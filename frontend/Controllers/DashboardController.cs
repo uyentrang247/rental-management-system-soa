@@ -104,6 +104,11 @@ public class DashboardController : Controller
             {
                 summary.ActiveContracts = contracts.Count(c => c.Status?.ToUpperInvariant() == "ACTIVE");
             }
+            if (role == "LANDLORD")
+            {
+                ViewBag.Expiring = (await _apiClient.GetFromJsonAsync<ApiResponse<List<ExpiringContractViewModel>>>("/api/contracts/expiring"))?.Data;
+                ViewBag.RenewalRequests = (await _apiClient.GetFromJsonAsync<ApiResponse<List<PendingRenewalRequestViewModel>>>("/api/contracts/renewal-requests/pending"))?.Data;
+            }
         }
         catch
         {
@@ -146,7 +151,7 @@ public class DashboardController : Controller
         return View(summary);
     }
 
-    public IActionResult TenantHome()
+    public async Task<IActionResult> TenantHome()
     {
         var token = HttpContext.Session.GetString("AccessToken");
         if (string.IsNullOrEmpty(token))
@@ -154,6 +159,17 @@ public class DashboardController : Controller
             return RedirectToAction("Login", "Auth");
         }
 
+        if (HttpContext.Session.GetString("Role") == "TENANT")
+        {
+            try
+            {
+                ViewBag.RenewalNotices = (await _apiClient.GetFromJsonAsync<ApiResponse<List<RenewalNoticeViewModel>>>("/api/contracts/renewal-requests/notices"))?.Data;
+            }
+            catch
+            {
+                // ContractService lỗi thì vẫn mở được trang chủ của khách
+            }
+        }
         return View();
     }
 }

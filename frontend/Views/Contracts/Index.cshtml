@@ -29,6 +29,19 @@
     <div class="alert alert-danger alert-dismissible fade show py-2 small">@TempData["Error"]<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>
 }
 
+@if (ViewBag.RenewalNotices is List<RentalManagement.Frontend.Models.RenewalNoticeViewModel> renewalNotices)
+{
+    <partial name="_RenewalNotices" model="renewalNotices" />
+}
+@if (ViewBag.RenewalRequests is List<RentalManagement.Frontend.Models.PendingRenewalRequestViewModel> renewalRequests)
+{
+    <partial name="_RenewalRequests" model="renewalRequests" />
+}
+@if (ViewBag.Expiring is List<RentalManagement.Frontend.Models.ExpiringContractViewModel> expiring)
+{
+    <partial name="_ExpiringContracts" model="expiring" />
+}
+
 <div class="portal-filter-bar">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
         <nav class="d-flex flex-wrap gap-2 contract-status-tabs portal-segmented-tabs" aria-label="Lọc theo trạng thái hợp đồng">
