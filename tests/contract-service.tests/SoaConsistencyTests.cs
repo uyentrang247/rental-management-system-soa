@@ -73,7 +73,7 @@ public class SoaConsistencyTests
     {
         var db = TestDbContextFactory.CreateSqliteInMemoryDb();
         db.TenantProfiles.Add(new TenantProfile { Id = 1, LandlordId = 1, UserId = userId, FullName = "Test", IdentityCard = "999999999999", PhoneNumber = "0900000001" });
-        db.TenancyContracts.Add(new TenancyContract { Id = 1, ContractCode = "TEST", TenantId = 1, RoomId = 10, LandlordId = 1, Status = status });
+        db.TenancyContracts.Add(new TenancyContract { Id = 1, ContractCode = "TEST", TenantId = 1, RoomId = 10, LandlordId = 1, Status = status, EndDate = DateTime.UtcNow.AddMonths(6) });
         db.SaveChanges(); return db;
     }
     [Fact]
@@ -89,7 +89,7 @@ public class SoaConsistencyTests
                 for (var i = 1; i <= 2; i++)
                 {
                     setup.TenantProfiles.Add(new TenantProfile { Id = i, LandlordId = 1, FullName = "Test", IdentityCard = i.ToString("D12"), PhoneNumber = $"090000000{i}" });
-                    setup.TenancyContracts.Add(new TenancyContract { Id = i, ContractCode = $"RACE-{i}", TenantId = i, RoomId = 10, LandlordId = 1, Status = "DRAFT" });
+                    setup.TenancyContracts.Add(new TenancyContract { Id = i, ContractCode = $"RACE-{i}", TenantId = i, RoomId = 10, LandlordId = 1, Status = "DRAFT", EndDate = DateTime.UtcNow.AddMonths(6) });
                 }
                 await setup.SaveChangesAsync();
             }
@@ -117,7 +117,7 @@ public class SoaConsistencyTests
     {
         using var db = TestDbContextFactory.CreateSqliteInMemoryDb();
         db.TenantProfiles.Add(new TenantProfile { Id = 1, LandlordId = 1, FullName = "Test", IdentityCard = "999999999999", PhoneNumber = "0900000001" });
-        db.TenancyContracts.Add(new TenancyContract { Id = 1, ContractCode = "UNCERTAIN", TenantId = 1, RoomId = 10, LandlordId = 1, Status = "DRAFT" });
+        db.TenancyContracts.Add(new TenancyContract { Id = 1, ContractCode = "UNCERTAIN", TenantId = 1, RoomId = 10, LandlordId = 1, Status = "DRAFT", EndDate = DateTime.UtcNow.AddMonths(6) });
         await db.SaveChangesAsync(); var peer = new Mock<IExternalServiceClient>();
         peer.Setup(p => p.ProvisionTenantAccountAsync(It.IsAny<ProvisionTenantRequest>())).ReturnsAsync(new ProvisionTenantResponse { UserId = 101 });
         var remoteRoomStatus = "AVAILABLE";

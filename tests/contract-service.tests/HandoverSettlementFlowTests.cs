@@ -18,13 +18,15 @@ public class HandoverSettlementFlowTests
         var contractUrl = $"http://127.0.0.1:{((IPEndPoint)reserve.LocalEndpoint).Port}";
         reserve.Stop();
         var services = new List<ServiceApiFixture>();
+        string? authDatabase = null;
         try
         {
             async Task<ConfiguredService> Start(string folder, string assembly, Dictionary<string, string> settings)
             {
-                var host = new ConfiguredService(folder, assembly, settings);
+                var host = new ConfiguredService(folder, assembly, settings) { AuthDatabase = authDatabase };
                 services.Add(host);
                 await host.InitializeAsync();
+                if (folder == "auth-service") authDatabase = host.DatabasePath;
                 return host;
             }
             var auth = await Start("auth-service", "Auth", new() { ["ServiceUrls:ContractService"] = contractUrl });
@@ -65,6 +67,11 @@ public class HandoverSettlementFlowTests
             var id = (await Send(contracts, HttpMethod.Post, "/api/contracts", admin, new { landlordId = 2, branchId = 1, roomId, tenantId,
                 startDate = DateTime.UtcNow.Date.AddMonths(-2), endDate = DateTime.UtcNow.Date.AddMonths(6),
                 monthlyRent = 2500000, depositAmount = 3000000, initialElectricReading = 100, initialWaterReading = 10 })).GetProperty("id").GetInt64();
+            // Chưa thu đủ cọc thì không được kích hoạt
+            await Send(contracts, HttpMethod.Post, $"/api/contracts/{id}/deposit-receipts", landlord, new { amount = 1000000, method = "CASH" });
+            await Send(contracts, HttpMethod.Post, $"/api/contracts/{id}/activate", admin, new { }, HttpStatusCode.BadRequest);
+            var deposit = await Send(contracts, HttpMethod.Post, $"/api/contracts/{id}/deposit-receipts", landlord, new { amount = 2000000, method = "TRANSFER" });
+            Assert.True(deposit.GetProperty("isFullyCollected").GetBoolean());
             await Send(contracts, HttpMethod.Post, $"/api/contracts/{id}/activate", admin, new { });
             var tenantUserId = (await Send(contracts, HttpMethod.Get, $"/api/contracts/{id}", admin)).GetProperty("tenant").GetProperty("userId").GetInt64();
             var tenant = contracts.Token("TENANT", tenantUserId.ToString());
@@ -104,24 +111,27 @@ public class HandoverSettlementFlowTests
             Assert.True(preview.GetProperty("debtAvailable").GetBoolean());
             Assert.Equal(debt, preview.GetProperty("unpaidDebt").GetDecimal());
             Assert.Equal(300000, preview.GetProperty("damageCompensation").GetDecimal());
-            Assert.Equal(3000000 - debt - 300000, preview.GetProperty("refundAmount").GetDecimal());
+            // Trả trước hạn 6 tháng mà không báo trước: trừ thêm đúng 1 tháng tiền thuê
+            Assert.Equal(2500000, preview.GetProperty("earlyTerminationPenalty").GetDecimal());
+            Assert.Equal(3000000 - debt - 300000 - 2500000, preview.GetProperty("refundAmount").GetDecimal());
             await Send(contracts, HttpMethod.Get, $"/api/contracts/{id}/settlement", tenant);
 
             // 6. Thanh lý: ADMIN bị chặn, chủ trọ sở hữu thực hiện thành công
             var terminate = new { actualEndDate = now, finalElectricReading = 180, finalWaterReading = 15, damageCompensation = 300000,
-                unpaidInvoiceAmount = 0, terminationNote = "Trả phòng đúng hạn" };
+                unpaidInvoiceAmount = 0, terminationNote = "Trả phòng trước hạn" };
             await Send(contracts, HttpMethod.Post, $"/api/contracts/{id}/terminate", admin, terminate, HttpStatusCode.Forbidden);
             var settled = await Send(contracts, HttpMethod.Post, $"/api/contracts/{id}/terminate", landlord, terminate);
             Assert.Equal(debt, settled.GetProperty("unpaidDebt").GetDecimal());
-            Assert.Equal(3000000 - debt - 300000, settled.GetProperty("finalSettlement").GetDecimal());
+            Assert.Equal(3000000 - debt - 300000 - 2500000, settled.GetProperty("finalSettlement").GetDecimal());
 
             // 7. Kết quả liên dịch vụ & chứng từ sau thanh lý
             var ended = await Send(contracts, HttpMethod.Get, $"/api/contracts/{id}", admin);
             Assert.Equal("ENDED", ended.GetProperty("status").GetString());
-            Assert.Equal(debt + 300000, ended.GetProperty("deductionAmount").GetDecimal());
+            Assert.Equal(debt + 300000 + 2500000, ended.GetProperty("deductionAmount").GetDecimal());
             var final = await Send(contracts, HttpMethod.Get, $"/api/contracts/{id}/settlement", landlord);
             Assert.True(final.GetProperty("isFinal").GetBoolean());
-            Assert.Equal(3000000 - debt - 300000, final.GetProperty("refundAmount").GetDecimal());
+            Assert.Equal(debt, final.GetProperty("unpaidDebt").GetDecimal());
+            Assert.Equal(3000000 - debt - 300000 - 2500000, final.GetProperty("refundAmount").GetDecimal());
 
             var records = (await Send(contracts, HttpMethod.Get, $"/api/contracts/{id}/handovers", landlord)).EnumerateArray().ToArray();
             Assert.Equal(new[] { "CHECK_IN", "CHECK_OUT" }, records.Select(r => r.GetProperty("handoverType").GetString()));
@@ -152,5 +162,8 @@ public class HandoverSettlementFlowTests
         : ServiceApiFixture(folder, "RentalManagement.Services." + assembly)
     {
         protected override IReadOnlyDictionary<string, string> Settings => settings;
+        public string? AuthDatabase { get; init; }
+        public string DatabasePath => Path.Combine(directory, "service.db");
+        protected override string? SecurityStampFor(string userId) => AuthStamps.Read(AuthDatabase, userId);
     }
 }

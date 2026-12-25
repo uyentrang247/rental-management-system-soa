@@ -110,6 +110,9 @@ public class ServiceApiFixture(string serviceDirectory, string assemblyName) : I
 
     protected virtual TimeSpan ReadinessProbeTimeout => TimeSpan.FromSeconds(3);
 
+    // Auth thật kiểm tra securityStamp của tài khoản; test nhiều dịch vụ cung cấp stamp từ auth.db tạm
+    protected virtual string? SecurityStampFor(string userId) => null;
+
     protected virtual Task SeedAsync() => Task.CompletedTask;
     protected virtual IReadOnlyDictionary<string, string> Settings => new Dictionary<string, string>();
 
@@ -132,6 +135,7 @@ public class ServiceApiFixture(string serviceDirectory, string assemblyName) : I
             ["exp"] = now + (kind == "expired" ? -60 : 300),
             ["role"] = role
         };
+        if (SecurityStampFor(id) is { } stamp) payload["securityStamp"] = stamp;
         if (kind != "missing-id") payload["sub"] = kind == "zero-id" ? "0" : kind == "negative-id" ? "-1" : id;
         var unsigned = Encode(Encoding.UTF8.GetBytes("{\"alg\":\"HS256\",\"typ\":\"JWT\"}")) + "." + Encode(JsonSerializer.SerializeToUtf8Bytes(payload));
         var signature = HMACSHA256.HashData(Encoding.UTF8.GetBytes(kind == "signature" ? Key + "wrong" : Key), Encoding.UTF8.GetBytes(unsigned));
