@@ -260,31 +260,33 @@ public class HybridRetriever(RagVectorStore store, IEmbeddingClient embeddingCli
         if (!passesThreshold)
             return ([], effectiveMode);
 
-        // Deduplicate near-identical chunks and keep Top-K
-        if (!diversifyByDocument)
-            return (ranked.Take(topK).ToList(), effectiveMode);
+        var selected = diversifyByDocument
+            ? DiversifyByDocument(ranked, topK)
+            : ranked.Take(topK).ToList();
+        return (selected, effectiveMode);
+    }
 
-        // Multi-source Guest mode: ưu tiên chọn đa dạng nhiều tài liệu/khu trọ khác nhau (tối đa 2 chunk/tài liệu ở lượt đầu)
-        var diversified = new List<RetrievedChunk>(topK);
-        var perDocCount = new Dictionary<long, int>();
+    // Chọn tối đa 2 chunk mỗi tài liệu trước để Guest nhận được thông tin đa dạng từ nhiều khu trọ
+    private static List<RetrievedChunk> DiversifyByDocument(List<RetrievedChunk> ranked, int topK)
+    {
+        var result = new List<RetrievedChunk>(topK);
+        var perDoc = new Dictionary<long, int>();
         foreach (var item in ranked)
         {
-            if (diversified.Count >= topK) break;
-            var docId = item.Chunk.DocumentId;
-            var count = perDocCount.GetValueOrDefault(docId, 0);
+            if (result.Count >= topK) break;
+            var count = perDoc.GetValueOrDefault(item.Chunk.DocumentId);
             if (count < 2)
             {
-                diversified.Add(item);
-                perDocCount[docId] = count + 1;
+                result.Add(item);
+                perDoc[item.Chunk.DocumentId] = count + 1;
             }
         }
         foreach (var item in ranked)
         {
-            if (diversified.Count >= topK) break;
-            if (!diversified.Contains(item))
-                diversified.Add(item);
+            if (result.Count >= topK) break;
+            if (!result.Contains(item)) result.Add(item);
         }
-        return (diversified, effectiveMode);
+        return result;
     }
 
     private static string ExpandDomainSynonyms(string normalized)
