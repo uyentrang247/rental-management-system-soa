@@ -140,6 +140,26 @@ public class GuestMultiSourceRagTests : IDisposable
         Assert.Contains(expectedPhrase, body.Data!.Answer, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("cảm ơn nha", "CHITCHAT_ACK")]
+    [InlineData("ok tôi hiểu rồi", "CHITCHAT_ACK")]
+    [InlineData("tôi tưởng là vậy", "AI_BOUNDARY")]
+    [InlineData("phòng này đắt quá giảm giá được không", "AI_BOUNDARY")]
+    [InlineData("bạn là người hay máy vậy", "AI_BOUNDARY")]
+    public async Task GuestAsk_HandlesConversationalAndAiBoundaryMessagesGracefully(string query, string expectedIntent)
+    {
+        var retriever = new HybridRetriever(_store, new FakeOfflineEmbeddingClient(), _config);
+        var controller = new QuestionsController(_store, retriever, new CapturingLlmGenerator(), new NullScopeResolver(), null, new FakeRoomCatalogClient());
+
+        var result = await controller.GuestAsk(new QuestionRequest(query), CancellationToken.None);
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var body = Assert.IsType<ApiResponse<QuestionAnswer>>(ok.Value);
+
+        Assert.True(body.Success);
+        Assert.Equal(expectedIntent, body.Data?.Verification?.Intent);
+        Assert.NotEmpty(body.Data!.Answer);
+    }
+
     private sealed class FakeOfflineEmbeddingClient : IEmbeddingClient
     {
         public string ModelName => "bge-m3";

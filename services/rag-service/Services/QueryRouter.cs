@@ -193,6 +193,12 @@ public static class QueryRouter
                 DefaultSuggestions);
         }
 
+        // 4.2. Phản hồi tự nhiên cho câu cảm ơn, xác nhận đã hiểu, thương lượng giá, hoặc thắc mắc đời thường
+        if (TryHandleConversationalReply(norm, trimmed) is { } convDecision)
+        {
+            return convDecision;
+        }
+
         // 4.5. Built-in System Operational Guide (kiến thức vận hành cổng cư dân có sẵn, không cần đợi chủ trọ upload)
         if (TryBuildSystemGuide(norm, history) is { } guideDecision)
         {
@@ -294,6 +300,70 @@ public static class QueryRouter
             });
         }
         return string.Join(" ", mapped).Replace("wi fi", "wifi", StringComparison.Ordinal);
+    }
+
+    private static RouteDecision? TryHandleConversationalReply(string norm, string trimmed)
+    {
+        bool hasPolicyTopic = StandaloneTopicKeywords.Any(k => ContainsPhrase(norm, k));
+        var wordCount = norm.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+
+        // 1. Cảm ơn / xác nhận đã hiểu / kết thúc lịch sự (VD: "cảm ơn nha", "ok tôi hiểu rồi", "tks b")
+        string[] ackPhrases =
+        [
+            "cam on", "thank", "thanks", "tks", "hieu roi", "ro roi", "biet roi", "nam duoc roi",
+            "ok roi", "oke roi", "duoc roi", "da vang", "tuyet voi", "tot qua", "tam biet", "vay thoi nha", "thoi nha"
+        ];
+        if (!hasPolicyTopic && wordCount <= 8 && ackPhrases.Any(p => ContainsPhrase(norm, p)))
+        {
+            return new RouteDecision(
+                "CHITCHAT_ACK",
+                trimmed,
+                "Rất vui được hỗ trợ bạn! Nếu còn thắc mắc về phòng trống, biểu giá hay nội quy khu trọ, bạn cứ nhắn tiếp cho mình nhé.",
+                DefaultSuggestions);
+        }
+
+        // 2. Thương lượng giá / góp ý đắt rẻ (bot AI không có quyền giảm giá)
+        string[] negotiatePhrases = ["giam gia", "bot chut", "bot gia", "mac qua", "dat qua", "thuong luong", "tra gia", "xin giam"];
+        if (negotiatePhrases.Any(p => ContainsPhrase(norm, p)))
+        {
+            return new RouteDecision(
+                "AI_BOUNDARY",
+                trimmed,
+                "Mình là trợ lý AI hỗ trợ tra cứu tự động dựa trên dữ liệu phòng trống và nội quy chính thức do chủ trọ công bố, nên không thể thương lượng giá hay thay đổi chính sách. Bạn có thể bấm Giữ chỗ 24h hoặc liên hệ trực tiếp chủ trọ để trao đổi thêm nhé.",
+                ["Gợi ý phòng trống dưới 2.5 triệu?", "Cách đăng ký thuê phòng và giữ chỗ 24h?"]);
+        }
+
+        // 3. Thắc mắc / phản biện đời thường không kèm chủ đề mới (VD: "tôi tưởng là vậy", "sao kỳ vậy", "bạn chắc không")
+        string[] doubtPhrases =
+        [
+            "toi tuong", "minh tuong", "tuong la vay", "sao ky vay", "sao la vay", "that khong do",
+            "ban chac khong", "chac chan khong", "co nham khong", "noi that khong", "khong phai vay a"
+        ];
+        if (!hasPolicyTopic && doubtPhrases.Any(p => ContainsPhrase(norm, p)))
+        {
+            return new RouteDecision(
+                "AI_BOUNDARY",
+                trimmed,
+                "Mình là trợ lý AI chỉ hỗ trợ tra cứu dựa trên dữ liệu phòng hiện có và tài liệu nội quy chính thức trên hệ thống. Nếu bạn thấy có điểm nào chưa rõ hoặc khác với trao đổi thực tế, bạn vui lòng liên hệ trực tiếp quản lý khu trọ để xác nhận lại nhé.",
+                ["Số hotline quản lý khu trọ?", "Giá điện, nước và phí dịch vụ tính thế nào?"]);
+        }
+
+        // 4. Hỏi về bản thân bot / tán gẫu như nhắn với người thật
+        string[] botIdentityPhrases =
+        [
+            "ban la nguoi", "nguoi hay may", "nguoi hay ai", "nguoi that hay ai", "ban la ai",
+            "ban lam duoc gi", "ban co met", "buon qua", "chan qua", "noi chuyen voi toi"
+        ];
+        if (botIdentityPhrases.Any(p => ContainsPhrase(norm, p)))
+        {
+            return new RouteDecision(
+                "AI_BOUNDARY",
+                trimmed,
+                "Mình là trợ lý AI của hệ thống Quản lý Nhà trọ, chỉ hỗ trợ tra cứu phòng trống, biểu giá, quy trình thuê phòng và nội quy khu trọ dựa trên dữ liệu chính thức của hệ thống. Bạn cần mình hỗ trợ mục nào dưới đây không?",
+                DefaultSuggestions);
+        }
+
+        return null;
     }
 
     private static RouteDecision? TryBuildSystemGuide(string norm, IReadOnlyList<(string Question, string Answer)>? history)
