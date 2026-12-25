@@ -63,6 +63,31 @@
         border-radius: 12px;
         border: 1px solid #e2e8f0;
         z-index: 1;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    #leafletMap.leaflet-pick-mode,
+    #leafletMap.leaflet-pick-mode .leaflet-grab {
+        cursor: crosshair !important;
+    }
+    #leafletMap.leaflet-pick-mode {
+        border-color: #4f46e5;
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.2);
+    }
+    .quick-place-chip {
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #334155;
+        border-radius: 9999px;
+        padding: 3px 10px;
+        font-size: 0.78rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.12s ease;
+    }
+    .quick-place-chip:hover {
+        background: #eef2ff;
+        border-color: #6366f1;
+        color: #4338ca;
     }
     .pin-badge {
         display: inline-flex;
@@ -161,14 +186,14 @@
                         </label>
                         <div class="location-search-wrapper">
                             <div class="input-group input-group-sm">
-                                <span class="input-group-text bg-white text-muted">
+                                <span class="input-group-text bg-white text-muted" id="searchInputIcon">
                                     <i class="bi bi-search"></i>
                                 </span>
                                 <input type="text"
                                        id="locationSearchInput"
                                        class="form-control"
                                        autocomplete="off"
-                                       placeholder="Nhập tên địa điểm, trường ĐH, bệnh viện, công ty, đường phố hoặc địa chỉ..." />
+                                       placeholder="Nhập địa điểm hoặc nhấp trực tiếp lên bản đồ để tự động lấy địa chỉ..." />
                                 <button type="button"
                                         id="clearLocationBtn"
                                         class="btn btn-outline-secondary d-none"
@@ -209,14 +234,30 @@
 
                     <div class="col-lg-3 col-md-4 d-flex gap-2 justify-content-lg-end align-items-center">
                         <button type="button"
+                                id="mapPickModeBtn"
+                                class="btn btn-outline-indigo btn-sm flex-grow-1 flex-lg-grow-0"
+                                style="border-color:#6366f1;color:#4f46e5;"
+                                onclick="toggleMapPickMode()"
+                                title="Bật chế độ chọn điểm trực tiếp trên bản đồ">
+                            <i class="bi bi-pin-map me-1"></i>Chọn trên map
+                        </button>
+                        <button type="button"
                                 id="gpsLocationBtn"
                                 class="btn btn-outline-primary btn-sm flex-grow-1 flex-lg-grow-0"
                                 onclick="useCurrentGpsLocation()">
-                            <i class="bi bi-crosshair me-1"></i>Vị trí của tôi (GPS)
+                            <i class="bi bi-crosshair me-1"></i>GPS
                         </button>
                     </div>
                 </div>
             </form>
+
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                <span class="small text-muted fw-semibold"><i class="bi bi-lightning-charge text-warning me-1"></i>Địa điểm mẫu (test nhanh):</span>
+                <button type="button" class="quick-place-chip" onclick="pickLocationFromMap(13.7587, 109.2185, { fallbackLabel: 'Đại học Quy Nhơn, 170 An Dương Vương, Quy Nhơn' })">ĐH Quy Nhơn</button>
+                <button type="button" class="quick-place-chip" onclick="pickLocationFromMap(13.8041, 109.2192, { fallbackLabel: 'Đại học FPT Quy Nhơn, KĐT An Phú Thịnh, Quy Nhơn' })">ĐH FPT Quy Nhơn</button>
+                <button type="button" class="quick-place-chip" onclick="pickLocationFromMap(13.7735, 109.2312, { fallbackLabel: 'Bệnh viện Đa khoa tỉnh Bình Định, 106 Nguyễn Huệ, Quy Nhơn' })">BV Đa khoa Bình Định</button>
+                <button type="button" class="quick-place-chip" onclick="pickLocationFromMap(13.7536, 109.2088, { fallbackLabel: 'Siêu thị GO! Quy Nhơn, KĐT Xanh Vũng Chua, Quy Nhơn' })">Siêu thị GO! / Bến xe</button>
+            </div>
 
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-2 border-top">
                 <div class="d-flex flex-wrap align-items-center gap-3">
@@ -225,7 +266,7 @@
                         <label class="form-check-label small" for="onlyAvailableFilter">Chỉ hiện nhà trọ còn phòng trống</label>
                     </div>
                     <span class="small text-muted d-none d-md-inline">
-                        <i class="bi bi-info-circle me-1"></i>Mẹo: Nhấp trực tiếp lên bản đồ để chọn vị trí tâm tìm kiếm.
+                        <i class="bi bi-info-circle me-1"></i>Nhấp vào bất kỳ vị trí nào trên bản đồ (hoặc kéo ghim tím) để tự động lấy địa chỉ lên thanh tìm kiếm.
                     </span>
                 </div>
                 <div class="d-flex align-items-center gap-2">
@@ -378,6 +419,9 @@
     let isShowingNearestFallback = false;
     let selectedLocation = null; // { lat, lng, label, source: 'search' | 'gps' | 'map' }
     let activeBranchId = null;
+    let activeCenterMarker = null;
+    let isMapPickMode = false;
+    let reverseGeocodeSeq = 0;
     let suggestDebounceTimer = null;
     const markerById = {};
 
@@ -411,6 +455,100 @@
         return div.innerHTML;
     }
 
+    function setSearchInputLoading(isLoading) {
+        const iconEl = document.getElementById('searchInputIcon');
+        if (!iconEl) return;
+        iconEl.innerHTML = isLoading
+            ? '<span class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>'
+            : '<i class="bi bi-search"></i>';
+    }
+
+    function toggleMapPickMode(forceState) {
+        isMapPickMode = typeof forceState === 'boolean' ? forceState : !isMapPickMode;
+        const mapEl = document.getElementById('leafletMap');
+        const btn = document.getElementById('mapPickModeBtn');
+        if (mapEl) {
+            mapEl.classList.toggle('leaflet-pick-mode', isMapPickMode);
+        }
+        if (btn) {
+            if (isMapPickMode) {
+                btn.style.backgroundColor = '#4f46e5';
+                btn.style.color = '#ffffff';
+                btn.innerHTML = '<i class="bi bi-cursor-fill me-1"></i>Đang chọn trên map...';
+            } else {
+                btn.style.backgroundColor = '';
+                btn.style.color = '#4f46e5';
+                btn.innerHTML = '<i class="bi bi-pin-map me-1"></i>Chọn trên map';
+            }
+        }
+        if (isMapPickMode) {
+            showMapToast('Hãy nhấp vào bất kỳ vị trí nào trên bản đồ để chọn địa chỉ tìm kiếm.', true);
+            mapEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }
+
+    function buildCenterPopupHtml(source, label, radiusKm) {
+        const sourceText = source === 'gps'
+            ? 'Vị trí hiện tại (GPS)'
+            : (source === 'map' ? 'Vị trí đã chọn trên bản đồ' : 'Vị trí tìm kiếm');
+        return `<strong>${escapeHtml(sourceText)}</strong><br/><span class="small">${escapeHtml(label)}</span><br/><span class="text-muted small">Bán kính tìm kiếm: ${radiusKm} km &bull; Kéo ghim để đổi điểm</span>`;
+    }
+
+    async function pickLocationFromMap(lat, lng, options = {}) {
+        hideSuggestions();
+        if (isMapPickMode) {
+            toggleMapPickMode(false);
+        }
+
+        const seq = ++reverseGeocodeSeq;
+        const coordsText = `(${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+        const fallbackLabel = options.fallbackLabel || `Vị trí đã chọn ${coordsText}`;
+        const loadingLabel = `Đang lấy địa chỉ tại ${coordsText}...`;
+
+        const inputEl = document.getElementById('locationSearchInput');
+        inputEl.value = loadingLabel;
+        setSearchInputLoading(true);
+
+        // Đặt ghim và tìm phòng quanh tọa độ ngay lập tức, không phải chờ reverse geocode
+        setSearchCenter(lat, lng, loadingLabel, 'map');
+
+        let resolvedLabel = fallbackLabel;
+        let wasResolved = false;
+        try {
+            const res = await fetch(`/Rooms/ReverseGeocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&source=map`);
+            const payload = await res.json();
+            if (res.ok && payload.success && payload.data && payload.data.displayName) {
+                if (payload.data.resolved !== false) {
+                    resolvedLabel = payload.data.displayName;
+                    wasResolved = true;
+                } else if (!options.fallbackLabel) {
+                    resolvedLabel = payload.data.displayName;
+                }
+            }
+        } catch (_) {
+            // Dùng nhãn fallback khi dịch vụ reverse geocoding tạm gián đoạn
+        }
+
+        // Bỏ qua nếu người dùng đã bấm sang điểm mới hơn
+        if (seq !== reverseGeocodeSeq) return;
+
+        setSearchInputLoading(false);
+        inputEl.value = resolvedLabel;
+        if (selectedLocation) {
+            selectedLocation.label = resolvedLabel;
+            updateActiveLocationBanner();
+        }
+        if (activeCenterMarker) {
+            activeCenterMarker.setPopupContent(buildCenterPopupHtml('map', resolvedLabel, getSelectedRadiusKm()));
+            activeCenterMarker.openPopup();
+        }
+        showMapToast(
+            wasResolved || options.fallbackLabel
+                ? `Đã xác định địa chỉ: ${resolvedLabel}`
+                : 'Đã chọn vị trí trên bản đồ theo tọa độ.',
+            true);
+    }
+
     function initMap() {
         map = L.map('leafletMap').setView(DEFAULT_CENTER, 13);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -420,21 +558,9 @@
         centerLayer = L.layerGroup().addTo(map);
         markersLayer = L.layerGroup().addTo(map);
 
-        map.on('click', async (e) => {
+        map.on('click', (e) => {
             const { lat, lng } = e.latlng;
-            hideSuggestions();
-            let label = `Vị trí đã chọn (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
-            try {
-                const res = await fetch(`/Rooms/ReverseGeocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`);
-                const payload = await res.json();
-                if (res.ok && payload.success && payload.data && payload.data.displayName) {
-                    label = payload.data.displayName;
-                }
-            } catch (_) {
-                // Giữ nhãn tọa độ mặc định
-            }
-            document.getElementById('locationSearchInput').value = label;
-            setSearchCenter(lat, lng, label, 'map');
+            pickLocationFromMap(lat, lng);
         });
     }
 
@@ -495,6 +621,7 @@
 
     function renderCenterMarkerAndCircle() {
         centerLayer.clearLayers();
+        activeCenterMarker = null;
         if (!selectedLocation) return;
 
         const { lat, lng, label, source } = selectedLocation;
@@ -515,10 +642,14 @@
                 iconAnchor: [16, 16]
             });
 
-        const sourceText = isGps ? 'Vị trí hiện tại (GPS)' : 'Vị trí tìm kiếm';
-        L.marker([lat, lng], { icon: centerIcon })
-            .bindPopup(`<strong>${escapeHtml(sourceText)}</strong><br/><span class="small">${escapeHtml(label)}</span><br/><span class="text-muted small">Bán kính tìm kiếm: ${radiusKm} km</span>`)
+        activeCenterMarker = L.marker([lat, lng], { icon: centerIcon, draggable: true })
+            .bindPopup(buildCenterPopupHtml(source, label, radiusKm))
             .addTo(centerLayer);
+
+        activeCenterMarker.on('dragend', (ev) => {
+            const pos = ev.target.getLatLng();
+            pickLocationFromMap(pos.lat, pos.lng);
+        });
 
         L.circle([lat, lng], {
             radius: radiusKm * 1000,
@@ -529,7 +660,12 @@
             dashArray: '5, 5'
         }).addTo(centerLayer);
 
-        map.setView([lat, lng], getZoomForRadius(radiusKm));
+        const targetZoom = getZoomForRadius(radiusKm);
+        if (source === 'map' && map.getZoom() >= targetZoom) {
+            map.panTo([lat, lng]);
+        } else {
+            map.setView([lat, lng], targetZoom);
+        }
     }
 
     async function ensureAllBranchesCache() {
@@ -893,7 +1029,7 @@
                 let label = `Vị trí của tôi (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
 
                 try {
-                    const res = await fetch(`/Rooms/ReverseGeocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`);
+                    const res = await fetch(`/Rooms/ReverseGeocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&source=gps`);
                     const payload = await res.json();
                     if (res.ok && payload.success && payload.data && payload.data.displayName) {
                         label = payload.data.displayName;

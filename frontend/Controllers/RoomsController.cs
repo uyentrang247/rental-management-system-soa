@@ -149,7 +149,10 @@ public class RoomsController : Controller
     }
 
     [HttpGet("/Rooms/ReverseGeocode")]
-    public async Task<IActionResult> ReverseGeocode([FromQuery] double lat, [FromQuery] double lng)
+    public async Task<IActionResult> ReverseGeocode(
+        [FromQuery] double lat,
+        [FromQuery] double lng,
+        [FromQuery] string? source = null)
     {
         if (lat < -90 || lat > 90 || lng < -180 || lng > 180)
         {
@@ -161,7 +164,9 @@ public class RoomsController : Controller
             });
         }
 
-        var fallbackName = $"Vị trí của tôi ({lat.ToString("F5", CultureInfo.InvariantCulture)}, {lng.ToString("F5", CultureInfo.InvariantCulture)})";
+        var isGps = string.Equals(source, "gps", StringComparison.OrdinalIgnoreCase);
+        var fallbackShortName = isGps ? "Vị trí của tôi" : "Vị trí đã chọn";
+        var fallbackName = $"{fallbackShortName} ({lat.ToString("F5", CultureInfo.InvariantCulture)}, {lng.ToString("F5", CultureInfo.InvariantCulture)})";
 
         if (_httpClientFactory == null)
         {
@@ -169,33 +174,67 @@ public class RoomsController : Controller
             {
                 Success = true,
                 StatusCode = 200,
-                Data = new { displayName = fallbackName, lat, lng }
+                Data = new { displayName = fallbackName, shortName = fallbackShortName, lat, lng, resolved = false, provider = "fallback" }
             });
         }
 
+        var latStr = lat.ToString(CultureInfo.InvariantCulture);
+        var lngStr = lng.ToString(CultureInfo.InvariantCulture);
+
+        // 1. Ưu tiên Nominatim reverse geocoding (chi tiết số nhà / tên đường / phường / quận)
         try
         {
             var client = _httpClientFactory.CreateClient("Geocoding");
-            var latStr = lat.ToString(CultureInfo.InvariantCulture);
-            var lngStr = lng.ToString(CultureInfo.InvariantCulture);
-            using var resp = await client.GetAsync($"reverse?format=jsonv2&lat={latStr}&lon={lngStr}&accept-language=vi");
+            using var resp = await client.GetAsync($"reverse?format=jsonv2&addressdetails=1&zoom=18&lat={latStr}&lon={lngStr}&accept-language=vi");
             if (resp.IsSuccessStatusCode)
             {
                 var content = await resp.Content.ReadAsStringAsync();
                 using var doc = JsonDocument.Parse(content);
-                if (doc.RootElement.TryGetProperty("display_name", out var displayProp))
+                if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                    doc.RootElement.TryGetProperty("display_name", out var displayProp))
                 {
-                    var displayName = displayProp.GetString();
+                    var displayName = displayProp.GetString()?.Trim();
                     if (!string.IsNullOrWhiteSpace(displayName))
                     {
+                        var shortName = ExtractNominatimShortName(doc.RootElement, displayName);
                         return Ok(new ApiResponseDto<object>
                         {
                             Success = true,
                             StatusCode = 200,
-                            Data = new { displayName, lat, lng }
+                            Message = "Đã xác định địa chỉ từ bản đồ.",
+                            Data = new { displayName, shortName, lat, lng, resolved = true, provider = "nominatim" }
                         });
                     }
                 }
+            }
+        }
+        catch (Exception)
+        {
+            // Chuyển sang fallback Photon bên dưới
+        }
+
+        // 2. Fallback sang Photon reverse geocoding khi Nominatim bị giới hạn hoặc lỗi kết nối
+        try
+        {
+            var photonClient = _httpClientFactory.CreateClient("PhotonGeocoding");
+            var photonItems = await FetchPhotonReverseAsync(photonClient, $"reverse?lat={latStr}&lon={lngStr}");
+            if (photonItems != null)
+            {
+                return Ok(new ApiResponseDto<object>
+                {
+                    Success = true,
+                    StatusCode = 200,
+                    Message = "Đã xác định địa chỉ từ bản đồ.",
+                    Data = new
+                    {
+                        displayName = photonItems.Value.DisplayName,
+                        shortName = photonItems.Value.ShortName,
+                        lat,
+                        lng,
+                        resolved = true,
+                        provider = "photon"
+                    }
+                });
             }
         }
         catch (Exception)
@@ -207,8 +246,99 @@ public class RoomsController : Controller
         {
             Success = true,
             StatusCode = 200,
-            Data = new { displayName = fallbackName, lat, lng }
+            Message = "Không thể phân giải tên đường, sử dụng tọa độ đã chọn.",
+            Data = new { displayName = fallbackName, shortName = fallbackShortName, lat, lng, resolved = false, provider = "fallback" }
         });
+    }
+
+    private static string ExtractNominatimShortName(JsonElement root, string displayName)
+    {
+        if (root.TryGetProperty("name", out var nameProp))
+        {
+            var name = nameProp.GetString()?.Trim();
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                return name;
+            }
+        }
+
+        if (root.TryGetProperty("address", out var addr) && addr.ValueKind == JsonValueKind.Object)
+        {
+            var houseNumber = addr.TryGetProperty("house_number", out var hn) ? hn.GetString()?.Trim() : null;
+            var road = addr.TryGetProperty("road", out var rd) ? rd.GetString()?.Trim() : null;
+            if (!string.IsNullOrWhiteSpace(road))
+            {
+                return !string.IsNullOrWhiteSpace(houseNumber) ? $"{houseNumber} {road}" : road;
+            }
+        }
+
+        return displayName.Split(',').FirstOrDefault()?.Trim() ?? displayName;
+    }
+
+    private static async Task<(string DisplayName, string ShortName)?> FetchPhotonReverseAsync(HttpClient client, string relativeUrl)
+    {
+        using var resp = await client.GetAsync(relativeUrl);
+        if (!resp.IsSuccessStatusCode) return null;
+
+        var content = await resp.Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(content);
+        if (!doc.RootElement.TryGetProperty("features", out var features) ||
+            features.ValueKind != JsonValueKind.Array ||
+            features.GetArrayLength() == 0)
+        {
+            return null;
+        }
+
+        var feature = features[0];
+        if (!feature.TryGetProperty("properties", out var props) || props.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var parts = new List<string>();
+        var shortName = string.Empty;
+
+        if (props.TryGetProperty("name", out var n) && !string.IsNullOrWhiteSpace(n.GetString()))
+        {
+            shortName = n.GetString()!.Trim();
+            parts.Add(shortName);
+        }
+
+        var houseNumber = props.TryGetProperty("housenumber", out var hn) ? hn.GetString()?.Trim() : null;
+        var street = props.TryGetProperty("street", out var st) ? st.GetString()?.Trim() : null;
+        if (!string.IsNullOrWhiteSpace(street))
+        {
+            var streetPart = !string.IsNullOrWhiteSpace(houseNumber) ? $"{houseNumber} {street}" : street;
+            if (!parts.Contains(streetPart, StringComparer.OrdinalIgnoreCase))
+            {
+                parts.Add(streetPart);
+            }
+            if (string.IsNullOrWhiteSpace(shortName))
+            {
+                shortName = streetPart;
+            }
+        }
+
+        foreach (var field in new[] { "district", "locality", "city", "county", "state", "country" })
+        {
+            if (props.TryGetProperty(field, out var p) && !string.IsNullOrWhiteSpace(p.GetString()))
+            {
+                var val = p.GetString()!.Trim();
+                if (!parts.Contains(val, StringComparer.OrdinalIgnoreCase))
+                {
+                    parts.Add(val);
+                }
+            }
+        }
+
+        if (parts.Count == 0) return null;
+        var displayName = string.Join(", ", parts);
+        if (string.IsNullOrWhiteSpace(shortName))
+        {
+            shortName = parts[0];
+        }
+
+        return (displayName, shortName);
     }
 
     private static bool TryParseCoordinates(string input, out double lat, out double lng)

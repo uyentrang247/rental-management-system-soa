@@ -88,6 +88,105 @@ public class RoomAndCommercePortalTests
         Assert.Equal("ADMIN", ((Microsoft.AspNetCore.Authorization.AuthorizeAttribute)attribute).Roles);
     }
 
+    [Fact]
+    public async Task ReverseGeocode_ReturnsNominatimAddress_WhenAvailable()
+    {
+        var (http, _, api) = Client("TENANT");
+        var factory = new Mock<IHttpClientFactory>();
+        var nominatimJson = """
+            {
+              "display_name": "170 An Dương Vương, Phường Nguyễn Văn Cừ, Quy Nhơn, Bình Định, Việt Nam",
+              "address": { "house_number": "170", "road": "An Dương Vương" }
+            }
+            """;
+        factory.Setup(f => f.CreateClient("Geocoding")).Returns(new HttpClient(new StubHttpHandler(HttpStatusCode.OK, nominatimJson))
+        {
+            BaseAddress = new Uri("https://nominatim.openstreetmap.org/")
+        });
+
+        var controller = new RoomsController(api, factory.Object) { ControllerContext = new() { HttpContext = http } };
+        var ok = Assert.IsType<OkObjectResult>(await controller.ReverseGeocode(13.7587, 109.2185, "map"));
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(ok.Value);
+
+        Assert.True(json.GetProperty("Success").GetBoolean());
+        var data = json.GetProperty("Data");
+        Assert.Equal("170 An Dương Vương, Phường Nguyễn Văn Cừ, Quy Nhơn, Bình Định, Việt Nam", data.GetProperty("displayName").GetString());
+        Assert.Equal("170 An Dương Vương", data.GetProperty("shortName").GetString());
+        Assert.True(data.GetProperty("resolved").GetBoolean());
+        Assert.Equal("nominatim", data.GetProperty("provider").GetString());
+    }
+
+    [Fact]
+    public async Task ReverseGeocode_FallsBackToPhoton_WhenNominatimFails()
+    {
+        var (http, _, api) = Client("TENANT");
+        var factory = new Mock<IHttpClientFactory>();
+        factory.Setup(f => f.CreateClient("Geocoding")).Returns(new HttpClient(new StubHttpHandler(HttpStatusCode.TooManyRequests, "{}"))
+        {
+            BaseAddress = new Uri("https://nominatim.openstreetmap.org/")
+        });
+        var photonJson = """
+            {
+              "features": [
+                {
+                  "properties": {
+                    "name": "Đại học FPT Quy Nhơn",
+                    "street": "Võ Nguyên Giáp",
+                    "city": "Quy Nhơn",
+                    "state": "Bình Định",
+                    "country": "Việt Nam"
+                  }
+                }
+              ]
+            }
+            """;
+        factory.Setup(f => f.CreateClient("PhotonGeocoding")).Returns(new HttpClient(new StubHttpHandler(HttpStatusCode.OK, photonJson))
+        {
+            BaseAddress = new Uri("https://photon.komoot.io/")
+        });
+
+        var controller = new RoomsController(api, factory.Object) { ControllerContext = new() { HttpContext = http } };
+        var ok = Assert.IsType<OkObjectResult>(await controller.ReverseGeocode(13.8041, 109.2192, "map"));
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(ok.Value);
+        var data = json.GetProperty("Data");
+
+        Assert.Equal("Đại học FPT Quy Nhơn, Võ Nguyên Giáp, Quy Nhơn, Bình Định, Việt Nam", data.GetProperty("displayName").GetString());
+        Assert.Equal("Đại học FPT Quy Nhơn", data.GetProperty("shortName").GetString());
+        Assert.True(data.GetProperty("resolved").GetBoolean());
+        Assert.Equal("photon", data.GetProperty("provider").GetString());
+    }
+
+    [Fact]
+    public async Task ReverseGeocode_ReturnsCleanMapFallbackAndRejectsInvalidCoords()
+    {
+        var (http, _, api) = Client("TENANT");
+        var factory = new Mock<IHttpClientFactory>();
+        factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(new HttpClient(new StubHttpHandler(HttpStatusCode.ServiceUnavailable, ""))
+        {
+            BaseAddress = new Uri("https://example.local/")
+        });
+
+        var controller = new RoomsController(api, factory.Object) { ControllerContext = new() { HttpContext = http } };
+
+        Assert.IsType<BadRequestObjectResult>(await controller.ReverseGeocode(95, 109.2, "map"));
+
+        var ok = Assert.IsType<OkObjectResult>(await controller.ReverseGeocode(13.7587, 109.2185, "map"));
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(ok.Value);
+        var data = json.GetProperty("Data");
+        Assert.StartsWith("Vị trí đã chọn", data.GetProperty("displayName").GetString());
+        Assert.False(data.GetProperty("resolved").GetBoolean());
+        Assert.Equal("fallback", data.GetProperty("provider").GetString());
+    }
+
+    private sealed class StubHttpHandler(HttpStatusCode statusCode, string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(statusCode)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            });
+    }
+
     private static (DefaultHttpContext, PortalHandler, BackendApiClient) Client(string role, int? roomFailure = null)
     {
         var session = new Mock<ISession>();
