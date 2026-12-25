@@ -4,6 +4,10 @@
     ViewData["Title"] = "Cổng Thông Tin Người Thuê";
     var fullName = HttpContextAccessor.HttpContext?.Session.GetString("FullName");
 }
+@if (ViewBag.RenewalNotices is List<RentalManagement.Frontend.Models.RenewalNoticeViewModel> renewalNotices)
+{
+    <partial name="_RenewalNotices" model="renewalNotices" />
+}
 
 <section class="portal-summary portal-tenant-hero mb-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">

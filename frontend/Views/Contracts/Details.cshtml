@@ -29,6 +29,7 @@
         {
             <a class="btn btn-outline-danger" asp-action="Terminate" asp-route-id="@Model.Id">Thanh lý hợp đồng</a>
         }
+        <a asp-action="Print" asp-route-id="@Model.Id" target="_blank" class="btn btn-outline-primary">In / Lưu PDF</a>
         <a asp-action="Index" class="btn btn-outline-secondary">Danh sách</a>
     </nav>
 </header>
@@ -58,6 +59,10 @@
 <div class="alert alert-danger alert-dismissible fade show">@TempData["Error"]<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
 }
 
+@if (ViewBag.RenewalNotices is List<RentalManagement.Frontend.Models.RenewalNoticeViewModel> renewalNotices)
+{
+    <partial name="_RenewalNotices" model="renewalNotices" />
+}
 @{ var membersEditable = canManage && Model.Status is ("DRAFT" or "ACTIVE"); }
 <div class="row g-4 contract-detail-sections">
     <!-- Thông tin hợp đồng -->

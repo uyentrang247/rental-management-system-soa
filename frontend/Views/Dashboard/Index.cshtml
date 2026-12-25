@@ -52,6 +52,10 @@
     </div>
 </section>
 
+@if (ViewBag.RenewalRequests is List<RentalManagement.Frontend.Models.PendingRenewalRequestViewModel> renewalRequests)
+{
+    <partial name="_RenewalRequests" model="renewalRequests" />
+}
 @if (ViewBag.Expiring is List<RentalManagement.Frontend.Models.ExpiringContractViewModel> expiring)
 {
     <partial name="_ExpiringContracts" model="expiring" />

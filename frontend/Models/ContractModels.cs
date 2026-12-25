@@ -71,6 +71,7 @@ public class ContractViewModel
     public string? MoveOutNote { get; set; }
     public DepositSummaryViewModel? Deposit { get; set; }
     public List<ContractRenewalViewModel> Renewals { get; set; } = new();
+    public List<RenewalRequestViewModel> RenewalRequests { get; set; } = new();
 }
 
 // Sprint 2 - 3.1: Biên bản bàn giao tài sản

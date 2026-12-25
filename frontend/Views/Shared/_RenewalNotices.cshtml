@@ -1,0 +1,36 @@
+@model List<RentalManagement.Frontend.Models.RenewalNoticeViewModel>
+@* Báo cho khách kết quả yêu cầu gia hạn, hiện tới khi khách bấm Đã xem (hoặc trả lời giá mới) *@
+@foreach (var notice in Model)
+{
+    <div class="alert @(notice.Status switch { "REJECTED" => "alert-danger", "APPROVED" => "alert-success", _ => "alert-warning" }) d-flex flex-wrap justify-content-between align-items-center gap-2" role="status">
+        <div>
+            @if (notice.Status == "REJECTED")
+            {
+                <strong>Chủ trọ đã từ chối yêu cầu gia hạn thêm @LeaseTerms.Label(notice.ExtendMonths) của phòng @notice.RoomCode.</strong>
+                <div>Lý do: @notice.ResponseNote. Hợp đồng vẫn hết hạn ngày @notice.EndDate.ToString("dd/MM/yyyy").</div>
+            }
+            else if (notice.Status == "APPROVED")
+            {
+                <strong>Yêu cầu gia hạn phòng @notice.RoomCode đã được duyệt.</strong>
+                <div>@notice.ResponseNote.</div>
+            }
+            else
+            {
+                <strong>Chủ trọ đồng ý gia hạn phòng @notice.RoomCode với giá mới @notice.OfferedMonthlyRent?.ToString("N0") đ/tháng.</strong>
+                <div>Giá hiện tại @notice.MonthlyRent.ToString("N0") đ/tháng. Bạn cần trả lời có đồng ý hay không.</div>
+            }
+            @if (notice.RespondedAt.HasValue) { <div class="small">@notice.RespondedAt.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm")</div> }
+        </div>
+        @if (notice.Status == "OFFERED")
+        {
+            <a asp-controller="Contracts" asp-action="Details" asp-route-id="@notice.ContractId" asp-fragment="contractTerm" class="btn btn-sm btn-primary">Xem và trả lời</a>
+        }
+        else
+        {
+            <form asp-controller="Contracts" asp-action="MarkRenewalSeen" method="post">
+                <input type="hidden" name="contractId" value="@notice.ContractId" /><input type="hidden" name="requestId" value="@notice.RequestId" />
+                <button type="submit" class="btn btn-sm btn-outline-secondary">Đã xem</button>
+            </form>
+        }
+    </div>
+}
