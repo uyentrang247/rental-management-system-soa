@@ -302,7 +302,8 @@ public static class QueryRouter
             "may lanh", "dieu hoa", "nong lanh", "o cam", "khoa cua", "quat hong", "hu hong"
         ];
 
-        bool hasMaintenanceSymptom = maintenanceSymptoms.Any(s => ContainsPhrase(norm, s));
+        bool hasMaintenanceSymptom = maintenanceSymptoms.Any(s => ContainsPhrase(norm, s)) &&
+            !ContainsPhrase(norm, "bao hong o dau");
         bool isMaintenanceStepFollowUp = askingSteps && (
             ContainsPhrase(norm, "bao hong") || ContainsPhrase(norm, "sua chua") ||
             (!StandaloneTopicKeywords.Any(k => ContainsPhrase(norm, k)) &&

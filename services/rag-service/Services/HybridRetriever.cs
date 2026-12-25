@@ -71,7 +71,7 @@ public class HybridRetriever(RagVectorStore store, IEmbeddingClient embeddingCli
     private double MinDenseThreshold => configuration.GetValue("Rag:MinDenseThreshold", 0.38);
     private double MinSparseOverlap => configuration.GetValue("Rag:MinSparseOverlap", 0.18);
 
-    public async Task<(List<RetrievedChunk> Results, string EffectiveMode)> RetrieveAsync(
+    public Task<(List<RetrievedChunk> Results, string EffectiveMode)> RetrieveAsync(
         string query,
         long? landlordId,
         long? branchId,
@@ -81,6 +81,34 @@ public class HybridRetriever(RagVectorStore store, IEmbeddingClient embeddingCli
         CancellationToken cancellationToken = default)
     {
         var accessible = store.GetAccessibleChunks(landlordId, branchId);
+        return RetrieveFromPoolAsync(accessible, query, branchId, topK, candidatePool, mode, diversifyByDocument: false, cancellationToken);
+    }
+
+    /// <summary>
+    /// Truy xuất đa nguồn trên toàn bộ tài liệu đang ACTIVE của tất cả các khu trọ (dành cho Chatbot Guest).
+    /// Ưu tiên đa dạng nguồn tài liệu để LLM so sánh & tư vấn nhiều khu trọ khác nhau.
+    /// </summary>
+    public Task<(List<RetrievedChunk> Results, string EffectiveMode)> RetrieveMultiSourceAsync(
+        string query,
+        int topK = 6,
+        int candidatePool = 20,
+        RetrievalMode mode = RetrievalMode.HybridRrf,
+        CancellationToken cancellationToken = default)
+    {
+        var accessible = store.GetAllActiveChunks();
+        return RetrieveFromPoolAsync(accessible, query, null, topK, candidatePool, mode, diversifyByDocument: true, cancellationToken);
+    }
+
+    private async Task<(List<RetrievedChunk> Results, string EffectiveMode)> RetrieveFromPoolAsync(
+        List<KnowledgeChunk> accessible,
+        string query,
+        long? branchId,
+        int topK,
+        int candidatePool,
+        RetrievalMode mode,
+        bool diversifyByDocument,
+        CancellationToken cancellationToken)
+    {
         if (accessible.Count == 0)
             return ([], mode.ToString());
 
@@ -233,8 +261,30 @@ public class HybridRetriever(RagVectorStore store, IEmbeddingClient embeddingCli
             return ([], effectiveMode);
 
         // Deduplicate near-identical chunks and keep Top-K
-        var selected = ranked.Take(topK).ToList();
-        return (selected, effectiveMode);
+        if (!diversifyByDocument)
+            return (ranked.Take(topK).ToList(), effectiveMode);
+
+        // Multi-source Guest mode: ưu tiên chọn đa dạng nhiều tài liệu/khu trọ khác nhau (tối đa 2 chunk/tài liệu ở lượt đầu)
+        var diversified = new List<RetrievedChunk>(topK);
+        var perDocCount = new Dictionary<long, int>();
+        foreach (var item in ranked)
+        {
+            if (diversified.Count >= topK) break;
+            var docId = item.Chunk.DocumentId;
+            var count = perDocCount.GetValueOrDefault(docId, 0);
+            if (count < 2)
+            {
+                diversified.Add(item);
+                perDocCount[docId] = count + 1;
+            }
+        }
+        foreach (var item in ranked)
+        {
+            if (diversified.Count >= topK) break;
+            if (!diversified.Contains(item))
+                diversified.Add(item);
+        }
+        return (diversified, effectiveMode);
     }
 
     private static string ExpandDomainSynonyms(string normalized)

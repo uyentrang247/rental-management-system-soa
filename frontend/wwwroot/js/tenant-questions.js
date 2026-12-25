@@ -10,7 +10,9 @@
     const form = content.querySelector("form");
     const input = form.querySelector("textarea");
     const send = form.querySelector('button[type="submit"]');
-    let currentSessionId = sessionStorage.getItem("ragSessionId") || "";
+    const isGuestMode = dialog.dataset.guestMode === "true";
+    const sessionKey = isGuestMode ? "guestRagSessionId" : "ragSessionId";
+    let currentSessionId = sessionStorage.getItem(sessionKey) || "";
     let historyLoaded = false;
 
     function scrollToLatest() {
@@ -51,12 +53,19 @@
         messages.append(list);
     }
 
-    const starterQuestions = [
-        "Tôi đang ở phòng nào?",
-        "Mấy giờ đóng cổng?",
-        "Giá điện nước tính thế nào?",
-        "Quy định trả phòng và hoàn cọc?"
-    ];
+    const starterQuestions = isGuestMode
+        ? [
+            "Gợi ý phòng trống dưới 2.5 triệu?",
+            "Khu trọ nào gần Đại học Quy Nhơn?",
+            "So sánh giá điện nước giữa các khu trọ?",
+            "Quy định tiền cọc và giữ chỗ 24h?"
+        ]
+        : [
+            "Tôi đang ở phòng nào?",
+            "Mấy giờ đóng cổng?",
+            "Giá điện nước tính thế nào?",
+            "Quy định trả phòng và hoàn cọc?"
+        ];
 
     function removeStarterChips() {
         messages.querySelector(".tenant-chat-chips")?.remove();
@@ -83,6 +92,10 @@
     }
 
     async function loadHistory() {
+        if (isGuestMode) {
+            showStarterChips();
+            return;
+        }
         try {
             const url = currentSessionId
                 ? `/TenantQuestions/History?sessionId=${encodeURIComponent(currentSessionId)}`
@@ -153,9 +166,11 @@
     if (resetBtn) {
         resetBtn.addEventListener("click", () => {
             currentSessionId = (crypto.randomUUID ? crypto.randomUUID().replaceAll("-", "") : String(Date.now()));
-            sessionStorage.setItem("ragSessionId", currentSessionId);
+            sessionStorage.setItem(sessionKey, currentSessionId);
             messages.innerHTML = "";
-            addMessage("Xin chào! Bạn cần hỏi về nội quy, giá điện nước, tiền cọc, báo hỏng hay thanh toán VietQR?");
+            addMessage(isGuestMode
+                ? "Xin chào! Mình có thể gợi ý phòng trống theo ngân sách, so sánh giá điện nước & nội quy giữa các khu trọ, hoặc hướng dẫn giữ chỗ 24h cho bạn."
+                : "Xin chào! Bạn cần hỏi về nội quy, giá điện nước, tiền cọc, báo hỏng hay thanh toán VietQR?");
             showStarterChips();
             status.textContent = "";
             input.focus();
