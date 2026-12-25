@@ -1,12 +1,22 @@
+@{
+    var isGuestChat = string.IsNullOrEmpty(Context.Session.GetString("AccessToken"));
+    var chatLauncherLabel = isGuestChat ? "Tư vấn tìm trọ AI" : "Hỏi đáp";
+    var chatTitle = isGuestChat ? "Tư vấn tìm trọ AI" : "Hỏi đáp";
+    var chatSubtitle = isGuestChat ? "Trợ lý đa cơ sở · Khách vãng lai" : "Trợ lý khách thuê";
+    var chatWelcome = isGuestChat
+        ? "Xin chào! Mình có thể gợi ý phòng trống theo ngân sách, so sánh giá điện nước & nội quy giữa các khu trọ, hoặc hướng dẫn giữ chỗ 24h cho bạn."
+        : "Xin chào! Bạn cần hỏi về nội quy, giá điện nước, tiền cọc, báo hỏng hay thanh toán VietQR?";
+    var chatAction = isGuestChat ? "GuestAsk" : "Index";
+}
 <button type="button" id="tenantQuestionsLauncher" class="tenant-chat-launch" aria-controls="tenantQuestionsDialog" hidden>
-    <i class="bi bi-chat-dots" aria-hidden="true"></i> Hỏi đáp
+    <i class="bi bi-chat-dots" aria-hidden="true"></i> @chatLauncherLabel
 </button>
-<dialog id="tenantQuestionsDialog" class="tenant-chat" aria-labelledby="tenantQuestionsTitle">
+<dialog id="tenantQuestionsDialog" class="tenant-chat" aria-labelledby="tenantQuestionsTitle" data-guest-mode="@(isGuestChat ? "true" : "false")">
     <header class="tenant-chat-header">
         <span class="tenant-chat-mark" aria-hidden="true"><i class="bi bi-chat-dots"></i></span>
         <div class="tenant-chat-title">
-            <h2 id="tenantQuestionsTitle">Hỏi đáp</h2>
-            <span>Trợ lý khách thuê</span>
+            <h2 id="tenantQuestionsTitle">@chatTitle</h2>
+            <span>@chatSubtitle</span>
         </div>
         <button type="button" id="tenantQuestionsReset" class="tenant-chat-control"
                 aria-label="Cuộc trò chuyện mới" title="Cuộc trò chuyện mới"><i class="bi bi-arrow-counterclockwise" style="font-size: 0.95rem;" aria-hidden="true"></i></button>
@@ -16,10 +26,10 @@
     </header>
     <div id="tenantQuestionsContent" class="tenant-chat-content">
         <div id="tenantQuestionsMessages" class="tenant-chat-messages" role="log" aria-label="Tin nhắn">
-            <p class="tenant-chat-bubble">Xin chào! Bạn cần hỏi về nội quy, giá điện nước, tiền cọc, báo hỏng hay thanh toán VietQR?</p>
+            <p class="tenant-chat-bubble">@chatWelcome</p>
         </div>
         <p id="tenantQuestionsStatus" class="tenant-chat-status" role="status"></p>
-        <form method="post" asp-controller="TenantQuestions" asp-action="Index" class="tenant-chat-compose">
+        <form method="post" asp-controller="TenantQuestions" asp-action="@chatAction" class="tenant-chat-compose">
             <label class="visually-hidden" for="tenantChatInput">Câu hỏi của bạn</label>
             <textarea id="tenantChatInput" name="question" maxlength="500" rows="2" required
                       placeholder="Nhập câu hỏi…" aria-describedby="tenantChatHint"></textarea>

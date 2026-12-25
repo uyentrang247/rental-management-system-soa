@@ -20,6 +20,11 @@ builder.Services.AddHttpClient("ContractService", client =>
     client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:ContractService"] ?? "http://localhost:5003");
     client.Timeout = TimeSpan.FromSeconds(5);
 });
+builder.Services.AddHttpClient("RoomService", client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:RoomService"] ?? "http://localhost:5002");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 
 var localAuth = new ConfigurationBuilder();
 if (builder.Environment.IsDevelopment())
@@ -117,6 +122,7 @@ builder.Services.AddHttpClient("NvidiaHealth", client => client.Timeout = TimeSp
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<RagReadinessHealth>();
 builder.Services.AddScoped<ITenantScopeResolver, TenantScopeResolver>();
+builder.Services.AddScoped<IRoomCatalogClient, RoomCatalogClient>();
 
 // Keep legacy FaqRetriever singleton for backward compatibility
 var faqPath = Path.Combine(AppContext.BaseDirectory, "Knowledge", "huong-dan-cong-khach-thue.md");
