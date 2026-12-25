@@ -310,8 +310,8 @@ public static class QueryRouter
         // 1. Cảm ơn / xác nhận đã hiểu / kết thúc lịch sự (VD: "cảm ơn nha", "ok tôi hiểu rồi", "tks b")
         string[] ackPhrases =
         [
-            "cam on", "thank", "thanks", "tks", "hieu roi", "ro roi", "biet roi",
-            "ok roi", "oke roi", "duoc roi", "da vang", "tuyet voi", "tot qua", "tam biet"
+            "cam on", "thank", "thanks", "tks", "hieu roi", "ro roi", "biet roi", "nam duoc roi",
+            "ok roi", "oke roi", "duoc roi", "da vang", "tuyet voi", "tot qua", "tam biet", "vay thoi nha", "thoi nha"
         ];
         if (!hasPolicyTopic && wordCount <= 8 && ackPhrases.Any(p => ContainsPhrase(norm, p)))
         {
@@ -336,7 +336,7 @@ public static class QueryRouter
         // 3. Thắc mắc / phản biện đời thường không kèm chủ đề mới (VD: "tôi tưởng là vậy", "sao kỳ vậy", "bạn chắc không")
         string[] doubtPhrases =
         [
-            "toi tuong", "minh tuong", "tuong la vay", "sao ky vay", "sao la vay",
+            "toi tuong", "minh tuong", "tuong la vay", "sao ky vay", "sao la vay", "that khong do",
             "ban chac khong", "chac chan khong", "co nham khong", "noi that khong", "khong phai vay a"
         ];
         if (!hasPolicyTopic && doubtPhrases.Any(p => ContainsPhrase(norm, p)))
@@ -349,7 +349,11 @@ public static class QueryRouter
         }
 
         // 4. Hỏi về bản thân bot / tán gẫu như nhắn với người thật
-        string[] botIdentityPhrases = ["ban la nguoi", "nguoi hay may", "nguoi hay ai", "ban la ai", "ban co met", "buon qua", "chan qua", "noi chuyen voi toi"];
+        string[] botIdentityPhrases =
+        [
+            "ban la nguoi", "nguoi hay may", "nguoi hay ai", "nguoi that hay ai", "ban la ai",
+            "ban lam duoc gi", "ban co met", "buon qua", "chan qua", "noi chuyen voi toi"
+        ];
         if (botIdentityPhrases.Any(p => ContainsPhrase(norm, p)))
         {
             return new RouteDecision(
