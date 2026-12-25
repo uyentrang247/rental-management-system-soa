@@ -112,6 +112,8 @@ builder.Services.AddScoped<IExternalServiceClient, TracedExternalClient>();
 builder.Services.AddScoped<ITenantSubService, TenantSubService>();
 builder.Services.AddScoped<IContractMemberSubService, ContractMemberSubService>();
 builder.Services.AddScoped<IHandoverSubService, HandoverSubService>();
+builder.Services.AddScoped<IDepositSubService, DepositSubService>();
+builder.Services.AddScoped<IMoveOutSubService, MoveOutSubService>();
 builder.Services.AddScoped<IContractOrchestrationService, ContractOrchestrationService>();
 
 // 2. Cấu hình Controllers & Swagger UI
@@ -119,6 +121,17 @@ builder.Services.AddControllers(options => options.Filters.AddService<SoaOperati
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
+    })
+    // Lỗi nhập liệu: giữ nguyên "errors" và thêm "message" để giao diện báo đúng lý do
+    .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = context =>
+    {
+        var problem = new Microsoft.AspNetCore.Mvc.ValidationProblemDetails(context.ModelState);
+        problem.Extensions["success"] = false;
+        problem.Extensions["statusCode"] = 400;
+        problem.Extensions["message"] = problem.Errors.Keys.Any(key => key.StartsWith('$'))
+            ? "Dữ liệu gửi lên không đúng định dạng."
+            : string.Join(" ", problem.Errors.SelectMany(error => error.Value).Distinct().Select(text => text.TrimEnd('.') + "."));
+        return new Microsoft.AspNetCore.Mvc.BadRequestObjectResult(problem);
     });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -167,6 +180,7 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<ContractDbContext>();
     db.Database.EnsureCreated();
     await ContractRoomReservation.EnsureIndexAsync(db);
+    await LeaseLifecycleSchema.EnsureAsync(db);
 
     if (db.TenantProfiles.Count() < 5)
     {
@@ -346,6 +360,7 @@ using (var scope = app.Services.CreateScope())
         db.TenancyContracts.AddRange(contracts);
         db.SaveChanges();
     }
+    await LeaseLifecycleSchema.BackfillReceiptsAsync(db);
 }
 
 if (app.Environment.IsDevelopment())

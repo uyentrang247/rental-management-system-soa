@@ -51,4 +51,14 @@ public class TenantsController : ControllerBase
         var result = await _tenantService.UpdateAsync(id, dto);
         return StatusCode(result.StatusCode, result);
     }
+
+    [HttpDelete("{id:long}")]
+    public async Task<ActionResult<ApiResponse<bool>>> Delete(long id)
+    {
+        var tenant = await _db.TenantProfiles.FindAsync(id);
+        if (tenant is null) return NotFound(ApiResponse<bool>.Fail("Không tìm thấy khách thuê.", 404));
+        if (!User.IsInRole("ADMIN") && tenant.LandlordId != UserId) return Forbid();
+        var result = await _tenantService.DeleteAsync(id);
+        return StatusCode(result.StatusCode, result);
+    }
 }

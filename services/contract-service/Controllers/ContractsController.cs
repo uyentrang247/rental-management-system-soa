@@ -100,6 +100,8 @@ public class ContractsController : ControllerBase
         if (contract.LandlordId != UserId) return Forbid();
         if (contract.Status != "DRAFT")
             return Conflict(ApiResponse<object>.Fail("Chỉ được hủy hợp đồng còn ở trạng thái bản nháp.", 409));
+        if (await _db.DepositReceipts.AnyAsync(r => r.ContractId == id))
+            return Conflict(ApiResponse<object>.Fail("Bản nháp đã thu tiền cọc. Hãy hoàn lại cọc cho khách và hủy phiếu thu trước.", 409));
 
         var updated = await _db.TenancyContracts
             .Where(c => c.Id == id && c.LandlordId == UserId && c.Status == "DRAFT")
@@ -117,6 +119,69 @@ public class ContractsController : ControllerBase
     {
         if (!await CanAccessAsync(id)) return Forbid();
         var result = await _contractService.RenewContractAsync(id, dto);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpGet("{id:long}/renewals")]
+    public async Task<IActionResult> GetRenewals(long id)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var items = await _db.ContractRenewals.AsNoTracking().Where(r => r.ContractId == id).OrderByDescending(r => r.Id).ToListAsync();
+        return Ok(ApiResponse<List<ContractRenewal>>.Ok(items));
+    }
+
+    // Phòng sắp trống: hợp đồng sắp/đã hết hạn hoặc khách đã báo trả phòng
+    [HttpGet("expiring")]
+    [Authorize(Roles = "ADMIN,LANDLORD")]
+    public async Task<IActionResult> GetExpiring([FromServices] IMoveOutSubService moveOut,
+        [FromQuery, System.ComponentModel.DataAnnotations.Range(1, 365)] int days = LeasePolicy.DefaultWarningDays)
+    {
+        var result = await moveOut.GetExpiringAsync(User.IsInRole("LANDLORD") ? UserId : null, days);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    // Khách thuê tự báo, hoặc chủ trọ ghi nhận giúp khi khách báo trực tiếp
+    [HttpPost("{id:long}/move-out-notice")]
+    [Authorize(Roles = "LANDLORD,TENANT")]
+    public async Task<IActionResult> NotifyMoveOut(long id, [FromBody] MoveOutNoticeDto dto, [FromServices] IMoveOutSubService moveOut)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await moveOut.NotifyAsync(id, dto);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpDelete("{id:long}/move-out-notice")]
+    [Authorize(Roles = "LANDLORD,TENANT")]
+    public async Task<IActionResult> CancelMoveOut(long id, [FromServices] IMoveOutSubService moveOut)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await moveOut.CancelNoticeAsync(id);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpGet("{id:long}/deposit")]
+    public async Task<IActionResult> GetDeposit(long id, [FromServices] IDepositSubService deposits)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await deposits.GetSummaryAsync(id);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpPost("{id:long}/deposit-receipts")]
+    [Authorize(Roles = "ADMIN,LANDLORD")]
+    public async Task<IActionResult> AddDepositReceipt(long id, [FromBody] CreateDepositReceiptDto dto, [FromServices] IDepositSubService deposits)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await deposits.AddReceiptAsync(id, dto, UserId);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpDelete("{id:long}/deposit-receipts/{receiptId:long}")]
+    [Authorize(Roles = "ADMIN,LANDLORD")]
+    public async Task<IActionResult> RemoveDepositReceipt(long id, long receiptId, [FromServices] IDepositSubService deposits)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await deposits.RemoveReceiptAsync(id, receiptId);
         return StatusCode(result.StatusCode, result);
     }
 

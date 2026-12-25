@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using RentalManagement.Services.Contract.Services;
 
 namespace RentalManagement.Services.Contract.Models.DTOs;
 
@@ -8,20 +9,23 @@ public class CreateTenantDto
 {
     public long LandlordId { get; set; } = 1;
 
-    [Required(ErrorMessage = "Họ tên không được để trống"), MaxLength(150)]
+    [Required(ErrorMessage = "Họ tên không được để trống"), MaxLength(150, ErrorMessage = "Họ tên tối đa 150 ký tự")]
+    [RegularExpression(LeasePolicy.PersonNamePattern, ErrorMessage = LeasePolicy.PersonNameMessage)]
     public string FullName { get; set; } = string.Empty;
 
-    [Required, RegularExpression(@"^\d{12}$", ErrorMessage = "CCCD phải gồm đúng 12 chữ số")]
+    [Required(ErrorMessage = "CCCD không được để trống"), RegularExpression("^[0-9]{12}$", ErrorMessage = "CCCD phải gồm đúng 12 chữ số")]
     public string IdentityCard { get; set; } = string.Empty;
 
-    [Required, RegularExpression(@"^0\d{9}$", ErrorMessage = "Số điện thoại phải gồm đúng 10 chữ số bắt đầu bằng 0")]
+    [Required(ErrorMessage = "Số điện thoại không được để trống"), RegularExpression("^0[0-9]{9}$", ErrorMessage = "Số điện thoại phải gồm đúng 10 chữ số bắt đầu bằng 0")]
     public string PhoneNumber { get; set; } = string.Empty;
 
-    [EmailAddress(ErrorMessage = "Email không đúng định dạng")]
+    [EmailAddress(ErrorMessage = "Email không đúng định dạng"), MaxLength(150, ErrorMessage = "Email tối đa 150 ký tự")]
     public string? Email { get; set; }
 
     public DateTime? DateOfBirth { get; set; }
+    [MaxLength(250, ErrorMessage = "Quê quán tối đa 250 ký tự")]
     public string? Hometown { get; set; }
+    [MaxLength(500, ErrorMessage = "Đường dẫn giấy tạm trú tối đa 500 ký tự")]
     public string? TemporaryResidenceUrl { get; set; }
 }
 
@@ -33,7 +37,7 @@ public class CreateContractDto
     [Required]
     public long RoomId { get; set; }
     public string RoomCode { get; set; } = string.Empty;
-    public int RoomMaxOccupants { get; set; } = 2;
+    public int RoomMaxOccupants { get; set; } = 2; // Chỉ để tương thích: mã phòng và sức chứa lấy theo room-service
 
     [Required]
     public long TenantId { get; set; }
@@ -41,59 +45,75 @@ public class CreateContractDto
     [Required]
     public DateTime StartDate { get; set; }
 
-    [Required]
+    // Kỳ hạn thuê theo tháng: có giá trị thì hệ thống tự tính EndDate
+    [Range(LeasePolicy.MinTermMonths, LeasePolicy.MaxTermMonths, ErrorMessage = "Thời hạn thuê phải từ 3 đến 60 tháng")]
+    public int? TermMonths { get; set; }
+
     public DateTime EndDate { get; set; }
 
-    [Range(1, double.MaxValue, ErrorMessage = "Giá thuê phải lớn hơn 0")]
+    [Range(LeasePolicy.MinMonthlyRent, LeasePolicy.MaxMoney, ErrorMessage = "Giá thuê phải từ 500.000 đ đến 1 tỷ đồng")]
     public decimal MonthlyRent { get; set; }
 
-    [Range(0, double.MaxValue, ErrorMessage = "Tiền cọc không được âm")]
+    [Range(0, 3.0 * LeasePolicy.MaxMoney, ErrorMessage = "Tiền cọc không hợp lệ")]
     public decimal DepositAmount { get; set; }
 
-    [Range(1, 28)]
+    [Range(1, 28, ErrorMessage = "Ngày chốt tiền phải từ 1 đến 28")]
     public int BillingCycleDay { get; set; } = 5;
 
+    [StringLength(1000, ErrorMessage = "Ghi chú điều khoản tối đa 1000 ký tự")]
+    public string? Notes { get; set; }
+
     // Biên bản nhận phòng kèm theo (tùy chọn lúc lập)
+    [Range(0, LeasePolicy.MaxMeterReading, ErrorMessage = "Chỉ số điện ban đầu không hợp lệ")]
     public int InitialElectricReading { get; set; }
+    [Range(0, LeasePolicy.MaxMeterReading, ErrorMessage = "Chỉ số nước ban đầu không hợp lệ")]
     public int InitialWaterReading { get; set; }
+    [StringLength(4000, ErrorMessage = "Danh sách thiết bị quá dài")]
     public string? AssetChecklistJson { get; set; }
 }
 
 public class AddContractMemberDto
 {
-    [Required, MaxLength(150)]
+    [Required(ErrorMessage = "Họ tên người ở ghép không được để trống"), MaxLength(150, ErrorMessage = "Họ tên tối đa 150 ký tự")]
+    [RegularExpression(LeasePolicy.PersonNamePattern, ErrorMessage = LeasePolicy.PersonNameMessage)]
     public string FullName { get; set; } = string.Empty;
 
-    [Required, RegularExpression(@"^\d{12}$", ErrorMessage = "CCCD người ở ghép phải đúng 12 chữ số")]
+    [Required(ErrorMessage = "CCCD không được để trống"), RegularExpression("^[0-9]{12}$", ErrorMessage = "CCCD người ở ghép phải đúng 12 chữ số")]
     public string IdentityCard { get; set; } = string.Empty;
 
-    [Required, RegularExpression(@"^0\d{9}$", ErrorMessage = "SĐT người ở ghép phải đúng 10 chữ số")]
+    [Required(ErrorMessage = "Số điện thoại người ở ghép không được để trống"), RegularExpression("^0[0-9]{9}$", ErrorMessage = "Số điện thoại người ở ghép phải gồm 10 chữ số bắt đầu bằng 0")]
     public string PhoneNumber { get; set; } = string.Empty;
 
-    public string Relationship { get; set; } = "Bạn ở ghép";
+    [MaxLength(50, ErrorMessage = "Quan hệ tối đa 50 ký tự")]
+    public string? Relationship { get; set; } = "Bạn ở ghép";
 }
 
 public class RenewContractDto
 {
-    [Required]
+    // Gia hạn thêm N tháng kể từ ngày hết hạn hiện tại; bỏ trống thì dùng NewEndDate
+    [Range(1, 60, ErrorMessage = "Kỳ gia hạn phải từ 1 đến 60 tháng")]
+    public int? ExtendMonths { get; set; }
     public DateTime NewEndDate { get; set; }
+    [Range(0, LeasePolicy.MaxMoney, ErrorMessage = "Giá thuê mới không hợp lệ")]
     public decimal? NewMonthlyRent { get; set; }
+    [StringLength(500)]
     public string? Note { get; set; }
 }
 
 public class TerminateContractDto
 {
     public DateTime ActualEndDate { get; set; } = DateTime.UtcNow;
-    [Range(0, int.MaxValue)]
+    [Range(0, LeasePolicy.MaxMeterReading, ErrorMessage = "Chỉ số điện cuối không hợp lệ")]
     public int FinalElectricReading { get; set; }
-    [Range(0, int.MaxValue)]
+    [Range(0, LeasePolicy.MaxMeterReading, ErrorMessage = "Chỉ số nước cuối không hợp lệ")]
     public int FinalWaterReading { get; set; }
-    [Range(0, double.MaxValue)]
+    [Range(0, LeasePolicy.MaxMoney, ErrorMessage = "Phí bồi thường không hợp lệ")]
     public decimal DamageCompensation { get; set; } = 0; // Bồi thường hư hỏng thiết bị
     [Range(0, double.MaxValue)]
     public decimal UnpaidInvoiceAmount { get; set; } = 0; // Sprint 2: bỏ qua giá trị gửi lên, hệ thống tự lấy công nợ từ Billing
     [StringLength(500)]
     public string? TerminationNote { get; set; }
+    public bool WaiveEarlyPenalty { get; set; } // Chủ trọ đồng ý miễn khoản trừ do trả phòng trước hạn
 }
 
 // Biên bản bàn giao tài sản (Sprint 2 - 3.1)
@@ -133,16 +153,16 @@ public class UpsertHandoverRecordDto
     [Required]
     public DateTime HandoverDate { get; set; } = DateTime.UtcNow;
 
-    [Range(0, int.MaxValue, ErrorMessage = "Chỉ số điện không được âm")]
+    [Range(0, LeasePolicy.MaxMeterReading, ErrorMessage = "Chỉ số điện không hợp lệ")]
     public int ElectricMeterReading { get; set; }
 
-    [Range(0, int.MaxValue, ErrorMessage = "Chỉ số nước không được âm")]
+    [Range(0, LeasePolicy.MaxMeterReading, ErrorMessage = "Chỉ số nước không hợp lệ")]
     public int WaterMeterReading { get; set; }
 
     [MaxLength(20, ErrorMessage = "Biên bản tối đa 20 thiết bị")]
     public List<HandoverAssetItemDto> Assets { get; set; } = new();
 
-    [Range(0, double.MaxValue, ErrorMessage = "Phí bồi thường không được âm")]
+    [Range(0, LeasePolicy.MaxMoney, ErrorMessage = "Phí bồi thường không hợp lệ")]
     public decimal DamageCompensation { get; set; }
 
     [StringLength(500)]
@@ -194,6 +214,10 @@ public class SettlementPreviewDto
     public decimal DepositAmount { get; set; }
     public decimal UnpaidDebt { get; set; }
     public decimal DamageCompensation { get; set; }
+    public bool IsEarlyMoveOut { get; set; }
+    public int NoticeDays { get; set; }
+    public int MissingNoticeDays { get; set; }
+    public decimal EarlyTerminationPenalty { get; set; }
     public decimal TotalDeduction { get; set; }
     public decimal RefundAmount { get; set; }          // Dương: hoàn lại khách; Âm: khách đóng thêm
     public List<SettlementInvoiceDto> UnpaidInvoices { get; set; } = new();
