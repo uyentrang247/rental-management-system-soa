@@ -10,10 +10,16 @@ public static class RoomDbSeeder
 {
     public static void Seed(RoomDbContext db)
     {
-        if (db.Branches.Any())
+        if (!db.Branches.Any())
         {
-            return;
+            SeedInitialBranchesAndRooms(db);
         }
+
+        SeedAdditionalMapTestBranches(db);
+    }
+
+    private static void SeedInitialBranchesAndRooms(RoomDbContext db)
+    {
 
         var branch1 = new Branch
         {
@@ -201,5 +207,131 @@ public static class RoomDbSeeder
         );
 
         db.SaveChanges();
+    }
+
+    private static void SeedAdditionalMapTestBranches(RoomDbContext db)
+    {
+        var extraBranches = new (Branch Branch, RoomEntity[] Rooms)[]
+        {
+            (
+                new Branch
+                {
+                    Name = "Nhà trọ Sinh Viên An Phú - Cơ sở ĐH FPT",
+                    Address = "24 Võ Nguyên Giáp, KĐT An Phú Thịnh, Phường Nhơn Bình",
+                    District = "Quy Nhơn",
+                    City = "Bình Định",
+                    Latitude = 13.8028,
+                    Longitude = 109.2179,
+                    Landmark = "Cách Đại học FPT Quy Nhơn 300m",
+                    Description = "Khu trọ mới dành cho sinh viên ĐH FPT, wifi cáp quang, bãi giữ xe rộng có camera.",
+                    LandlordId = 2,
+                    IsActive = true
+                },
+                new[]
+                {
+                    new RoomEntity
+                    {
+                        RoomCode = "AP101", Name = "Phòng AP101 - Sinh viên FPT", Floor = 1,
+                        Area = 20, BasePrice = 2100000, DepositAmount = 2100000, MaxOccupants = 2,
+                        RoomType = "Tiêu chuẩn", Amenities = "Wifi, WC riêng, Bàn học, Quạt, Kệ bếp",
+                        Status = RoomStatuses.Available, Description = "Phòng thoáng gần cổng ĐH FPT Quy Nhơn."
+                    },
+                    new RoomEntity
+                    {
+                        RoomCode = "AP102", Name = "Phòng AP102 - Gác lửng máy lạnh", Floor = 2,
+                        Area = 25, BasePrice = 2700000, DepositAmount = 2700000, MaxOccupants = 3,
+                        RoomType = "Có gác", Amenities = "Máy lạnh, Gác lửng, Wifi, WC riêng, Ban công",
+                        Status = RoomStatuses.Available, Description = "Phòng rộng rãi cho nhóm 2-3 sinh viên."
+                    }
+                }
+            ),
+            (
+                new Branch
+                {
+                    Name = "Nhà trọ Nguyễn Huệ - Gần Bệnh viện Đa khoa",
+                    Address = "112 Nguyễn Huệ, Phường Trần Phú",
+                    District = "Quy Nhơn",
+                    City = "Bình Định",
+                    Latitude = 13.7729,
+                    Longitude = 109.2304,
+                    Landmark = "Đối diện Bệnh viện Đa khoa tỉnh Bình Định",
+                    Description = "Khu trung tâm thành phố, thuận tiện đi làm, gần bệnh viện và công viên biển.",
+                    LandlordId = 4,
+                    IsActive = true
+                },
+                new[]
+                {
+                    new RoomEntity
+                    {
+                        RoomCode = "NH201", Name = "Phòng NH201 - Trung tâm", Floor = 2,
+                        Area = 24, BasePrice = 2900000, DepositAmount = 2900000, MaxOccupants = 2,
+                        RoomType = "Tiêu chuẩn", Amenities = "Máy lạnh, Máy nước nóng, Wifi, WC riêng",
+                        Status = RoomStatuses.Available, Description = "Yên tĩnh, an ninh khóa vân tay."
+                    },
+                    new RoomEntity
+                    {
+                        RoomCode = "NH202", Name = "Phòng NH202 - Studio Full đồ", Floor = 3,
+                        Area = 28, BasePrice = 3400000, DepositAmount = 3400000, MaxOccupants = 2,
+                        RoomType = "Studio", Amenities = "Máy lạnh, Tủ lạnh, Máy giặt chung, Ban công, Wifi",
+                        Status = RoomStatuses.Available, Description = "Đầy đủ nội thất, dọn vào ở ngay."
+                    }
+                }
+            ),
+            (
+                new Branch
+                {
+                    Name = "Khu trọ Xanh Vũng Chua - Gần Siêu thị GO!",
+                    Address = "56 Tây Sơn, Phường Ghềnh Ráng",
+                    District = "Quy Nhơn",
+                    City = "Bình Định",
+                    Latitude = 13.7544,
+                    Longitude = 109.2096,
+                    Landmark = "Cách Siêu thị GO! Quy Nhơn 250m, gần Bến xe",
+                    Description = "Khu trọ giá hợp lý gần siêu thị GO!, tiện mua sắm và di chuyển.",
+                    LandlordId = 7,
+                    IsActive = true
+                },
+                new[]
+                {
+                    new RoomEntity
+                    {
+                        RoomCode = "VC101", Name = "Phòng VC101 - Tiết kiệm", Floor = 1,
+                        Area = 18, BasePrice = 1900000, DepositAmount = 1900000, MaxOccupants = 2,
+                        RoomType = "Tiêu chuẩn", Amenities = "Wifi, WC riêng, Giường, Quạt",
+                        Status = RoomStatuses.Available, Description = "Phòng giá tốt gần siêu thị GO! và Bến xe."
+                    },
+                    new RoomEntity
+                    {
+                        RoomCode = "VC102", Name = "Phòng VC102 - Có gác thoáng", Floor = 2,
+                        Area = 23, BasePrice = 2600000, DepositAmount = 2600000, MaxOccupants = 3,
+                        RoomType = "Có gác", Amenities = "Máy lạnh, Gác lửng, Wifi, WC riêng, Chỗ phơi đồ",
+                        Status = RoomStatuses.Available, Description = "Phòng sáng thoáng, gần tuyến xe buýt."
+                    }
+                }
+            )
+        };
+
+        var existingNames = db.Branches
+            .Select(b => b.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (branch, branchRooms) in extraBranches)
+        {
+            if (existingNames.Contains(branch.Name))
+            {
+                continue;
+            }
+
+            db.Branches.Add(branch);
+            db.SaveChanges();
+
+            foreach (var room in branchRooms)
+            {
+                room.BranchId = branch.Id;
+                db.Rooms.Add(room);
+            }
+            db.SaveChanges();
+            existingNames.Add(branch.Name);
+        }
     }
 }

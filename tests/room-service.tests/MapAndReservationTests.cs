@@ -304,4 +304,36 @@ public class MapAndReservationTests : IDisposable
         Assert.NotNull(getWaitlistsAuth);
         Assert.Equal("ADMIN,LANDLORD", getWaitlistsAuth!.Roles);
     }
+
+    [Fact]
+    public async Task RoomDbSeeder_SeedsIdempotentMapTestData_AndNearbyQueriesMatchLocations()
+    {
+        await using var db = OpenDb();
+        await db.Database.EnsureCreatedAsync();
+
+        RoomDbSeeder.Seed(db);
+        var countAfterFirstSeed = await db.Branches.CountAsync();
+        RoomDbSeeder.Seed(db);
+        var countAfterSecondSeed = await db.Branches.CountAsync();
+
+        Assert.Equal(7, countAfterFirstSeed);
+        Assert.Equal(countAfterFirstSeed, countAfterSecondSeed);
+
+        var service = new BranchService(db);
+
+        // Quanh ĐH FPT Quy Nhơn (13.8041, 109.2192) bán kính 1 km
+        var nearFpt = await service.GetNearbyBranchesAsync(13.8041, 109.2192, 1.0);
+        Assert.True(nearFpt.Success);
+        Assert.Contains(nearFpt.Data!, b => b.Name.Contains("ĐH FPT") && b.AvailableRoomsCount >= 2);
+
+        // Quanh BV Đa khoa Bình Định (13.7735, 109.2312) bán kính 1 km
+        var nearHospital = await service.GetNearbyBranchesAsync(13.7735, 109.2312, 1.0);
+        Assert.True(nearHospital.Success);
+        Assert.Contains(nearHospital.Data!, b => b.Name.Contains("Nguyễn Huệ") && b.AvailableRoomsCount >= 2);
+
+        // Quanh Siêu thị GO! Quy Nhơn (13.7536, 109.2088) bán kính 1 km
+        var nearGo = await service.GetNearbyBranchesAsync(13.7536, 109.2088, 1.0);
+        Assert.True(nearGo.Success);
+        Assert.Contains(nearGo.Data!, b => b.Name.Contains("Vũng Chua") && b.AvailableRoomsCount >= 2);
+    }
 }
