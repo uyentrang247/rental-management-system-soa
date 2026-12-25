@@ -115,6 +115,7 @@ builder.Services.AddScoped<IHandoverSubService, HandoverSubService>();
 builder.Services.AddScoped<IDepositSubService, DepositSubService>();
 builder.Services.AddScoped<IMoveOutSubService, MoveOutSubService>();
 builder.Services.AddScoped<IContractOrchestrationService, ContractOrchestrationService>();
+builder.Services.AddScoped<IRenewalRequestSubService, RenewalRequestSubService>();
 
 // 2. Cấu hình Controllers & Swagger UI
 builder.Services.AddControllers(options => options.Filters.AddService<SoaOperationFilter>())
@@ -295,7 +296,7 @@ using (var scope = app.Services.CreateScope())
                 RoomMaxOccupants = 4,
                 TenantId = db.TenantProfiles.OrderBy(x => x.Id).Skip(1).First().Id,
                 StartDate = DateTime.UtcNow.AddMonths(-1),
-                EndDate = DateTime.UtcNow.AddMonths(11),
+                EndDate = DateTime.UtcNow.AddMonths(2), // sắp hết hạn, để demo khách xin gia hạn
                 MonthlyRent = 3500000m,
                 DepositAmount = 3500000m,
                 BillingCycleDay = 5,

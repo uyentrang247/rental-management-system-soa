@@ -11,6 +11,8 @@ public static class LeasePolicy
     public const int NoticeRequiredDays = 30;   // Trả phòng trước hạn phải báo trước 30 ngày
     public const int DefaultWarningDays = 45;   // Nhắc chủ trọ trước 45 ngày để kịp tìm khách mới
 
+    public const int RenewalRequestWindowDays = 90; // Khách chỉ xin gia hạn khi hợp đồng còn từ 90 ngày trở xuống
+
     // Giới hạn nhập liệu
     public const int MaxTermMonths = 60;
     public const int StartDateWindowMonths = 3; // Ngày bắt đầu lệch tối đa 3 tháng so với hôm nay (nhập bù hợp đồng giấy / đặt trước)

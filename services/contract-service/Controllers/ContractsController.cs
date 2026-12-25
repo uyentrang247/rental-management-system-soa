@@ -130,6 +130,86 @@ public class ContractsController : ControllerBase
         return Ok(ApiResponse<List<ContractRenewal>>.Ok(items));
     }
 
+    // Khách gửi yêu cầu gia hạn, chủ trọ duyệt hoặc từ chối
+    [HttpGet("renewal-requests/pending")]
+    [Authorize(Roles = "LANDLORD")]
+    public async Task<IActionResult> GetPendingRenewalRequests([FromServices] IRenewalRequestSubService requests)
+    {
+        var result = await requests.GetPendingAsync(UserId);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    // Khách xem kết quả yêu cầu gia hạn chưa đọc
+    [HttpGet("renewal-requests/notices")]
+    [Authorize(Roles = "TENANT")]
+    public async Task<IActionResult> GetRenewalNotices([FromServices] IRenewalRequestSubService requests)
+    {
+        var result = await requests.GetNoticesAsync(UserId);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpPost("{id:long}/renewal-requests/{requestId:long}/seen")]
+    [Authorize(Roles = "TENANT")]
+    public async Task<IActionResult> MarkRenewalNoticeSeen(long id, long requestId, [FromServices] IRenewalRequestSubService requests)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await requests.MarkSeenAsync(id, requestId);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpPost("{id:long}/renewal-requests/{requestId:long}/accept")]
+    [Authorize(Roles = "TENANT")]
+    public async Task<IActionResult> AcceptRenewalOffer(long id, long requestId, [FromServices] IRenewalRequestSubService requests)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await requests.AcceptOfferAsync(id, requestId);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpGet("{id:long}/renewal-requests")]
+    public async Task<IActionResult> GetRenewalRequests(long id, [FromServices] IRenewalRequestSubService requests)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await requests.GetByContractAsync(id);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpPost("{id:long}/renewal-requests")]
+    [Authorize(Roles = "TENANT")]
+    public async Task<IActionResult> RequestRenewal(long id, [FromBody] CreateRenewalRequestDto dto, [FromServices] IRenewalRequestSubService requests)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await requests.CreateAsync(id, dto);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpDelete("{id:long}/renewal-requests/{requestId:long}")]
+    [Authorize(Roles = "TENANT")]
+    public async Task<IActionResult> CancelRenewalRequest(long id, long requestId, [FromServices] IRenewalRequestSubService requests)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await requests.CancelAsync(id, requestId);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpPost("{id:long}/renewal-requests/{requestId:long}/approve")]
+    [Authorize(Roles = "LANDLORD")]
+    public async Task<IActionResult> ApproveRenewalRequest(long id, long requestId, [FromBody] ApproveRenewalRequestDto dto, [FromServices] IRenewalRequestSubService requests)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await requests.ApproveAsync(id, requestId, dto);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpPost("{id:long}/renewal-requests/{requestId:long}/reject")]
+    [Authorize(Roles = "LANDLORD")]
+    public async Task<IActionResult> RejectRenewalRequest(long id, long requestId, [FromBody] RejectRenewalRequestDto dto, [FromServices] IRenewalRequestSubService requests)
+    {
+        if (!await CanAccessAsync(id)) return Forbid();
+        var result = await requests.RejectAsync(id, requestId, dto);
+        return StatusCode(result.StatusCode, result);
+    }
+
     // Phòng sắp trống: hợp đồng sắp/đã hết hạn hoặc khách đã báo trả phòng
     [HttpGet("expiring")]
     [Authorize(Roles = "ADMIN,LANDLORD")]

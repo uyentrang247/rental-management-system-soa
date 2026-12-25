@@ -65,6 +65,9 @@ public class MoveOutSubService : IMoveOutSubService
         if (planned > contract.EndDate.Date)
             return ApiResponse<TenancyContract>.Fail("Ngày trả phòng sau ngày hết hạn. Vui lòng gia hạn hợp đồng trước.", 400);
 
+        if (await _db.ContractRenewalRequests.AnyAsync(r => r.ContractId == contractId && ContractRenewalRequest.OpenStatuses.Contains(r.Status)))
+            return ApiResponse<TenancyContract>.Fail("Đang có yêu cầu gia hạn chưa xử lý xong. Hãy hủy hoặc từ chối yêu cầu đó trước khi báo trả phòng.", 409);
+
         // Dời ngày trả sớm hơn thì tính lại thời điểm báo; dời muộn hơn thì giữ nguyên lần báo đầu
         if (contract.MoveOutNoticeAt == null || planned < contract.PlannedMoveOutDate)
             contract.MoveOutNoticeAt = DateTime.UtcNow;

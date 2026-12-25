@@ -53,6 +53,16 @@ public static class LeaseLifecycleSchema
                     CONSTRAINT FK_ContractRenewals_TenancyContracts_ContractId FOREIGN KEY (ContractId) REFERENCES TenancyContracts (Id) ON DELETE RESTRICT);
                 """);
             statements.Add("CREATE INDEX IF NOT EXISTS IX_ContractRenewals_ContractId ON ContractRenewals (ContractId);");
+            statements.Add("""
+                CREATE TABLE IF NOT EXISTS ContractRenewalRequests (
+                    Id INTEGER NOT NULL CONSTRAINT PK_ContractRenewalRequests PRIMARY KEY AUTOINCREMENT,
+                    ContractId INTEGER NOT NULL, ExtendMonths INTEGER NOT NULL, Note TEXT NULL, Status TEXT NOT NULL,
+                    ResponseNote TEXT NULL, RespondedAt TEXT NULL,
+                    OfferedMonthlyRent TEXT NULL, TenantSeenAt TEXT NULL,
+                    CreatedAt TEXT NOT NULL, UpdatedAt TEXT NULL, IsDeleted INTEGER NOT NULL,
+                    CONSTRAINT FK_ContractRenewalRequests_TenancyContracts_ContractId FOREIGN KEY (ContractId) REFERENCES TenancyContracts (Id) ON DELETE RESTRICT);
+                """);
+            statements.Add("CREATE INDEX IF NOT EXISTS IX_ContractRenewalRequests_ContractId ON ContractRenewalRequests (ContractId);");
             foreach (var sql in statements)
             {
                 await using var command = connection.CreateCommand();

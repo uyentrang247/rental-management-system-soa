@@ -316,6 +316,9 @@ public class ContractOrchestrationService : IContractOrchestrationService
             NewMonthlyRent = dto.NewMonthlyRent > 0 ? dto.NewMonthlyRent.Value : contract.MonthlyRent,
             Note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim()
         });
+        // Đã gia hạn (duyệt hoặc chủ trọ gia hạn trực tiếp) thì yêu cầu đang chờ của khách coi như xong
+        foreach (var request in await _db.ContractRenewalRequests.Where(r => r.ContractId == id && ContractRenewalRequest.OpenStatuses.Contains(r.Status)).ToListAsync())
+            request.Close("APPROVED", $"Gia hạn đến {dto.NewEndDate:dd/MM/yyyy}, giá thuê {(dto.NewMonthlyRent > 0 ? dto.NewMonthlyRent.Value : contract.MonthlyRent):N0} đ/tháng");
         contract.ClearMoveOutNotice(); // khách ở tiếp nên báo trả phòng trước đó không còn hiệu lực
         contract.EndDate = dto.NewEndDate;
         if (dto.NewMonthlyRent.HasValue && dto.NewMonthlyRent.Value > 0)
@@ -392,6 +395,8 @@ public class ContractOrchestrationService : IContractOrchestrationService
             contract.DepositRefundAmount = refund;
             contract.TerminationNote = dto.TerminationNote;
             contract.UpdatedAt = DateTime.UtcNow;
+            foreach (var request in await _db.ContractRenewalRequests.Where(r => r.ContractId == id && ContractRenewalRequest.OpenStatuses.Contains(r.Status)).ToListAsync())
+                request.Close("REJECTED", "Hợp đồng đã thanh lý");
 
             // Lưu biên bản bàn giao trả phòng (CHECK_OUT). Nếu chủ trọ đã lập biên bản kiểm kê
             // trả phòng từ trước (Sprint 2 - 3.1) thì chốt số liệu vào biên bản đó, giữ nguyên danh sách thiết bị.
