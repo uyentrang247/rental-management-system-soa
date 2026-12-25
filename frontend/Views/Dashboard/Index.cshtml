@@ -52,6 +52,11 @@
     </div>
 </section>
 
+@if (ViewBag.Expiring is List<RentalManagement.Frontend.Models.ExpiringContractViewModel> expiring)
+{
+    <partial name="_ExpiringContracts" model="expiring" />
+}
+
 <section aria-labelledby="overviewHeading" class="portal-overview-metrics mb-4">
     <h2 id="overviewHeading" class="portal-section-title">Tình hình vận hành</h2>
     <div class="row g-3">

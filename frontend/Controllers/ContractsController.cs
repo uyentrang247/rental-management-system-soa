@@ -16,7 +16,7 @@ public class ContractsController : Controller
         if (string.IsNullOrEmpty(HttpContext.Session.GetString("AccessToken")))
             context.Result = RedirectToAction("Login", "Auth");
         else if (role is not ("ADMIN" or "LANDLORD" or "TENANT") ||
-                 (role == "TENANT" && context.ActionDescriptor.RouteValues["action"] is not ("Index" or "Details")))
+                 (role == "TENANT" && context.ActionDescriptor.RouteValues["action"] is not ("Index" or "Details" or "NotifyMoveOut" or "CancelMoveOut")))
             context.Result = RedirectToAction("AccessDenied", "Auth");
         base.OnActionExecuting(context);
     }
@@ -52,6 +52,9 @@ public class ContractsController : Controller
         ViewBag.HasNext = response.Headers.TryGetValues("X-Has-Next", out var values) && values.Contains("true");
         ViewBag.Status = status;
         ViewBag.Search = search;
+        ViewBag.Expiring = HttpContext.Session.GetString("Role") == "LANDLORD"
+            ? (await _apiClient.GetFromJsonAsync<ApiResponse<List<ExpiringContractViewModel>>>("/api/contracts/expiring"))?.Data
+            : null;
         return View(result?.Data ?? new List<ContractViewModel>());
     }
 
@@ -108,6 +111,8 @@ public class ContractsController : Controller
         contractRes.Data.Members = membersRes?.Data ?? new List<ContractMemberViewModel>();
         var handoversRes = await _apiClient.GetFromJsonAsync<ApiResponse<List<HandoverRecordViewModel>>>($"/api/contracts/{id}/handovers");
         contractRes.Data.Handovers = handoversRes?.Data ?? new List<HandoverRecordViewModel>();
+        contractRes.Data.Deposit = (await _apiClient.GetFromJsonAsync<ApiResponse<DepositSummaryViewModel>>($"/api/contracts/{id}/deposit"))?.Data;
+        contractRes.Data.Renewals = (await _apiClient.GetFromJsonAsync<ApiResponse<List<ContractRenewalViewModel>>>($"/api/contracts/{id}/renewals"))?.Data ?? new List<ContractRenewalViewModel>();
         if (contractRes.Data.Status is "ACTIVE" or "ENDED")
         {
             // Bảng hoàn cọc: TENANT chỉ xem đúng HĐ của mình (backend tự kiểm tra quyền)
@@ -115,6 +120,48 @@ public class ContractsController : Controller
             ViewBag.Settlement = settlementRes?.Data;
         }
         return View(contractRes.Data);
+    }
+
+    [HttpPost]
+    public Task<IActionResult> AddDeposit(int contractId, AddDepositRequest request) =>
+        SubmitAsync(contractId, "contractDeposit", "Không ghi nhận được tiền cọc.",
+            () => _apiClient.PostAsync($"/api/contracts/{contractId}/deposit-receipts", request));
+
+    [HttpPost]
+    public Task<IActionResult> RemoveDeposit(int contractId, long receiptId) =>
+        SubmitAsync(contractId, "contractDeposit", "Không hủy được phiếu thu cọc.",
+            () => _apiClient.DeleteAsync($"/api/contracts/{contractId}/deposit-receipts/{receiptId}"));
+
+    [HttpPost]
+    public Task<IActionResult> Renew(int contractId, RenewContractRequest request) =>
+        SubmitAsync(contractId, "contractTerm", "Không gia hạn được hợp đồng.",
+            () => _apiClient.PostAsync($"/api/contracts/{contractId}/renew", request));
+
+    [HttpPost]
+    public Task<IActionResult> NotifyMoveOut(int contractId, MoveOutNoticeRequest request) =>
+        SubmitAsync(contractId, "contractTerm", "Không lưu được thông báo trả phòng.",
+            () => _apiClient.PostAsync($"/api/contracts/{contractId}/move-out-notice", request));
+
+    [HttpPost]
+    public Task<IActionResult> CancelMoveOut(int contractId) =>
+        SubmitAsync(contractId, "contractTerm", "Không hủy được thông báo trả phòng.",
+            () => _apiClient.DeleteAsync($"/api/contracts/{contractId}/move-out-notice"));
+
+    // Gửi thao tác tới contract-service rồi quay lại đúng mục trên trang chi tiết kèm thông báo
+    private async Task<IActionResult> SubmitAsync(int contractId, string section, string failure, Func<Task<HttpResponseMessage>> send)
+    {
+        if (!ModelState.IsValid)
+            TempData["Error"] = failure + " Vui lòng kiểm tra lại thông tin đã nhập.";
+        else
+        {
+            using var response = await send();
+            string? message = null;
+            try { message = (await response.Content.ReadFromJsonAsync<ApiResponse<object>>())?.Message; }
+            catch (System.Text.Json.JsonException) { } // 401/403 không có nội dung
+            TempData[response.IsSuccessStatusCode ? "Success" : "Error"] =
+                string.IsNullOrWhiteSpace(message) ? (response.IsSuccessStatusCode ? "Đã lưu." : failure) : message;
+        }
+        return RedirectToAction(nameof(Details), null, new { id = contractId }, section);
     }
 
     // Sprint 2 - 3.2: Màn hình thanh lý hợp đồng & tự động cấn trừ tiền cọc (chỉ LANDLORD)
@@ -147,7 +194,7 @@ public class ContractsController : Controller
             Request = new TerminateContractRequest
             {
                 // Điền sẵn từ biên bản trả phòng (3.1) nếu chủ trọ đã lập
-                ActualEndDate = settlement.ActualEndDate?.Date ?? today,
+                ActualEndDate = new[] { settlement.ActualEndDate?.Date ?? contractRes.Data.PlannedMoveOutDate?.Date ?? today, today }.Min(),
                 FinalElectricReading = settlement.FinalElectricReading ?? 0,
                 FinalWaterReading = settlement.FinalWaterReading ?? 0,
                 DamageCompensation = settlement.DamageCompensation
@@ -197,6 +244,11 @@ public class ContractsController : Controller
     [HttpPost]
     public async Task<IActionResult> AddMember(int contractId, int roomMaxOccupants, AddMemberRequest request)
     {
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = string.Join(". ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).Distinct()) + ".";
+            return RedirectToAction(nameof(Details), new { id = contractId });
+        }
         var response = await _apiClient.PostAsync($"/api/contracts/{contractId}/members?roomMaxOccupants={roomMaxOccupants}", request);
         var apiRes = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
 

@@ -11,19 +11,23 @@ public class TenantViewModel
     public int LandlordId { get; set; } = 1;
 
     [Required(ErrorMessage = "Vui lòng nhập họ tên khách thuê")]
+    [StringLength(150, MinimumLength = 2, ErrorMessage = "Họ tên từ 2 đến 150 ký tự.")]
+    [RegularExpression(InputRules.PersonName, ErrorMessage = "Họ tên không được chứa chữ số hoặc ký tự đặc biệt.")]
     public string FullName { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Vui lòng nhập số CCCD/CMND")]
-    [RegularExpression(@"^\d{12}$", ErrorMessage = "CCCD phải gồm đúng 12 chữ số.")]
+    [RegularExpression("^[0-9]{12}$", ErrorMessage = "CCCD phải gồm đúng 12 chữ số.")]
     public string IdentityCard { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Vui lòng nhập số điện thoại")]
-    [RegularExpression(@"^0\d{9}$", ErrorMessage = "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0.")]
+    [RegularExpression("^0[0-9]{9}$", ErrorMessage = "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0.")]
     public string PhoneNumber { get; set; } = string.Empty;
 
     [EmailAddress(ErrorMessage = "Email không đúng định dạng.")]
+    [StringLength(150, ErrorMessage = "Email tối đa 150 ký tự.")]
     public string? Email { get; set; }
     public DateTime? DateOfBirth { get; set; }
+    [StringLength(250, ErrorMessage = "Quê quán tối đa 250 ký tự.")]
     public string? Hometown { get; set; }
     public string? TemporaryResidenceUrl { get; set; }
     public DateTime CreatedAt { get; set; }
@@ -62,6 +66,11 @@ public class ContractViewModel
     public string? Notes { get; set; }
     public List<ContractMemberViewModel> Members { get; set; } = new();
     public List<HandoverRecordViewModel> Handovers { get; set; } = new();
+    public DateTime? MoveOutNoticeAt { get; set; }
+    public DateTime? PlannedMoveOutDate { get; set; }
+    public string? MoveOutNote { get; set; }
+    public DepositSummaryViewModel? Deposit { get; set; }
+    public List<ContractRenewalViewModel> Renewals { get; set; } = new();
 }
 
 // Sprint 2 - 3.1: Biên bản bàn giao tài sản
@@ -130,6 +139,10 @@ public class SettlementPreviewViewModel
     public decimal DepositAmount { get; set; }
     public decimal UnpaidDebt { get; set; }
     public decimal DamageCompensation { get; set; }
+    public bool IsEarlyMoveOut { get; set; }
+    public int NoticeDays { get; set; }
+    public int MissingNoticeDays { get; set; }
+    public decimal EarlyTerminationPenalty { get; set; }
     public decimal TotalDeduction { get; set; }
     public decimal RefundAmount { get; set; }
     public List<SettlementInvoiceViewModel> UnpaidInvoices { get; set; } = new();
@@ -219,14 +232,17 @@ public class CreateContractRequest
     [Required]
     public DateTime StartDate { get; set; } = DateTime.Today;
 
-    [Required]
-    public DateTime EndDate { get; set; } = DateTime.Today.AddMonths(6);
+    // Chỉ chọn kỳ hạn; ngày kết thúc do contract-service tự tính
+    [Range(3, 60, ErrorMessage = "Thời hạn thuê tối thiểu là 3 tháng")]
+    public int TermMonths { get; set; } = 6;
 
-    [Required]
+    [Range(500_000, 1_000_000_000, ErrorMessage = "Giá thuê phải từ 500.000 đ đến 1 tỷ đồng")]
     public decimal MonthlyRent { get; set; } = 2500000;
 
+    [Range(1, 3_000_000_000, ErrorMessage = "Tiền cọc phải từ 1 đến 3 tháng tiền thuê")]
     public decimal DepositAmount { get; set; } = 2500000;
     public int PaymentCycleDays { get; set; } = 30;
+    [StringLength(1000, ErrorMessage = "Ghi chú điều khoản tối đa 1000 ký tự")]
     public string? Notes { get; set; }
 }
 
@@ -242,16 +258,23 @@ public class TerminateContractRequest
     public decimal DamageCompensation { get; set; }
     [StringLength(500)]
     public string? TerminationNote { get; set; }
+    public bool WaiveEarlyPenalty { get; set; }
 }
 
 public class AddMemberRequest
 {
     [Required(ErrorMessage = "Vui lòng nhập họ tên người ở ghép")]
+    [StringLength(150, MinimumLength = 2, ErrorMessage = "Họ tên từ 2 đến 150 ký tự")]
+    [RegularExpression(InputRules.PersonName, ErrorMessage = "Họ tên không được chứa chữ số hoặc ký tự đặc biệt")]
     public string FullName { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Vui lòng nhập CCCD")]
+    [RegularExpression("^[0-9]{12}$", ErrorMessage = "CCCD phải gồm đúng 12 chữ số")]
     public string IdentityCard { get; set; } = string.Empty;
 
+    [Required(ErrorMessage = "Vui lòng nhập số điện thoại")]
+    [RegularExpression("^0[0-9]{9}$", ErrorMessage = "Số điện thoại phải gồm 10 chữ số bắt đầu bằng 0")]
     public string? PhoneNumber { get; set; }
+    [StringLength(50, ErrorMessage = "Quan hệ tối đa 50 ký tự")]
     public string? Relationship { get; set; } = "Bạn cùng phòng";
 }

@@ -1,0 +1,155 @@
+@model RentalManagement.Frontend.Models.ContractViewModel
+@{
+    var role = Context.Session.GetString("Role");
+    var canManage = role is "ADMIN" or "LANDLORD";
+    var canNotify = role is "LANDLORD" or "TENANT";
+    var deposit = Model.Deposit;
+    var today = DateTime.UtcNow.AddHours(7).Date;
+}
+
+@if (deposit != null)
+{
+    <section id="contractDeposit" class="card mt-4" aria-labelledby="depositTitle">
+        <div class="card-header bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h2 class="h5 mb-0" id="depositTitle">Thu tiền cọc</h2>
+            <span class="badge @(deposit.IsFullyCollected ? "bg-success" : "bg-warning text-dark")">@(deposit.IsFullyCollected ? "Đã đủ cọc" : $"Còn thiếu {deposit.RemainingAmount:N0} đ")</span>
+        </div>
+        <div class="card-body">
+            <p>Đã thu <strong>@deposit.CollectedAmount.ToString("N0") đ</strong> / @deposit.RequiredAmount.ToString("N0") đ.
+                @if (Model.Status == "DRAFT" && !deposit.IsFullyCollected) { <text>Cần thu đủ cọc trước khi kích hoạt hợp đồng.</text> }
+                else if (Model.Status == "ACTIVE" && !deposit.IsFullyCollected) { <text>Cần thu bù phần còn thiếu của khách.</text> }</p>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered align-middle" aria-label="Phần cọc của từng người">
+                    <thead><tr><th>Người ở</th><th class="text-end">Phần cọc chia đều</th><th class="text-end">Đã đóng</th></tr></thead>
+                    <tbody>
+                        @foreach (var share in deposit.Shares)
+                        {
+                            <tr><td>@share.FullName</td><td class="text-end">@share.SuggestedAmount.ToString("N0") đ</td><td class="text-end fw-semibold">@share.PaidAmount.ToString("N0") đ</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (deposit.Receipts.Count > 0)
+            {
+                <h3 class="h6">Lịch sử thu cọc</h3>
+                <ul class="list-unstyled small mb-3">
+                    @foreach (var receipt in deposit.Receipts)
+                    {
+                        <li class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <span>@receipt.PaidAt.AddHours(7).ToString("dd/MM/yyyy HH:mm") · @receipt.PayerName · <strong>@receipt.Amount.ToString("N0") đ</strong> · @(receipt.Method == "TRANSFER" ? "Chuyển khoản" : "Tiền mặt")@(string.IsNullOrEmpty(receipt.Note) ? "" : $" · {receipt.Note}")</span>
+                            @if (canManage && Model.Status == "DRAFT")
+                            {
+                                <form asp-action="RemoveDeposit" method="post" onsubmit="return confirm('Hủy phiếu thu cọc này?');">
+                                    <input type="hidden" name="contractId" value="@Model.Id" /><input type="hidden" name="receiptId" value="@receipt.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0">Hủy phiếu</button>
+                                </form>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+            @if (canManage && !deposit.IsFullyCollected && Model.Status is ("DRAFT" or "ACTIVE"))
+            {
+                <form asp-action="AddDeposit" method="post" class="row g-2 align-items-end">
+                    <input type="hidden" name="contractId" value="@Model.Id" />
+                    <div class="col-md-4">
+                        <label class="form-label" for="depositPayer">Người đóng</label>
+                        <select id="depositPayer" name="MemberId" class="form-select">
+                            @foreach (var share in deposit.Shares) { <option value="@share.MemberId">@share.FullName</option> }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="depositAmount">Số tiền (đ)</label>
+                        <input id="depositAmount" name="Amount" type="number" min="@Math.Min(1000, deposit.RemainingAmount).ToString("0")" max="@deposit.RemainingAmount.ToString("0")" step="1" class="form-control" required
+                               value="@Math.Min(deposit.RemainingAmount, deposit.Shares[0].SuggestedAmount).ToString("0")" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="depositMethod">Hình thức</label>
+                        <select id="depositMethod" name="Method" class="form-select"><option value="CASH">Tiền mặt</option><option value="TRANSFER">Chuyển khoản</option></select>
+                    </div>
+                    <div class="col-md-2"><button type="submit" class="btn btn-primary w-100">Ghi nhận</button></div>
+                </form>
+            }
+        </div>
+    </section>
+}
+
+@if (Model.Status == "ACTIVE")
+{
+    var minDate = today.ToString("yyyy-MM-dd");
+    <section id="contractTerm" class="card mt-4" aria-labelledby="termTitle">
+        <div class="card-header bg-light"><h2 class="h5 mb-0" id="termTitle">Gia hạn &amp; trả phòng</h2></div>
+        <div class="card-body">
+            <p>Hết hạn ngày <strong>@Model.EndDate.ToString("dd/MM/yyyy")</strong> (@RentalManagement.Frontend.Models.LeaseTerms.DaysLeftLabel((Model.EndDate.Date - today).Days)).</p>
+            @if (Model.MoveOutNoticeAt.HasValue && Model.PlannedMoveOutDate.HasValue)
+            {
+                <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="status">
+                    <span>Khách báo trả phòng ngày <strong>@Model.PlannedMoveOutDate.Value.ToString("dd/MM/yyyy")</strong> (báo lúc @Model.MoveOutNoticeAt.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm"))@(string.IsNullOrEmpty(Model.MoveOutNote) ? "." : $". Lý do: {Model.MoveOutNote}")</span>
+                    @if (canNotify)
+                    {
+                        <form asp-action="CancelMoveOut" method="post"><input type="hidden" name="contractId" value="@Model.Id" /><button type="submit" class="btn btn-sm btn-outline-secondary">Hủy báo trả phòng</button></form>
+                    }
+                </div>
+            }
+            <div class="row g-4">
+                @if (canManage)
+                {
+                    <div class="col-lg-6">
+                        <h3 class="h6">Gia hạn hợp đồng</h3>
+                        <form asp-action="Renew" method="post" class="row g-2">
+                            <input type="hidden" name="contractId" value="@Model.Id" />
+                            <div class="col-md-6">
+                                <label class="form-label" for="renewMonths">Gia hạn thêm</label>
+                                <select id="renewMonths" name="ExtendMonths" class="form-select">
+                                    @foreach (var months in RentalManagement.Frontend.Models.LeaseTerms.RenewMonths)
+                                    {
+                                        <option value="@months" selected="@(months == 6)">@RentalManagement.Frontend.Models.LeaseTerms.Label(months) (đến @Model.EndDate.AddMonths(months).ToString("dd/MM/yyyy"))</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="renewRent">Giá thuê mới (đ)</label>
+                                <input id="renewRent" name="NewMonthlyRent" type="number" min="500000" max="1000000000" step="1" value="@Model.MonthlyRent.ToString("0")" class="form-control" required />
+                            </div>
+                            <div class="col-12">
+                                <button type="submit" class="btn btn-primary">Gia hạn</button>
+                                <p class="form-text mb-0">Nếu giá mới cao hơn mức cọc @Model.DepositAmount.ToString("N0") đ, mức cọc sẽ tăng bằng 1 tháng giá mới và cần thu bù phần thiếu.</p>
+                            </div>
+                        </form>
+                    </div>
+                }
+                @if (canNotify)
+                {
+                    <div class="col-lg-6">
+                        <h3 class="h6">@(role == "TENANT" ? "Báo trả phòng" : "Ghi nhận khách báo trả phòng")</h3>
+                        <form asp-action="NotifyMoveOut" method="post" class="row g-2">
+                            <input type="hidden" name="contractId" value="@Model.Id" />
+                            <div class="col-md-6">
+                                <label class="form-label" for="moveOutDate">Ngày dự kiến trả</label>
+                                <input id="moveOutDate" name="PlannedMoveOutDate" type="date" class="form-control" min="@minDate" max="@Model.EndDate.ToString("yyyy-MM-dd")" value="@Model.PlannedMoveOutDate?.ToString("yyyy-MM-dd")" required />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="moveOutNote">Lý do</label>
+                                <input id="moveOutNote" name="Note" maxlength="500" class="form-control" value="@Model.MoveOutNote" />
+                            </div>
+                            <div class="col-12">
+                                <button type="submit" class="btn btn-outline-primary">Lưu thông báo</button>
+                                <p class="form-text mb-0">Trả trước hạn cần báo trước 30 ngày. Thiếu ngày nào trừ cọc tiền thuê ngày đó.</p>
+                            </div>
+                        </form>
+                    </div>
+                }
+            </div>
+            @if (Model.Renewals.Count > 0)
+            {
+                <h3 class="h6 mt-4">Lịch sử gia hạn</h3>
+                <ul class="small mb-0">
+                    @foreach (var renewal in Model.Renewals)
+                    {
+                        <li>@renewal.CreatedAt.AddHours(7).ToString("dd/MM/yyyy"): @renewal.OldEndDate.ToString("dd/MM/yyyy") → @renewal.NewEndDate.ToString("dd/MM/yyyy"), giá thuê @renewal.OldMonthlyRent.ToString("N0") → @renewal.NewMonthlyRent.ToString("N0") đ</li>
+                    }
+                </ul>
+            }
+        </div>
+    </section>
+}

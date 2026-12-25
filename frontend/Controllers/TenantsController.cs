@@ -46,6 +46,11 @@ public class TenantsController : Controller
     [HttpPost]
     public async Task<IActionResult> Create(TenantViewModel model)
     {
+        var today = DateTime.UtcNow.AddHours(7).Date;
+        if (model.DateOfBirth is null)
+            ModelState.AddModelError(nameof(model.DateOfBirth), "Vui lòng nhập ngày sinh.");
+        else if (model.DateOfBirth > today.AddYears(-18) || model.DateOfBirth < today.AddYears(-120))
+            ModelState.AddModelError(nameof(model.DateOfBirth), "Ngày sinh không hợp lệ: khách đứng tên hợp đồng phải đủ 18 tuổi.");
         if (!ModelState.IsValid) return View(model);
 
         var response = await _apiClient.PostAsync("/api/tenants", model);
@@ -66,9 +71,11 @@ public class TenantsController : Controller
     [HttpPost]
     public async Task<IActionResult> Delete(int id)
     {
-        var response = await _apiClient.DeleteAsync($"/api/tenants/{id}");
-        var apiRes = await response.Content.ReadFromJsonAsync<ApiResponse<bool>>();
-        TempData[response.IsSuccessStatusCode ? "Success" : "Error"] = apiRes?.Message ?? "Thao tác hoàn tất.";
+        using var response = await _apiClient.DeleteAsync($"/api/tenants/{id}");
+        string? message = null;
+        try { message = (await response.Content.ReadFromJsonAsync<ApiResponse<bool>>())?.Message; }
+        catch (System.Text.Json.JsonException) { } // 401/403 không có nội dung
+        TempData[response.IsSuccessStatusCode ? "Success" : "Error"] = message ?? "Không thể xóa hồ sơ khách thuê này.";
         return RedirectToAction(nameof(Index));
     }
 }

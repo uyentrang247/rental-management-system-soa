@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = "Lập Hợp Đồng Mới";
     var tenants = ViewBag.Tenants as List<RentalManagement.Frontend.Models.TenantViewModel> ?? new();
+    var today = DateTime.UtcNow.AddHours(7).Date;
     var availableRooms = ViewBag.AvailableRooms as List<RentalManagement.Frontend.Models.RoomItemViewModel> ?? new();
 }
 
@@ -25,6 +26,7 @@
                     <div class="alert alert-danger py-2 small">@ViewBag.Error</div>
                 }
                 <form asp-action="Create" method="post">
+                    <div asp-validation-summary="All" class="text-danger small" role="alert"></div>
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label asp-for="TenantId" class="form-label fw-semibold">Khách thuê đại diện *</label>
@@ -59,26 +61,40 @@
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label asp-for="StartDate" class="form-label fw-semibold">Ngày bắt đầu *</label>
-                            <input asp-for="StartDate" type="date" class="form-control" required />
+                            <input asp-for="StartDate" type="date" class="form-control" min="@today.AddMonths(-3).ToString("yyyy-MM-dd")" max="@today.AddMonths(3).ToString("yyyy-MM-dd")" required />
+                            <div class="form-text">Cách hôm nay tối đa 3 tháng.</div>
                         </div>
                         <div class="col-md-6">
-                            <label asp-for="EndDate" class="form-label fw-semibold">Ngày kết thúc *</label>
-                            <input asp-for="EndDate" type="date" class="form-control" required />
+                            <label asp-for="TermMonths" class="form-label fw-semibold">Thời hạn thuê *</label>
+                            <select asp-for="TermMonths" class="form-select" required>
+                                @foreach (var months in RentalManagement.Frontend.Models.LeaseTerms.Months)
+                                {
+                                    <option value="@months">@RentalManagement.Frontend.Models.LeaseTerms.Label(months)</option>
+                                }
+                            </select>
+                            <div class="form-text" aria-live="polite">Ngày kết thúc: <strong id="contractEndDate"></strong></div>
                         </div>
                     </div>
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label asp-for="MonthlyRent" class="form-label fw-semibold">Giá thuê hàng tháng (VNĐ) *</label>
-                            <input asp-for="MonthlyRent" id="contractMonthlyRent" type="number" step="50000" min="0" class="form-control" required />
+                            <input asp-for="MonthlyRent" id="contractMonthlyRent" type="number" step="1" min="500000" max="1000000000" class="form-control" required />
                         </div>
                         <div class="col-md-6">
                             <label asp-for="DepositAmount" class="form-label fw-semibold">Tiền cọc (VNĐ) *</label>
-                            <input asp-for="DepositAmount" id="contractDepositAmount" type="number" step="50000" min="0" class="form-control" required />
+                            <input asp-for="DepositAmount" id="contractDepositAmount" type="number" step="1" min="0" class="form-control" required />
+                            <div class="d-flex flex-wrap gap-2 mt-2" role="group" aria-label="Chọn nhanh tiền cọc">
+                                @foreach (var months in new[] { 1, 2, 3 })
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" data-deposit-months="@months">@months tháng tiền thuê</button>
+                                }
+                            </div>
+                            <div class="form-text">Từ 1 đến 3 tháng tiền thuê. Phải thu đủ cọc mới kích hoạt được hợp đồng.</div>
                         </div>
                     </div>
                     <div class="mb-4">
                         <label asp-for="Notes" class="form-label fw-semibold">Ghi chú điều khoản</label>
-                        <textarea asp-for="Notes" class="form-control" rows="2" placeholder="VD: Bàn giao đầy đủ điều hòa, nóng lạnh, 2 chìa khóa..."></textarea>
+                        <textarea asp-for="Notes" class="form-control" rows="2" maxlength="1000" placeholder="VD: Bàn giao đầy đủ điều hòa, nóng lạnh, 2 chìa khóa..."></textarea>
                     </div>
                     <div class="d-flex justify-content-end gap-2">
                         <a asp-action="Index" class="btn btn-outline-secondary">Hủy</a>
@@ -95,6 +111,31 @@
         const select = document.getElementById('contractRoomSelect');
         const rentInput = document.getElementById('contractMonthlyRent');
         const depositInput = document.getElementById('contractDepositAmount');
+        const start = document.getElementById('StartDate');
+        const term = document.getElementById('TermMonths');
+        const end = document.getElementById('contractEndDate');
+        // Giống AddMonths của server: tháng đích không có ngày đó thì lấy ngày cuối tháng
+        function showEndDate() {
+            const [y, m, d] = start.value.split('-').map(Number);
+            if (!y) { end.textContent = '-'; return; }
+            const index = m - 1 + Number(term.value);
+            const lastDay = new Date(Date.UTC(y, index + 1, 0)).getUTCDate();
+            const date = new Date(Date.UTC(y, index, Math.min(d, lastDay)));
+            end.textContent = date.toLocaleDateString('vi-VN', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
+        }
+        start.addEventListener('input', showEndDate);
+        term.addEventListener('change', showEndDate);
+        showEndDate();
+        function syncDepositLimits() {
+            const rent = Number(rentInput.value) || 0;
+            depositInput.min = rent;
+            depositInput.max = rent > 0 ? rent * 3 : '';
+        }
+        rentInput.addEventListener('input', syncDepositLimits);
+        document.querySelectorAll('[data-deposit-months]').forEach(button => button.addEventListener('click', () => {
+            depositInput.value = (Number(rentInput.value) || 0) * Number(button.dataset.depositMonths);
+        }));
+        syncDepositLimits();
         if (!select) return;
         select.addEventListener('change', function () {
             const opt = select.options[select.selectedIndex];
@@ -102,7 +143,8 @@
             const price = opt.getAttribute('data-price');
             const deposit = opt.getAttribute('data-deposit');
             if (price && rentInput) rentInput.value = price;
-            if (deposit && depositInput) depositInput.value = deposit;
+            if (depositInput) depositInput.value = Math.min(Math.max(Number(deposit) || 0, Number(price) || 0), (Number(price) || 0) * 3);
+            syncDepositLimits();
         });
     })();
 </script>

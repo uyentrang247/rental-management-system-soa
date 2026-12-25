@@ -104,6 +104,8 @@ public class DashboardController : Controller
             {
                 summary.ActiveContracts = contracts.Count(c => c.Status?.ToUpperInvariant() == "ACTIVE");
             }
+            if (role == "LANDLORD")
+                ViewBag.Expiring = (await _apiClient.GetFromJsonAsync<ApiResponse<List<ExpiringContractViewModel>>>("/api/contracts/expiring"))?.Data;
         }
         catch
         {
