@@ -259,8 +259,11 @@ public static class QueryRouter
             {
                 "ko" or "k" or "kh" or "k0" => "khong",
                 "dc" or "dk" => "duoc",
-                "bn" or "nhiu" => "bao nhieu",
+                "dki" or "dky" => "dang ky",
+                "ki" => "ky",
+                "bn" or "bnh" or "nhiu" => "bao nhieu",
                 "sdt" => "so dien thoai",
+                "dt" => "dien thoai",
                 "hd" => "hop dong",
                 "hdon" or "hdo" => "hoa don",
                 "cmnd" => "cccd",
@@ -278,6 +281,15 @@ public static class QueryRouter
                 "tg" => "thoi gian",
                 "nc" => "nuoc",
                 "mk" or "tui" => "toi",
+                "phg" => "phong",
+                "tk" or "acc" => "tai khoan",
+                "sv" => "sinh vien",
+                "dh" => "dai hoc",
+                "qn" or "qnh" => "quy nhon",
+                "cx" => "cung",
+                "nx" => "nua",
+                "z" or "v" => "vay",
+                "r" => "roi",
                 _ => t
             });
         }
@@ -359,6 +371,52 @@ public static class QueryRouter
                 norm,
                 "Để đổi mật khẩu: vào **Hồ sơ cá nhân** trên menu bên trái → nhập mật khẩu cũ và mật khẩu mới. Nếu quên mật khẩu khi đăng nhập, bấm **Quên mật khẩu** ở màn hình Đăng nhập để nhận mã 6 số qua email.",
                 ["Hợp đồng của tôi bao giờ kết thúc?"]);
+        }
+
+        // Hướng dẫn nhanh cho Khách vãng lai (Guest): đăng ký/thuê phòng, giữ chỗ vs chờ, tạo tài khoản
+        var wordCount = norm.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        bool askingRegisterRoom =
+            ContainsPhrase(norm, "dang ky phong") || ContainsPhrase(norm, "dang ky thue") ||
+            ContainsPhrase(norm, "cach dang ky") || ContainsPhrase(norm, "dang ky o dau") ||
+            ContainsPhrase(norm, "dang ky sao") || ContainsPhrase(norm, "dang ky nhu the nao") ||
+            ContainsPhrase(norm, "lam sao thue") || ContainsPhrase(norm, "cach thue phong") ||
+            ContainsPhrase(norm, "cach thue tro") || ContainsPhrase(norm, "muon thue phong") ||
+            ContainsPhrase(norm, "dat phong nhu the nao") || ContainsPhrase(norm, "cach dat phong") ||
+            (ContainsPhrase(norm, "dang ky") && wordCount <= 5 && !ContainsPhrase(norm, "cho") && !ContainsPhrase(norm, "tai khoan"));
+
+        if (askingRegisterRoom)
+        {
+            return new RouteDecision(
+                "SYSTEM_GUIDE",
+                norm,
+                "Bạn không cần tạo tài khoản trước để đăng ký thuê phòng. Chỉ cần làm theo 4 bước:\n" +
+                "1. **Chọn phòng trống:** Xem ngay tại Trang chủ hoặc mở **Bản đồ tìm phòng** để lọc theo khu vực và mức giá.\n" +
+                "2. **Bấm Giữ chỗ 24h:** Nhập họ tên và SĐT để khóa tạm phòng trong 24 giờ miễn phí (mỗi SĐT giữ tối đa 1 phòng).\n" +
+                "3. **Xem phòng & ký hợp đồng:** Chủ trọ gọi theo SĐT bạn đăng ký để hẹn xem phòng, đối chiếu CCCD, xác nhận cọc và lập hợp đồng.\n" +
+                "4. **Nhận tài khoản cư dân:** Khi chủ trọ kích hoạt hợp đồng, hệ thống tự động cấp tài khoản và gửi qua email cho bạn.",
+                ["Giữ chỗ 24h khác gì đăng ký chờ?", "Gợi ý phòng trống dưới 2.5 triệu?", "Khu trọ nào gần Đại học Quy Nhơn?"]);
+        }
+
+        if ((ContainsPhrase(norm, "giu cho") && (ContainsPhrase(norm, "dang ky cho") || ContainsPhrase(norm, "khac gi") || ContainsPhrase(norm, "waitlist"))) ||
+            (ContainsPhrase(norm, "dang ky cho") && askingSteps))
+        {
+            return new RouteDecision(
+                "SYSTEM_GUIDE",
+                norm,
+                "Hai chức năng này dùng cho 2 trạng thái phòng khác nhau:\n" +
+                "• **Giữ chỗ 24h:** Dùng khi phòng đang **Còn trống** — khóa tạm phòng 24 giờ cho riêng bạn để kịp qua xem và ký hợp đồng (chỉ 1 người giữ được).\n" +
+                "• **Đăng ký chờ (Waitlist):** Dùng khi phòng **Đã có người giữ chỗ 24h** — bạn xếp hàng theo thứ tự trước – sau (#1, #2...); nếu người trước không ký hoặc hết 24h, chủ trọ ưu tiên gọi bạn trước.",
+                ["Cách đăng ký thuê phòng?", "Gợi ý phòng trống dưới 2.5 triệu?"]);
+        }
+
+        if (ContainsPhrase(norm, "tao tai khoan") || ContainsPhrase(norm, "dang ky tai khoan") ||
+            ContainsPhrase(norm, "khong co tai khoan") || ContainsPhrase(norm, "can tai khoan"))
+        {
+            return new RouteDecision(
+                "SYSTEM_GUIDE",
+                norm,
+                "Khách tìm phòng **không cần tự tạo tài khoản** — bạn có thể xem bản đồ, lọc phòng trống và bấm **Giữ chỗ 24h** ngay bằng họ tên và SĐT. Tài khoản cư dân sẽ được hệ thống **tự động cấp qua email** khi chủ trọ kích hoạt hợp đồng thuê phòng cho bạn.",
+                ["Cách đăng ký thuê phòng?", "Quên mật khẩu thì làm sao?"]);
         }
 
         return null;

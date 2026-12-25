@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
 using System.Security.Claims;
@@ -448,12 +449,15 @@ public class QuestionsController : ControllerBase
         return auth["Bearer ".Length..].Trim();
     }
 
+    private static readonly ConcurrentDictionary<string, List<(string Question, string Answer)>> GuestSessions = new();
+    private static readonly string[] RoomIntentKeywords =
+        ["phong", "trong", "re", "trieu", "gan", "truong", "dai hoc", "dia chi", "tien nghi", "goi y", "tim tro", "khu tro", "bao nhieu tien"];
     private static readonly string[] GuestDefaultSuggestions =
     [
         "Gợi ý phòng trống dưới 2.5 triệu?",
         "Khu trọ nào gần Đại học Quy Nhơn?",
         "So sánh giá điện nước giữa các khu trọ?",
-        "Quy định tiền cọc và giữ chỗ 24h?"
+        "Cách đăng ký thuê phòng và giữ chỗ 24h?"
     ];
 
     /// <summary>
@@ -472,32 +476,39 @@ public class QuestionsController : ControllerBase
             return StatusCode(503, ApiResponse<QuestionAnswer>.Fail("Dịch vụ hỏi đáp đang khởi tạo, vui lòng thử lại sau.", 503));
 
         var sessionId = string.IsNullOrWhiteSpace(request.SessionId) ? Guid.NewGuid().ToString("N") : request.SessionId.Trim();
+        var guestHistory = GetGuestHistory(sessionId);
 
-        // 1. Bảo vệ đầu vào (chặn prompt injection, dữ liệu cá nhân, xã giao)
-        var route = QueryRouter.Route(question, null);
+        // 1. Bảo vệ đầu vào & hướng dẫn nhanh (chặn injection, dữ liệu cá nhân, xã giao, hướng dẫn đăng ký/giữ chỗ)
+        var route = QueryRouter.Route(question, guestHistory);
         if (route.DirectReply is not null)
         {
             var isChitchat = route.Intent == "CHITCHAT";
             var reply = isChitchat
-                ? "Chào bạn! Mình là trợ lý tư vấn tìm trọ đa cơ sở. Mình có thể gợi ý phòng trống theo ngân sách/khu vực, so sánh giá điện nước & nội quy giữa các khu trọ, hoặc hướng dẫn giữ chỗ 24h cho bạn."
+                ? "Chào bạn! Mình là trợ lý tư vấn tìm trọ đa cơ sở. Mình có thể gợi ý phòng trống theo ngân sách/khu vực, so sánh giá điện nước & nội quy giữa các khu trọ, hoặc hướng dẫn đăng ký giữ chỗ 24h cho bạn."
                 : route.DirectReply;
 
+            SaveGuestTurn(sessionId, question, reply);
             return Ok(ApiResponse<QuestionAnswer>.Ok(new QuestionAnswer(
                 reply, [], sessionId,
                 FollowUpSuggestions: isChitchat ? GuestDefaultSuggestions : route.Suggestions,
                 Verification: new VerificationInfo(true, true, "DirectRoute", 1.0, route.EffectiveQuery, route.Intent))));
         }
 
-        // 2. Truy xuất song song 2 nguồn: phòng trống trực tiếp + nội quy tất cả khu trọ
+        // 2. Truy xuất song song 2 nguồn & sắp xếp ưu tiên theo đúng ý định câu hỏi
+        var normQ = QueryRouter.NormalizeColloquial(TextChunker.NormalizeVietnamese(route.EffectiveQuery));
+        var isRoomQuery = RoomIntentKeywords.Any(k => normQ.Contains(k, StringComparison.Ordinal));
+
         var roomTask = _roomCatalogClient is not null
-            ? _roomCatalogClient.GetRelevantRoomChunksAsync(route.EffectiveQuery, maxBranches: 4, cancellationToken)
+            ? _roomCatalogClient.GetRelevantRoomChunksAsync(route.EffectiveQuery, maxBranches: isRoomQuery ? 4 : 2, cancellationToken)
             : Task.FromResult<List<RetrievedChunk>>([]);
         var policyTask = _hybridRetriever.RetrieveMultiSourceAsync(route.EffectiveQuery, topK: 5, candidatePool: 20, RetrievalMode.HybridRrf, cancellationToken);
 
         await Task.WhenAll(roomTask, policyTask);
         var roomChunks = roomTask.Result;
         var (policyChunks, effectiveMode) = policyTask.Result;
-        var combined = roomChunks.Concat(policyChunks).ToList();
+        var combined = isRoomQuery
+            ? roomChunks.Concat(policyChunks).ToList()
+            : policyChunks.Concat(roomChunks).ToList();
 
         if (combined.Count == 0)
         {
@@ -508,22 +519,37 @@ public class QuestionsController : ControllerBase
                 Verification: new VerificationInfo(false, true, effectiveMode, 0, route.EffectiveQuery, "NO_EVIDENCE"))));
         }
 
-        // 3. Gọi LLM tổng hợp tư vấn đa cơ sở (có fallback có cấu trúc nếu LLM bận)
+        // 3. Gọi LLM tổng hợp tư vấn đa cơ sở (truyền lịch sử hội thoại + fallback theo đúng ý định)
         var advisorPrompt =
-            $"[Vai trò: Trợ lý tư vấn tìm trọ đa cơ sở cho Khách vãng lai. Hãy so sánh và gợi ý cụ thể tên khu trọ, mã phòng, giá thuê, địa chỉ hoặc nội quy dựa trên đúng dữ liệu bên dưới; không bịa đặt số liệu.] {question}";
-        var llmResult = await _llm.GenerateGroundedAsync(advisorPrompt, combined, null, cancellationToken);
+            $"[Trợ lý tư vấn tìm trọ đa cơ sở cho Khách vãng lai: trả lời trực tiếp câu hỏi, so sánh/gợi ý cụ thể tên khu trọ, mã phòng, giá thuê hoặc nội quy dựa đúng trên các nguồn dữ liệu bên dưới; không bịa đặt.] {question}";
+        var llmResult = await _llm.GenerateGroundedAsync(advisorPrompt, combined, guestHistory, cancellationToken);
 
         var hasLlmAnswer = llmResult.Supported && !string.IsNullOrWhiteSpace(llmResult.Answer);
-        var finalAnswer = hasLlmAnswer ? llmResult.Answer.Trim() : BuildGuestFallbackAnswer(roomChunks, policyChunks);
+        var finalAnswer = hasLlmAnswer ? llmResult.Answer.Trim() : BuildGuestFallbackAnswer(roomChunks, policyChunks, isRoomQuery);
         var citedChunks = hasLlmAnswer ? SelectCitedChunks(combined, llmResult.CitedChunkIds) : combined.Take(4).Select(r => r.Chunk).ToList();
         var modeTag = $"{(hasLlmAnswer ? "GuestMultiSource" : "GuestFallback")}+{effectiveMode}";
 
+        SaveGuestTurn(sessionId, question, finalAnswer);
         return Ok(ApiResponse<QuestionAnswer>.Ok(new QuestionAnswer(
             finalAnswer,
             ToLegacySources(BuildCitations(citedChunks, combined)),
             sessionId,
             FollowUpSuggestions: MergeSuggestions(route.Suggestions, GuestDefaultSuggestions),
             Verification: new VerificationInfo(true, true, modeTag, combined[0].FinalScore, route.EffectiveQuery, "GUEST_MULTISOURCE"))));
+    }
+
+    private static IReadOnlyList<(string Question, string Answer)> GetGuestHistory(string sessionId) =>
+        GuestSessions.TryGetValue(sessionId, out var turns) ? turns.ToList() : [];
+
+    private static void SaveGuestTurn(string sessionId, string question, string answer)
+    {
+        if (GuestSessions.Count > 200) GuestSessions.Clear();
+        var list = GuestSessions.GetOrAdd(sessionId, _ => []);
+        lock (list)
+        {
+            list.Add((question, answer));
+            if (list.Count > 4) list.RemoveAt(0);
+        }
     }
 
     private static List<KnowledgeChunk> SelectCitedChunks(List<RetrievedChunk> combined, string[]? citedIds)
@@ -536,18 +562,23 @@ public class QuestionsController : ControllerBase
         return matched.Count > 0 ? matched : combined.Take(4).Select(r => r.Chunk).ToList();
     }
 
-    private static string BuildGuestFallbackAnswer(List<RetrievedChunk> roomChunks, List<RetrievedChunk> policyChunks)
+    private static string BuildGuestFallbackAnswer(List<RetrievedChunk> roomChunks, List<RetrievedChunk> policyChunks, bool isRoomQuery)
     {
         var lines = new List<string>();
-        if (roomChunks.Count > 0)
+        if (isRoomQuery && roomChunks.Count > 0)
         {
             lines.Add("Một số khu trọ & phòng nổi bật hiện có:");
             lines.AddRange(roomChunks.Take(3).Select(r => $"• {r.Chunk.HeadingPath}: {r.Chunk.Content.Split('\n').Skip(1).FirstOrDefault() ?? r.Chunk.Content}"));
         }
         if (policyChunks.Count > 0)
         {
-            lines.Add("Thông tin từ nội quy các khu trọ:");
-            lines.AddRange(policyChunks.Take(2).Select(p => $"• [{p.Chunk.DocumentTitle}] {(p.Chunk.Content.Length > 220 ? p.Chunk.Content[..220] + "…" : p.Chunk.Content)}"));
+            lines.Add("Thông tin liên quan từ tài liệu các khu trọ:");
+            lines.AddRange(policyChunks.Take(2).Select(p => $"• [{p.Chunk.DocumentTitle}] {(p.Chunk.Content.Length > 240 ? p.Chunk.Content[..240] + "…" : p.Chunk.Content)}"));
+        }
+        if (lines.Count == 0 && roomChunks.Count > 0)
+        {
+            lines.Add("Một số khu trọ & phòng đang mở:");
+            lines.AddRange(roomChunks.Take(3).Select(r => $"• {r.Chunk.HeadingPath}: {r.Chunk.Content.Split('\n').Skip(1).FirstOrDefault() ?? r.Chunk.Content}"));
         }
         return string.Join("\n", lines);
     }

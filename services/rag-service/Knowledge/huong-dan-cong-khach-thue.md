@@ -43,3 +43,26 @@ Chủ trọ ghi chỉ số điện, nước theo kỳ cho phòng có hợp đồ
 
 ## FAQ-14 Quên mật khẩu
 Tại trang **Đăng nhập**, chọn **Quên mật khẩu?** và làm theo hướng dẫn gửi đến email của tài khoản. Nếu không nhận được thư, kiểm tra hộp thư rác và xác nhận địa chỉ email đã đăng ký với người quản lý nhà trọ.
+
+## FAQ-15 Cách đăng ký thuê phòng và quy trình 4 bước cho khách mới
+Khách vãng lai **không cần tự tạo tài khoản** trước để tìm và đăng ký thuê phòng. Quy trình gồm 4 bước:
+1. **Tìm phòng phù hợp:** Xem danh sách phòng trống tại **Trang chủ** hoặc mở **Bản đồ tìm phòng** để lọc theo khu vực, bán kính và mức giá.
+2. **Giữ chỗ 24h miễn phí:** Ở phòng đang **Còn trống**, bấm nút **Giữ chỗ 24h** rồi nhập họ tên, SĐT (và email nếu có) để tạm khóa phòng trong 24 giờ. Mỗi SĐT chỉ giữ tối đa 1 phòng cùng lúc để chống giữ ảo.
+3. **Xem phòng & ký hợp đồng:** Chủ trọ sẽ liên hệ qua SĐT bạn đăng ký để hẹn xem phòng, đối chiếu CCCD, xác nhận tiền cọc và lập hợp đồng thuê (chọn gói thời hạn 1, 3, 6 hoặc 12 tháng).
+4. **Nhận tài khoản cư dân:** Khi chủ trọ **Kích hoạt hợp đồng**, hệ thống tự động tạo tài khoản khách thuê và gửi thông tin qua email để bạn đăng nhập xem hợp đồng, hóa đơn VietQR, đặt dịch vụ và báo hỏng.
+
+## FAQ-16 Sự khác nhau giữa Giữ chỗ 24h và Đăng ký chờ (Waitlist)
+- **Giữ chỗ 24h:** Áp dụng cho phòng **Còn trống** chưa có ai giữ. Khi bấm giữ chỗ, phòng được khóa tạm trong 24 giờ cho riêng bạn để kịp qua xem và ký hợp đồng. Quá 24 giờ chưa ký hợp đồng, hệ thống tự động nhả phòng.
+- **Đăng ký chờ (Waitlist FIFO):** Áp dụng khi phòng **Đã có người giữ chỗ 24h** (hoặc đang có người ở). Bạn đăng ký xếp hàng theo thứ tự trước – sau (#1, #2...); nếu người giữ chỗ trước không ký hợp đồng hoặc hết hạn 24h, chủ trọ sẽ ưu tiên liên hệ người đứng đầu danh sách chờ.
+
+## FAQ-17 Cách tìm phòng bằng Bản đồ số
+Mở **Bản đồ tìm phòng** trên thanh điều hướng:
+- Nhập tên trường đại học, đường phố hoặc địa điểm cần tìm vào thanh tìm kiếm, hoặc **bấm trực tiếp lên bất kỳ vị trí nào trên bản đồ** để hệ thống tự lấy địa chỉ làm tâm tìm kiếm.
+- Có thể bấm **Vị trí của tôi (GPS)** để tìm các khu trọ gần nhất xung quanh bạn.
+- Điều chỉnh **bán kính (1 – 20 km)** và **mức giá tối đa**, rồi bấm vào ghim nhà trọ để xem chi tiết phòng trống và bấm **Giữ chỗ 24h** hoặc **Đăng ký chờ**.
+
+## FAQ-18 Quy định tài khoản khách thuê và tạo tài khoản
+Hệ thống **không mở đăng ký tài khoản tự do** cho khách vãng lai nhằm đảm bảo bảo mật dữ liệu từng khu trọ. Tài khoản cư dân được hệ thống **tự động cấp** khi chủ trọ lập và kích hoạt hợp đồng thuê phòng cho bạn. Khách cũ thuê lại sẽ dùng tài khoản đã có (có thể dùng **Quên mật khẩu?** để đặt lại mật khẩu qua email).
+
+## FAQ-19 Gia hạn hợp đồng và thông báo trả phòng
+Khách đang có hợp đồng hiệu lực có thể gửi **Yêu cầu gia hạn hợp đồng** trực tiếp trên trang chi tiết hợp đồng để chủ trọ duyệt. Nếu dự định trả phòng hoặc trả phòng trước hạn, khách cần thông báo sớm cho chủ trọ theo đúng thời hạn báo trước trong nội quy và hợp đồng để xử lý đối soát công nợ và hoàn cọc.

@@ -65,7 +65,14 @@ public class HybridRetriever(RagVectorStore store, IEmbeddingClient embeddingCli
         ("so chu tro", "hotline quan ly lien he"),
         ("so dien thoai chu tro", "hotline quan ly lien he"),
         ("so dien thoai", "hotline quan ly lien he"),
-        ("o cho nao", "dia chi chi nhanh")
+        ("o cho nao", "dia chi chi nhanh"),
+        ("dang ky phong", "thue phong giu cho 24h quy trinh hop dong"),
+        ("dat phong", "giu cho 24h dang ky cho waitlist"),
+        ("thue tro", "quy trinh thue phong giu cho 24h dat coc hop dong"),
+        ("tim tro", "ban do phong trong gia re gan truong"),
+        ("tai khoan", "dang nhap quen mat khau cap tai khoan hop dong"),
+        ("so sanh", "gia dien gia nuoc gio dong cong tien coc chi nhanh"),
+        ("sinh vien", "dai hoc quy nhon fpt gia re phong trong")
     ];
 
     private double MinDenseThreshold => configuration.GetValue("Rag:MinDenseThreshold", 0.38);

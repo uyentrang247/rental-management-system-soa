@@ -103,6 +103,43 @@ public class GuestMultiSourceRagTests : IDisposable
         Assert.Equal(expected, RoomCatalogClient.TryExtractBudgetVnd(query));
     }
 
+    [Theory]
+    [InlineData("cách đăng kí phòng trọ")]
+    [InlineData("cách đăng kí mà")]
+    [InlineData("dki phg ntn")]
+    [InlineData("muốn thuê phòng thì làm sao")]
+    [InlineData("cách đặt phòng trọ")]
+    public async Task GuestAsk_HandlesAllRegistrationSynonymsAndSlang(string query)
+    {
+        var retriever = new HybridRetriever(_store, new FakeOfflineEmbeddingClient(), _config);
+        var controller = new QuestionsController(_store, retriever, new CapturingLlmGenerator(), new NullScopeResolver(), null, new FakeRoomCatalogClient());
+
+        var result = await controller.GuestAsk(new QuestionRequest(query), CancellationToken.None);
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var body = Assert.IsType<ApiResponse<QuestionAnswer>>(ok.Value);
+
+        Assert.True(body.Success);
+        Assert.Equal("SYSTEM_GUIDE", body.Data?.Verification?.Intent);
+        Assert.Contains("Giữ chỗ 24h", body.Data!.Answer);
+    }
+
+    [Theory]
+    [InlineData("giữ chỗ 24h khác gì đăng ký chờ", "Đăng ký chờ")]
+    [InlineData("tạo tk ở đâu z", "tự động cấp")]
+    [InlineData("ko có acc có thuê phg dc ko", "không cần tự tạo tài khoản")]
+    public async Task GuestAsk_HandlesWaitlistAndAccountCreationQuestions(string query, string expectedPhrase)
+    {
+        var retriever = new HybridRetriever(_store, new FakeOfflineEmbeddingClient(), _config);
+        var controller = new QuestionsController(_store, retriever, new CapturingLlmGenerator(), new NullScopeResolver(), null, new FakeRoomCatalogClient());
+
+        var result = await controller.GuestAsk(new QuestionRequest(query), CancellationToken.None);
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var body = Assert.IsType<ApiResponse<QuestionAnswer>>(ok.Value);
+
+        Assert.True(body.Success);
+        Assert.Contains(expectedPhrase, body.Data!.Answer, StringComparison.OrdinalIgnoreCase);
+    }
+
     private sealed class FakeOfflineEmbeddingClient : IEmbeddingClient
     {
         public string ModelName => "bge-m3";
