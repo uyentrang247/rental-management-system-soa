@@ -321,7 +321,7 @@ public sealed class LeaseLifecycleFixture() : ServiceApiFixture("contract-servic
         {
             db.TenantProfiles.Add(new TenantProfile { Id = i, LandlordId = i, UserId = 100 + i, FullName = $"T{i}", IdentityCard = i.ToString("D12"), PhoneNumber = $"090000000{i}" });
             db.TenancyContracts.Add(new TenancyContract { Id = i, ContractCode = $"AUTH-{i}", TenantId = i, LandlordId = i, RoomId = i, RoomCode = $"P{i}", Status = "ACTIVE",
-                StartDate = LeasePolicy.Today.AddMonths(-1), EndDate = LeasePolicy.Today.AddMonths(8), MonthlyRent = 2_000_000, DepositAmount = 2_000_000 });
+                StartDate = LeasePolicy.Today.AddMonths(-1), EndDate = i == 3 ? LeasePolicy.Today.AddDays(60) : LeasePolicy.Today.AddMonths(8), MonthlyRent = 2_000_000, DepositAmount = 2_000_000 });
         }
         await db.SaveChangesAsync();
     }
