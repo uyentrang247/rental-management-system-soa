@@ -25,7 +25,7 @@
             <div class="modal-header bg-light">
                 <div>
                     <h5 class="modal-title mb-0">Hóa đơn <span id="dtCode" class="text-primary fw-bold"></span> <span id="dtStatusBadge" class="badge ms-2"></span></h5>
-                    <small class="text-muted">Phòng <strong id="dtRoom"></strong> • Khách thuê: <strong id="dtTenant"></strong> • Hạn nộp: <strong id="dtDue"></strong></small>
+                    <small class="text-muted">Phòng <strong id="dtRoom"></strong> • Khách thuê: <strong id="dtTenant"></strong> • Hạn nộp: <strong id="dtDue"></strong><span id="dtPaidAtWrap" class="d-none"> • Thanh toán đủ: <strong id="dtPaidAt" class="text-success"></strong></span></small>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
@@ -61,21 +61,67 @@
     </div>
 </div>
 
-<!-- MODAL VIETQR -->
+<!-- MODAL VIETQR (TỰ ĐỘNG CẬP NHẬT KHI NGÂN HÀNG BÁO CÓ) -->
 <div class="modal fade" id="qrModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content text-center">
-            <div class="modal-header"><h5 class="modal-title">Quét mã VietQR Napas247</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-header py-2">
+                <h5 class="modal-title mb-0">Quét mã VietQR Napas247</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
             <div class="modal-body">
-                <p class="mb-1">Hóa đơn: <strong id="qrInvoiceCode"></strong> - Phòng <strong id="qrRoomCode"></strong></p>
-                <p class="text-danger fs-5 fw-bold mb-2">Cần thanh toán: <span id="qrAmount"></span> đ</p>
-                <p class="alert alert-warning small text-start">Hãy kiểm tra tài khoản nhận và nội dung chuyển khoản trước khi quét. Hóa đơn vẫn chờ thanh toán cho đến khi chủ trọ đối chiếu tiền trong ngân hàng và xác nhận thủ công.</p>
-                <img id="qrImage" src="" alt="VietQR" class="img-fluid rounded border p-2 mb-3" style="max-height: 290px;" />
-                <div class="bg-light rounded p-2 text-start small">
-                    <div>Ngân hàng: <strong id="qrBankInfo"></strong></div>
-                    <div>Số tài khoản: <code id="qrAccountNo"></code></div>
-                    <div>Chủ tài khoản: <strong id="qrAccountName"></strong></div>
-                    <div>Nội dung CK: <code id="qrTransferContent"></code></div>
+                <p class="mb-1">Hóa đơn: <strong id="qrInvoiceCode"></strong> — Phòng <strong id="qrRoomCode"></strong></p>
+
+                <div id="qrActiveBlock">
+                    <div class="d-flex justify-content-center gap-3 small mb-2">
+                        <span>Đã thu: <strong id="qrPaidAmount" class="text-success">0 đ</strong></span>
+                        <span>•</span>
+                        <span>Còn phải trả: <strong id="qrAmount" class="text-danger fs-6">0 đ</strong></span>
+                    </div>
+
+                    <div id="qrLiveStatus" class="alert alert-info py-2 px-3 small text-start d-flex justify-content-between align-items-center gap-2 mb-2">
+                        <span id="qrLiveStatusText"><span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Đang tự động kiểm tra giao dịch ngân hàng...</span>
+                        <button type="button" id="btnQrCheckNow" class="btn btn-outline-primary btn-sm py-0 px-2 text-nowrap" style="min-height:auto;">Kiểm tra ngay</button>
+                    </div>
+
+                    <div id="qrPartialNotice" class="alert alert-success py-2 px-3 small text-start d-none mb-2"></div>
+
+                    <div class="btn-group btn-group-sm w-100 mb-2" role="group" aria-label="Chọn mức thanh toán VietQR">
+                        <input type="radio" class="btn-check" name="qrPayMode" id="qrModeFull" autocomplete="off" checked />
+                        <label class="btn btn-outline-primary" for="qrModeFull" style="min-height:36px;display:flex;align-items:center;justify-content:center;">Thanh toán đủ</label>
+                        <input type="radio" class="btn-check" name="qrPayMode" id="qrModePartial" autocomplete="off" />
+                        <label class="btn btn-outline-primary" for="qrModePartial" style="min-height:36px;display:flex;align-items:center;justify-content:center;">Chuyển một phần</label>
+                    </div>
+
+                    <div id="qrCustomAmountWrap" class="bg-light border rounded-3 p-2 mb-2 text-start d-none">
+                        <label class="form-label small fw-semibold mb-1" for="qrCustomAmount">Số tiền muốn chuyển đợt này (đ)</label>
+                        <div class="input-group input-group-sm">
+                            <input type="number" id="qrCustomAmount" class="form-control" min="1000" step="1000" placeholder="VD: 2000 hoặc 1000000" style="min-height:36px;" />
+                            <button type="button" id="btnQrApplyCustom" class="btn btn-primary text-nowrap" style="min-height:36px;">Tạo mã QR</button>
+                        </div>
+                        <div id="qrCustomAmountHint" class="form-text mb-0"></div>
+                    </div>
+
+                    <div id="qrCurrentAmountBadge" class="small text-muted mb-1 d-none"></div>
+
+                    <img id="qrImage" src="" alt="VietQR" class="img-fluid rounded border p-2 mb-3" style="max-height: 280px;" />
+                    <div class="bg-light rounded p-2 text-start small">
+                        <div>Ngân hàng: <strong id="qrBankInfo"></strong></div>
+                        <div>Số tài khoản: <code id="qrAccountNo"></code></div>
+                        <div>Chủ tài khoản: <strong id="qrAccountName"></strong></div>
+                        <div>Nội dung CK (giữ nguyên): <code id="qrTransferContent"></code></div>
+                    </div>
+                </div>
+
+                <div id="qrSuccessBlock" class="d-none py-3">
+                    <div class="text-success mb-2" style="font-size:2.6rem;"><i class="bi bi-check-circle-fill"></i></div>
+                    <h5 class="fw-bold text-success mb-2">Thanh toán thành công!</h5>
+                    <p class="small mb-2" id="qrSuccessSummary"></p>
+                    <div class="bg-light rounded p-2 text-start small mb-3">
+                        <div>Thời gian thanh toán: <strong id="qrSuccessTime"></strong></div>
+                        <div>Mã giao dịch ngân hàng: <code id="qrSuccessRef"></code></div>
+                    </div>
+                    <button type="button" id="btnQrReloadSuccess" class="btn btn-success btn-sm px-4">Hoàn tất &amp; cập nhật danh sách</button>
                 </div>
             </div>
         </div>

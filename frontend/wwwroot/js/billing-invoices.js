@@ -419,12 +419,172 @@
         });
     }
 
+    let qrPollTimer = null;
+    let qrCurrentInvoiceId = null;
+    let qrLastPaidAmount = 0;
+    let qrCurrentRemaining = 0;
+    let qrBaseImageUrl = '';
+    let qrDidUpdate = false;
+
+    const qrModalEl = $('qrModal');
+    const qrModeFull = $('qrModeFull');
+    const qrModePartial = $('qrModePartial');
+    const qrCustomWrap = $('qrCustomAmountWrap');
+    const qrCustomInput = $('qrCustomAmount');
+    const qrCustomHint = $('qrCustomAmountHint');
+    const qrCurrentBadge = $('qrCurrentAmountBadge');
+    const btnQrApplyCustom = $('btnQrApplyCustom');
+    const fmtVnMoney = n => Math.round(Number(n) || 0).toLocaleString('vi-VN') + ' đ';
+    const fmtVnDateTime = iso => {
+        if (!iso) return '-';
+        const d = new Date(iso);
+        return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString('vi-VN');
+    };
+
+    function buildQrUrlWithAmount(baseUrl, amount) {
+        if (!baseUrl) return '';
+        try {
+            const url = new URL(baseUrl);
+            url.searchParams.set('amount', String(Math.max(1000, Math.round(amount))));
+            return url.toString();
+        } catch {
+            return baseUrl;
+        }
+    }
+
+    function applyQrMode(isPartial) {
+        if (!qrCustomWrap || !qrCustomInput || !qrCurrentBadge) return;
+        qrCustomWrap.classList.toggle('d-none', !isPartial);
+        if (!isPartial) {
+            $('qrImage').src = buildQrUrlWithAmount(qrBaseImageUrl, qrCurrentRemaining);
+            qrCurrentBadge.classList.add('d-none');
+            qrCurrentBadge.textContent = '';
+            return;
+        }
+        qrCustomInput.max = String(qrCurrentRemaining);
+        if (qrCustomHint) {
+            qrCustomHint.className = 'form-text mb-0';
+            qrCustomHint.textContent = `Nhập từ 1.000 đ đến ${fmtVnMoney(qrCurrentRemaining)} rồi bấm Tạo mã QR.`;
+        }
+        qrCustomInput.focus();
+    }
+
+    function applyCustomQrAmount() {
+        if (!qrCustomInput || !qrCurrentBadge) return;
+        const val = Math.round(Number(qrCustomInput.value) || 0);
+        if (val < 1000 || val > qrCurrentRemaining) {
+            if (qrCustomHint) {
+                qrCustomHint.className = 'form-text text-danger mb-0';
+                qrCustomHint.textContent = `Số tiền phải từ 1.000 đ đến ${fmtVnMoney(qrCurrentRemaining)}.`;
+            }
+            return;
+        }
+        if (qrCustomHint) {
+            qrCustomHint.className = 'form-text text-success mb-0';
+            qrCustomHint.textContent = `Đã tạo mã VietQR cho số tiền ${fmtVnMoney(val)}.`;
+        }
+        $('qrImage').src = buildQrUrlWithAmount(qrBaseImageUrl, val);
+        qrCurrentBadge.textContent = `Mã QR hiện tại đang tạo cho số tiền: ${fmtVnMoney(val)}`;
+        qrCurrentBadge.classList.remove('d-none');
+    }
+
+    qrModeFull?.addEventListener('change', () => { if (qrModeFull.checked) applyQrMode(false); });
+    qrModePartial?.addEventListener('change', () => { if (qrModePartial.checked) applyQrMode(true); });
+    btnQrApplyCustom?.addEventListener('click', applyCustomQrAmount);
+    qrCustomInput?.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            applyCustomQrAmount();
+        }
+    });
+
+    function stopQrPolling() {
+        if (qrPollTimer) {
+            clearInterval(qrPollTimer);
+            qrPollTimer = null;
+        }
+    }
+
+    async function pollQrPaymentStatus(manualTrigger = false) {
+        if (!qrCurrentInvoiceId) return;
+        const btnCheck = $('btnQrCheckNow');
+        if (manualTrigger && btnCheck) btnCheck.disabled = true;
+
+        try {
+            const resp = await fetch(`/Billing/InvoicePaymentStatus/${qrCurrentInvoiceId}`, { cache: 'no-store' });
+            if (!resp.ok) return;
+            const payload = await resp.json();
+            const st = payload?.data;
+            if (!st) return;
+
+            const newPaid = Number(st.paidAmount || 0);
+            const newRem = Math.max(0, Number(st.remainingAmount || 0));
+            const latest = st.latestPayment;
+            const realTime = latest?.bankTransferredAt || latest?.paidAt || st.paidAt;
+
+            if (st.status === 'PAID' || newRem <= 0) {
+                stopQrPolling();
+                qrDidUpdate = true;
+                $('qrActiveBlock')?.classList.add('d-none');
+                $('qrSuccessBlock')?.classList.remove('d-none');
+                $('qrSuccessSummary').textContent = `Hóa đơn ${st.invoiceCode} đã thanh toán đủ ${fmtVnMoney(st.totalAmount)}.`;
+                $('qrSuccessTime').textContent = fmtVnDateTime(realTime);
+                $('qrSuccessRef').textContent = latest?.bankTransactionReference || '-';
+                return;
+            }
+
+            if (newPaid > qrLastPaidAmount) {
+                const delta = newPaid - qrLastPaidAmount;
+                qrLastPaidAmount = newPaid;
+                qrCurrentRemaining = newRem;
+                if (st.vietQrImageUrl) qrBaseImageUrl = st.vietQrImageUrl;
+                qrDidUpdate = true;
+
+                $('qrPaidAmount').textContent = fmtVnMoney(newPaid);
+                $('qrAmount').textContent = fmtVnMoney(newRem);
+                if (qrModeFull) qrModeFull.checked = true;
+                if (qrCustomInput) qrCustomInput.value = '';
+                applyQrMode(false);
+
+                const partialEl = $('qrPartialNotice');
+                if (partialEl) {
+                    const refPart = latest?.bankTransactionReference ? ` (Mã NH: ${latest.bankTransactionReference})` : '';
+                    partialEl.textContent = `✔ Đã nhận +${fmtVnMoney(delta)} lúc ${fmtVnDateTime(realTime)}${refPart}. Mã VietQR đã cập nhật theo số còn lại ${fmtVnMoney(newRem)}.`;
+                    partialEl.classList.remove('d-none');
+                }
+            }
+        } catch {
+            // Bỏ qua lỗi mạng thoáng qua, lần poll tiếp theo sẽ tự kiểm tra lại
+        } finally {
+            if (manualTrigger && btnCheck) btnCheck.disabled = false;
+        }
+    }
+
+    $('btnQrCheckNow')?.addEventListener('click', () => pollQrPaymentStatus(true));
+    $('btnQrReloadSuccess')?.addEventListener('click', () => window.location.reload());
+    if (qrModalEl) {
+        qrModalEl.addEventListener('hidden.bs.modal', () => {
+            stopQrPolling();
+            qrCurrentInvoiceId = null;
+            if (qrDidUpdate) window.location.reload();
+        });
+    }
+
     const actions = {
-        detail: async (id, code, room, tenant, status, totalRaw, paidRaw, rCharge, eCharge, wCharge, sCharge, mCharge, total, paid, rem, due, notes) => {
+        detail: async (id, code, room, tenant, status, totalRaw, paidRaw, rCharge, eCharge, wCharge, sCharge, mCharge, total, paid, rem, due, notes, paidAtText) => {
             $('dtCode').innerText = code;
             $('dtRoom').innerText = room;
             $('dtTenant').innerText = tenant;
             $('dtDue').innerText = due;
+            const paidAtWrap = $('dtPaidAtWrap');
+            if (paidAtWrap) {
+                if (paidAtText) {
+                    $('dtPaidAt').innerText = paidAtText;
+                    paidAtWrap.classList.remove('d-none');
+                } else {
+                    paidAtWrap.classList.add('d-none');
+                }
+            }
             $('dtRoomCharge').innerText = rCharge + ' đ';
             $('dtElec').innerText = eCharge + ' đ';
             $('dtWater').innerText = wCharge + ' đ';
@@ -459,12 +619,12 @@
                 tbody.replaceChildren();
                 list.forEach((p, idx) => {
                     const row = document.createElement('tr');
-                    [list.length - idx, new Date(p.paidAt).toLocaleString('vi-VN'),
+                    const realTime = p.bankTransferredAt || p.paidAt;
+                    [list.length - idx, fmtVnDateTime(realTime),
                     p.paymentMethod === 'VIETQR' ? 'VietQR' : 'Tiền mặt',
                     '+' + Number(p.amount).toLocaleString('vi-VN') + ' đ',
                     [p.bankTransactionReference ? `Mã NH: ${p.bankTransactionReference}` : '',
-                     p.bankTransferredAt ? `NH: ${new Date(p.bankTransferredAt).toLocaleString('vi-VN')}` : '',
-                     p.recordedByUserId ? `Xác nhận bởi #${p.recordedByUserId}` : '', p.notes || ''].filter(Boolean).join(' · ') || '-']
+                     p.recordedByUserId ? `Xác nhận bởi #${p.recordedByUserId}` : 'Tự động (Webhook)', p.notes || ''].filter(Boolean).join(' · ') || '-']
                         .forEach((val, i) => {
                             const td = document.createElement('td');
                             td.textContent = String(val);
@@ -478,16 +638,34 @@
                 tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger py-3">Không tải được lịch sử thanh toán.</td></tr>';
             }
         },
-        qr: (code, room, amount, imgUrl, bankId, accNo, accName) => {
+        qr: (id, code, room, totalRaw, paidRaw, remRaw, imgUrl, bankId, accNo, accName) => {
+            stopQrPolling();
+            qrCurrentInvoiceId = id;
+            qrLastPaidAmount = Number(paidRaw || 0);
+            qrCurrentRemaining = Math.max(0, Number(remRaw || 0));
+            qrBaseImageUrl = imgUrl || '';
+            qrDidUpdate = false;
+
             $('qrInvoiceCode').innerText = code;
             $('qrRoomCode').innerText = room;
-            $('qrAmount').innerText = amount;
-            $('qrImage').src = imgUrl;
+            $('qrPaidAmount').innerText = fmtVnMoney(paidRaw);
+            $('qrAmount').innerText = fmtVnMoney(remRaw);
+            $('qrImage').src = qrBaseImageUrl;
             $('qrBankInfo').innerText = bankId || '-';
             $('qrAccountNo').innerText = accNo || '-';
             $('qrAccountName').innerText = accName || '-';
             $('qrTransferContent').innerText = 'Thanh toan ' + code;
+
+            if (qrModeFull) qrModeFull.checked = true;
+            if (qrCustomInput) qrCustomInput.value = '';
+            applyQrMode(false);
+
+            $('qrActiveBlock')?.classList.remove('d-none');
+            $('qrSuccessBlock')?.classList.add('d-none');
+            $('qrPartialNotice')?.classList.add('d-none');
+
             showModal('qrModal');
+            qrPollTimer = setInterval(() => pollQrPaymentStatus(false), 3000);
         },
         pay: (id, code, remaining) => {
             $('payInvoiceId').value = id;

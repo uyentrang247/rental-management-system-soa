@@ -191,17 +191,23 @@
                             <td class="text-end fw-semibold text-nowrap">@inv.TotalAmount.ToString("N0") đ</td>
                             <td class="text-end text-success text-nowrap">@inv.PaidAmount.ToString("N0") đ</td>
                             <td class="text-end text-danger fw-bold text-nowrap">@inv.RemainingAmount.ToString("N0") đ</td>
-                            <td class="text-nowrap"><span class="badge @badge">@statusLabel</span></td>
+                            <td class="text-nowrap">
+                                <span class="badge @badge">@statusLabel</span>
+                                @if (inv.PaidAt.HasValue)
+                                {
+                                    <div class="text-muted" style="font-size:.73rem;">@inv.PaidAt.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm")</div>
+                                }
+                            </td>
                             <td class="text-end text-nowrap">
                                 <div class="d-inline-flex align-items-center gap-1">
                                     <button class="btn btn-sm btn-outline-secondary" data-invoice-action="detail"
-                                            data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RoomCode, inv.TenantName, inv.Status, (long)inv.TotalAmount, (long)inv.PaidAmount, inv.RoomCharge.ToString("N0"), inv.ElectricityCharge.ToString("N0"), inv.WaterCharge.ToString("N0"), inv.ServiceCharge.ToString("N0"), inv.MaintenanceCharge.ToString("N0"), inv.TotalAmount.ToString("N0"), inv.PaidAmount.ToString("N0"), inv.RemainingAmount.ToString("N0"), inv.DueDate.ToString("dd/MM/yyyy"), inv.Notes ?? "" })">
+                                            data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RoomCode, inv.TenantName, inv.Status, (long)inv.TotalAmount, (long)inv.PaidAmount, inv.RoomCharge.ToString("N0"), inv.ElectricityCharge.ToString("N0"), inv.WaterCharge.ToString("N0"), inv.ServiceCharge.ToString("N0"), inv.MaintenanceCharge.ToString("N0"), inv.TotalAmount.ToString("N0"), inv.PaidAmount.ToString("N0"), inv.RemainingAmount.ToString("N0"), inv.DueDate.ToString("dd/MM/yyyy"), inv.Notes ?? "", inv.PaidAt.HasValue ? inv.PaidAt.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss") : "" })">
                                         Chi tiết
                                     </button>
                                     @if (inv.Status != "PAID")
                                     {
                                         <button class="btn btn-sm btn-outline-primary" data-invoice-action="qr"
-                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.InvoiceCode, inv.RoomCode, inv.RemainingAmount.ToString("N0"), inv.VietQrImageUrl ?? "", inv.BankId ?? "", inv.BankAccountNo ?? "", inv.BankAccountName ?? "" })">
+                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RoomCode, (long)inv.TotalAmount, (long)inv.PaidAmount, (long)inv.RemainingAmount, inv.VietQrImageUrl ?? "", inv.BankId ?? "", inv.BankAccountNo ?? "", inv.BankAccountName ?? "" })">
                                             VietQR
                                         </button>
                                         @if (isManager)

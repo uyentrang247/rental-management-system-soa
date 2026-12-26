@@ -7,6 +7,7 @@ using RentalManagement.Services.Billing.Models.DTOs;
 using RentalManagement.Services.Billing.Models.Entities;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -17,12 +18,14 @@ public interface IPaymentService
 {
     Task<ApiResponse<PaymentDto>> ProcessPaymentAsync(CreatePaymentRequest request, string idempotencyKey, long? recordedByUserId, bool verifiedWebhook = false);
     Task<ApiResponse<PaymentDto>> ProcessVietQrWebhookAsync(VietQrWebhookRequest request, long? actorUserId = null);
+    Task<ApiResponse<PaymentDto>> ProcessSePayWebhookAsync(SePayWebhookRequest request);
     Task<ApiResponse<List<PaymentDto>>> GetPaymentsByInvoiceAsync(long invoiceId);
 }
 
 public class PaymentService : IPaymentService
 {
-    private static readonly Regex InvoiceCodeRegex = new(@"INV-\d{6}-\d{3}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // Chấp nhận cả INV-202701-001, INV202701001, INV 202701 001 (do nhiều ngân hàng VN tự xóa dấu '-')
+    private static readonly Regex InvoiceCodeRegex = new(@"INV[-\s]?(\d{6})[-\s]?(\d{3})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private readonly BillingDbContext _db;
 
     public PaymentService(BillingDbContext db)
@@ -59,11 +62,14 @@ public class PaymentService : IPaymentService
 
         ApiResponse<PaymentDto> Replay(Payment paymentRecord)
         {
-            if (paymentRecord.IsDeleted || paymentRecord.Invoice is null || paymentRecord.Invoice.IsDeleted ||
+            var sameWebhook = verifiedWebhook && !paymentRecord.IsDeleted && paymentRecord.Invoice is not null &&
+                !paymentRecord.Invoice.IsDeleted && paymentRecord.InvoiceId == request.InvoiceId;
+
+            if (!sameWebhook && (paymentRecord.IsDeleted || paymentRecord.Invoice is null || paymentRecord.Invoice.IsDeleted ||
                 paymentRecord.RecordedByUserId != recordedByUserId || paymentRecord.InvoiceId != request.InvoiceId ||
                 paymentRecord.Amount != request.Amount || paymentRecord.PaymentMethod.Trim().ToUpperInvariant() != method ||
                 (string.IsNullOrWhiteSpace(paymentRecord.Notes) ? null : paymentRecord.Notes.Trim()) != notes ||
-                paymentRecord.BankTransactionReference != bankReference || paymentRecord.BankTransferredAt != request.BankTransferredAt)
+                paymentRecord.BankTransactionReference != bankReference || paymentRecord.BankTransferredAt != request.BankTransferredAt))
                 return ApiResponse<PaymentDto>.Fail("IdempotencyKey đã được dùng cho một yêu cầu khác.", 409);
 
             var inv = paymentRecord.Invoice!;
@@ -108,32 +114,47 @@ public class PaymentService : IPaymentService
                 return ApiResponse<PaymentDto>.Fail("Hóa đơn này đã thanh toán đủ và đã khóa.", 400);
 
             var remaining = invoice.TotalAmount - invoice.PaidAmount;
+            var appliedAmount = request.Amount;
+            var effectiveNotes = notes;
             if (request.Amount > remaining)
-                return ApiResponse<PaymentDto>.Fail($"Số tiền thu ({request.Amount:N0}đ) vượt quá số nợ còn lại ({remaining:N0}đ).", 400);
+            {
+                if (!verifiedWebhook)
+                    return ApiResponse<PaymentDto>.Fail($"Số tiền thu ({request.Amount:N0}đ) vượt quá số nợ còn lại ({remaining:N0}đ).", 400);
+
+                // Với webhook ngân hàng thật: không đánh rơi giao dịch khi khách chuyển thừa; chốt đủ hóa đơn và ghi rõ phần thừa để chủ trọ đối soát
+                var excess = request.Amount - remaining;
+                appliedAmount = remaining;
+                var excessNote = $"Thực nhận ngân hàng {request.Amount:N0}đ (chuyển thừa {excess:N0}đ — cần hoàn lại/cấn trừ)";
+                effectiveNotes = string.IsNullOrWhiteSpace(effectiveNotes) ? excessNote : $"{effectiveNotes} | {excessNote}";
+            }
+
+            var effectivePaidAt = verifiedWebhook && request.BankTransferredAt.HasValue
+                ? NormalizeToUtc(request.BankTransferredAt.Value)
+                : DateTime.UtcNow;
 
             var payment = new Payment
             {
                 InvoiceId = invoice.Id,
-                Amount = request.Amount,
+                Amount = appliedAmount,
                 PaymentMethod = method,
                 IdempotencyKey = key,
-                PaidAt = DateTime.UtcNow,
+                PaidAt = effectivePaidAt,
                 RecordedByUserId = recordedByUserId,
-                Notes = notes,
+                Notes = effectiveNotes,
                 BankTransactionReference = bankReference,
-                BankTransferredAt = request.BankTransferredAt,
+                BankTransferredAt = request.BankTransferredAt.HasValue ? NormalizeToUtc(request.BankTransferredAt.Value) : null,
                 CreatedAt = DateTime.UtcNow
             };
 
             _db.Payments.Add(payment);
 
-            invoice.PaidAmount += request.Amount;
+            invoice.PaidAmount += appliedAmount;
             invoice.UpdatedAt = DateTime.UtcNow;
 
             if (invoice.PaidAmount >= invoice.TotalAmount)
             {
                 invoice.Status = InvoiceStatuses.Paid;
-                invoice.PaidAt = DateTime.UtcNow;
+                invoice.PaidAt = effectivePaidAt;
             }
             else
             {
@@ -179,16 +200,8 @@ public class PaymentService : IPaymentService
         if (string.IsNullOrWhiteSpace(request.TransactionId))
             return ApiResponse<PaymentDto>.Fail("Thiếu mã giao dịch ngân hàng (TransactionId).", 400);
 
-        var invoiceCode = !string.IsNullOrWhiteSpace(request.InvoiceCode)
-            ? request.InvoiceCode.Trim().ToUpperInvariant()
-            : null;
-
-        if (string.IsNullOrWhiteSpace(invoiceCode) && !string.IsNullOrWhiteSpace(request.Description))
-        {
-            var match = InvoiceCodeRegex.Match(request.Description);
-            if (match.Success)
-                invoiceCode = match.Value.ToUpperInvariant();
-        }
+        var invoiceCode = TryExtractInvoiceCode(request.InvoiceCode)
+            ?? TryExtractInvoiceCode(request.Description);
 
         if (string.IsNullOrWhiteSpace(invoiceCode))
             return ApiResponse<PaymentDto>.Fail("Không tìm thấy mã hóa đơn (định dạng INV-YYYYMM-NNN) trong nội dung chuyển khoản.", 400);
@@ -200,18 +213,128 @@ public class PaymentService : IPaymentService
         if (invoice == null)
             return ApiResponse<PaymentDto>.Fail($"Không tìm thấy hóa đơn có mã {invoiceCode}.", 404);
 
-        var idempotencyKey = $"webhook-{request.TransactionId.Trim()}";
+        var txId = request.TransactionId.Trim();
+        var idempotencyKey = $"webhook-{txId}";
+        var bankRef = !string.IsNullOrWhiteSpace(request.BankReference) ? request.BankReference.Trim() : txId;
+        var transferredAt = request.TransferredAt ?? DateTime.UtcNow;
+
         var paymentReq = new CreatePaymentRequest
         {
             InvoiceId = invoice.Id,
             Amount = request.Amount,
             PaymentMethod = PaymentMethods.VietQr,
+            BankTransactionReference = bankRef,
+            BankTransferredAt = transferredAt,
             Notes = string.IsNullOrWhiteSpace(request.Description)
-                ? $"Webhook VietQR ({request.TransactionId.Trim()})"
-                : $"Webhook VietQR ({request.TransactionId.Trim()}): {request.Description.Trim()}"
+                ? $"Webhook VietQR ({txId})"
+                : $"Webhook VietQR ({txId}): {request.Description.Trim()}"
         };
 
         return await ProcessPaymentAsync(paymentReq, idempotencyKey, actorUserId, verifiedWebhook: true);
+    }
+
+    public async Task<ApiResponse<PaymentDto>> ProcessSePayWebhookAsync(SePayWebhookRequest request)
+    {
+        if (request == null)
+            return ApiResponse<PaymentDto>.Fail("Payload SePay trống.", 400);
+
+        // Chỉ xử lý giao dịch tiền VÀO; bỏ qua giao dịch tiền ra với HTTP 200 để SePay không retry
+        if (!string.Equals(request.TransferType, "in", StringComparison.OrdinalIgnoreCase) || request.TransferAmount <= 0)
+            return ApiResponse<PaymentDto>.Ok(null, "Bỏ qua giao dịch không phải tiền vào.");
+
+        var invoiceCode = TryExtractInvoiceCode(request.Code)
+            ?? TryExtractInvoiceCode(request.Content)
+            ?? TryExtractInvoiceCode(request.Description);
+
+        if (string.IsNullOrWhiteSpace(invoiceCode))
+            return ApiResponse<PaymentDto>.Ok(null, "Giao dịch cá nhân không chứa mã hóa đơn phòng trọ — đã bỏ qua.");
+
+        var invoice = await _db.Invoices
+            .AsNoTracking()
+            .FirstOrDefaultAsync(i => !i.IsDeleted && i.InvoiceCode == invoiceCode);
+
+        if (invoice == null)
+            return ApiResponse<PaymentDto>.Ok(null, $"Không tìm thấy hóa đơn {invoiceCode} trong hệ thống — đã bỏ qua.");
+
+        // Nếu chủ trọ đã cấu hình STK riêng và SePay gửi kèm STK nhận, đối chiếu khớp (tài khoản chính hoặc subAccount)
+        if (invoice.LandlordId > 0 && (!string.IsNullOrWhiteSpace(request.AccountNumber) || !string.IsNullOrWhiteSpace(request.SubAccount)))
+        {
+            var landlordBank = await _db.LandlordBankAccounts.AsNoTracking()
+                .FirstOrDefaultAsync(b => !b.IsDeleted && b.LandlordId == invoice.LandlordId);
+            if (landlordBank != null && !string.IsNullOrWhiteSpace(landlordBank.AccountNo))
+            {
+                var expectedAcc = NormalizeAccountNo(landlordBank.AccountNo);
+                var mainAcc = NormalizeAccountNo(request.AccountNumber);
+                var subAcc = NormalizeAccountNo(request.SubAccount);
+                if (!string.IsNullOrEmpty(expectedAcc) && expectedAcc != mainAcc && expectedAcc != subAcc)
+                    return ApiResponse<PaymentDto>.Ok(null, $"Bỏ qua vì STK nhận ({request.AccountNumber}) không khớp STK chủ trọ của hóa đơn {invoiceCode}.");
+            }
+        }
+
+        var sepayTxId = request.Id > 0
+            ? $"SEPAY-{request.Id}"
+            : (!string.IsNullOrWhiteSpace(request.ReferenceCode) ? $"SEPAY-{request.ReferenceCode.Trim()}" : $"SEPAY-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}");
+
+        var bankRef = !string.IsNullOrWhiteSpace(request.ReferenceCode)
+            ? request.ReferenceCode.Trim()
+            : sepayTxId;
+
+        var transferredAtUtc = TryParseBankDateTimeToUtc(request.TransactionDate) ?? DateTime.UtcNow;
+        var gatewayLabel = string.IsNullOrWhiteSpace(request.Gateway) ? "VietQR" : request.Gateway.Trim();
+        var rawContent = !string.IsNullOrWhiteSpace(request.Content) ? request.Content.Trim() : request.Description?.Trim();
+
+        var paymentReq = new CreatePaymentRequest
+        {
+            InvoiceId = invoice.Id,
+            Amount = request.TransferAmount,
+            PaymentMethod = PaymentMethods.VietQr,
+            BankTransactionReference = bankRef,
+            BankTransferredAt = transferredAtUtc,
+            Notes = string.IsNullOrWhiteSpace(rawContent)
+                ? $"SePay ({gatewayLabel})"
+                : $"SePay ({gatewayLabel}): {rawContent}"
+        };
+
+        return await ProcessPaymentAsync(paymentReq, $"sepay-{sepayTxId}", recordedByUserId: null, verifiedWebhook: true);
+    }
+
+    private static string? TryExtractInvoiceCode(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var match = InvoiceCodeRegex.Match(text);
+        if (!match.Success) return null;
+        return $"INV-{match.Groups[1].Value}-{match.Groups[2].Value}".ToUpperInvariant();
+    }
+
+    private static string NormalizeAccountNo(string? accountNo) =>
+        string.IsNullOrWhiteSpace(accountNo) ? string.Empty : Regex.Replace(accountNo.Trim(), @"\s+", "").ToUpperInvariant();
+
+    private static DateTime NormalizeToUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Utc => value,
+        DateTimeKind.Local => value.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+    };
+
+    private static DateTime? TryParseBankDateTimeToUtc(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var trimmed = raw.Trim();
+
+        // Nếu chuỗi có sẵn múi giờ (Z hoặc +07:00)
+        if ((trimmed.Contains('Z') || trimmed.Contains('+') || trimmed.LastIndexOf('-') > 10) &&
+            DateTimeOffset.TryParse(trimmed, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dto))
+            return dto.UtcDateTime;
+
+        // SePay thường gửi giờ Việt Nam (UTC+7) dạng "yyyy-MM-dd HH:mm:ss"
+        var formats = new[] { "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "dd/MM/yyyy HH:mm:ss", "dd/MM/yyyy HH:mm" };
+        if (DateTime.TryParseExact(trimmed, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var vnLocal) ||
+            DateTime.TryParse(trimmed, CultureInfo.InvariantCulture, DateTimeStyles.None, out vnLocal))
+        {
+            return DateTime.SpecifyKind(vnLocal.AddHours(-7), DateTimeKind.Utc);
+        }
+
+        return null;
     }
 
     public async Task<ApiResponse<List<PaymentDto>>> GetPaymentsByInvoiceAsync(long invoiceId)

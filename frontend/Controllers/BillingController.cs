@@ -315,6 +315,30 @@ public class BillingController : Controller
         catch { return Json(new { success = false, message = "Không tải được lịch sử thanh toán.", data = Array.Empty<object>() }); }
     }
 
+    [HttpGet("/Billing/InvoicePaymentStatus/{invoiceId:long}")]
+    public async Task<IActionResult> GetInvoicePaymentStatus(long invoiceId)
+    {
+        if (!IsLoggedIn) return Unauthorized(new { success = false, message = "Vui lòng đăng nhập." });
+        try
+        {
+            using var c = CreateClient();
+            using var resp = await c.GetAsync($"/api/invoices/{invoiceId}/payment-status");
+            var body = await resp.Content.ReadAsStringAsync();
+            return new ContentResult
+            {
+                StatusCode = (int)resp.StatusCode,
+                Content = string.IsNullOrWhiteSpace(body)
+                    ? "{\"success\":false,\"message\":\"Không kiểm tra được trạng thái thanh toán.\"}"
+                    : body,
+                ContentType = "application/json; charset=utf-8"
+            };
+        }
+        catch
+        {
+            return StatusCode(503, new { success = false, message = "Lỗi kết nối Billing Service (:5004)." });
+        }
+    }
+
     [HttpGet("/Billing/PreviousMeter")]
     public async Task<IActionResult> GetPreviousMeter(long roomId, int month, int year)
     {

@@ -384,6 +384,49 @@ public class VietQrWebhookRequest
 
     [MaxLength(50)]
     public string? InvoiceCode { get; set; }
+
+    [MaxLength(150)]
+    public string? BankReference { get; set; }
+
+    public DateTime? TransferredAt { get; set; }
+
+    [MaxLength(40)]
+    public string? AccountNumber { get; set; }
+}
+
+/// <summary>
+/// Payload webhook chuẩn từ SePay (https://docs.sepay.vn/tich-hop-webhooks.html).
+/// </summary>
+public class SePayWebhookRequest
+{
+    public long Id { get; set; }
+    public string? Gateway { get; set; }
+    public string? TransactionDate { get; set; }
+    public string? AccountNumber { get; set; }
+    public string? SubAccount { get; set; }
+    public string? Code { get; set; }
+    public string? Content { get; set; }
+    public string? TransferType { get; set; }
+    public string? Description { get; set; }
+    public decimal TransferAmount { get; set; }
+    public string? ReferenceCode { get; set; }
+    public decimal? Accumulated { get; set; }
+}
+
+public class InvoicePaymentStatusDto
+{
+    public long InvoiceId { get; set; }
+    public string InvoiceCode { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public decimal TotalAmount { get; set; }
+    public decimal PaidAmount { get; set; }
+    public decimal RemainingAmount { get; set; }
+    public DateTime? PaidAt { get; set; }
+    public string? VietQrImageUrl { get; set; }
+    public string? BankId { get; set; }
+    public string? BankAccountNo { get; set; }
+    public string? BankAccountName { get; set; }
+    public PaymentDto? LatestPayment { get; set; }
 }
 
 public class SimulateWebhookRequest
