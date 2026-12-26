@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using RentalManagement.Common;
 using RentalManagement.Services.Billing.Common;
@@ -60,6 +61,48 @@ public class MeterReadingsController : ControllerBase
     public async Task<IActionResult> GetPrevious(long roomId, [FromQuery] int month, [FromQuery] int year)
     {
         var result = await _meterService.GetPreviousReadingAsync(roomId, month, year);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpGet("import-template")]
+    public async Task<IActionResult> DownloadImportTemplate([FromQuery] int month, [FromQuery] int year, [FromQuery] long? branchId = null)
+    {
+        var result = await _meterService.GenerateImportTemplateAsync(month, year, branchId);
+        if (!result.Success || result.Data == null)
+            return StatusCode(result.StatusCode, result);
+
+        return File(result.Data.Content, result.Data.ContentType, result.Data.FileName);
+    }
+
+    [HttpPost("import")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(5 * 1024 * 1024)]
+    public async Task<IActionResult> Import(
+        IFormFile? file,
+        [FromForm] int billingMonth,
+        [FromForm] int billingYear,
+        [FromForm] bool overwriteExisting = false,
+        [FromForm] bool dryRun = true,
+        [FromForm] long? branchId = null)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(ApiResponse<object>.Fail("Vui lòng chọn file Excel (.xlsx) hoặc CSV (.csv) để import.", 400));
+
+        if (file.Length > 5 * 1024 * 1024)
+            return BadRequest(ApiResponse<object>.Fail("Dung lượng file vượt quá giới hạn tối đa 5 MB.", 400));
+
+        long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId);
+        await using var stream = file.OpenReadStream();
+        var result = await _meterService.ImportMeterReadingsAsync(
+            stream,
+            file.FileName,
+            billingMonth,
+            billingYear,
+            overwriteExisting,
+            dryRun,
+            userId > 0 ? userId : null,
+            branchId);
+
         return StatusCode(result.StatusCode, result);
     }
 }

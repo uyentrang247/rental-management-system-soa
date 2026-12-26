@@ -228,6 +228,17 @@ static void EnsureSprint2SchemaAndSeed(BillingDbContext db)
                 IsDeleted INTEGER NOT NULL DEFAULT 0
             );
             CREATE UNIQUE INDEX IF NOT EXISTS IX_LandlordBankAccounts_LandlordId ON LandlordBankAccounts(LandlordId);
+            CREATE TABLE IF NOT EXISTS LandlordBillingSettings (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                LandlordId INTEGER NOT NULL,
+                ElectricityUnitPrice TEXT NOT NULL DEFAULT '3500',
+                WaterUnitPrice TEXT NOT NULL DEFAULT '15000',
+                DefaultServiceCharge TEXT NOT NULL DEFAULT '100000',
+                CreatedAt TEXT NOT NULL,
+                UpdatedAt TEXT NULL,
+                IsDeleted INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_LandlordBillingSettings_LandlordId ON LandlordBillingSettings(LandlordId);
             CREATE TABLE IF NOT EXISTS InvoiceReminderLogs (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 InvoiceId INTEGER NOT NULL,

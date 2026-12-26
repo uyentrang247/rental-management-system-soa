@@ -16,11 +16,13 @@ public class InvoicesController : ControllerBase
 {
     private readonly IInvoiceService _invoiceService;
     private readonly IBillingReminderService? _reminderService;
+    private readonly IPaymentService? _paymentService;
 
-    public InvoicesController(IInvoiceService invoiceService, IBillingReminderService? reminderService = null)
+    public InvoicesController(IInvoiceService invoiceService, IBillingReminderService? reminderService = null, IPaymentService? paymentService = null)
     {
         _invoiceService = invoiceService;
         _reminderService = reminderService;
+        _paymentService = paymentService;
     }
 
     private (long? UserId, string Role) GetActor()
@@ -36,6 +38,15 @@ public class InvoicesController : ControllerBase
     {
         var (userId, role) = GetActor();
         var result = await _invoiceService.GenerateMonthlyInvoiceAsync(request, userId, role);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpGet("batch-preview")]
+    [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
+    public async Task<IActionResult> GetBatchPreview([FromQuery] int month, [FromQuery] int year, [FromQuery] long? branchId = null)
+    {
+        var (userId, role) = GetActor();
+        var result = await _invoiceService.GetBatchPreviewAsync(month, year, userId, role, branchId);
         return StatusCode(result.StatusCode, result);
     }
 
@@ -104,5 +115,38 @@ public class InvoicesController : ControllerBase
         var (userId, role) = GetActor();
         var result = await _invoiceService.GetInvoiceByIdAsync(id, userId, role);
         return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpGet("{id:long}/payment-status")]
+    public async Task<IActionResult> GetPaymentStatus(long id)
+    {
+        var (userId, role) = GetActor();
+        var invoiceRes = await _invoiceService.GetInvoiceByIdAsync(id, userId, role);
+        if (!invoiceRes.Success || invoiceRes.Data == null)
+            return StatusCode(invoiceRes.StatusCode, invoiceRes);
+
+        var inv = invoiceRes.Data;
+        PaymentDto? latest = null;
+        if (_paymentService != null)
+        {
+            var paymentsRes = await _paymentService.GetPaymentsByInvoiceAsync(id);
+            latest = paymentsRes.Success ? paymentsRes.Data?.FirstOrDefault() : null;
+        }
+
+        return Ok(ApiResponse<InvoicePaymentStatusDto>.Ok(new InvoicePaymentStatusDto
+        {
+            InvoiceId = inv.Id,
+            InvoiceCode = inv.InvoiceCode,
+            Status = inv.Status,
+            TotalAmount = inv.TotalAmount,
+            PaidAmount = inv.PaidAmount,
+            RemainingAmount = inv.RemainingAmount,
+            PaidAt = inv.PaidAt,
+            VietQrImageUrl = inv.VietQrImageUrl,
+            BankId = inv.BankId,
+            BankAccountNo = inv.BankAccountNo,
+            BankAccountName = inv.BankAccountName,
+            LatestPayment = latest
+        }));
     }
 }

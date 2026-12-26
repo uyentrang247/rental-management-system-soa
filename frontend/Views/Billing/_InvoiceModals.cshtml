@@ -1,13 +1,20 @@
 @model RentalManagement.Frontend.Models.BillingPageViewModel
 @{
-    var now = DateTime.Now;
+    var now = DateTime.UtcNow.AddHours(7);
     var isManager = Model.CurrentRole is "ADMIN" or "LANDLORD";
     var isLandlord = Model.CurrentRole == "LANDLORD";
-    var invoicedKeys = Model.Invoices.Select(i => $"{i.RoomId}-{i.BillingMonth}-{i.BillingYear}").ToHashSet();
-    var activeRoomIds = Model.ActiveContracts.Select(c => c.RoomId).ToHashSet();
-    var uninvoicedMeters = Model.MeterReadings
-        .Where(m => !invoicedKeys.Contains($"{m.RoomId}-{m.BillingMonth}-{m.BillingYear}")
-                    && (!activeRoomIds.Any() || activeRoomIds.Contains(m.RoomId)))
+    var pricing = Model.BillingSettings;
+    var defaultElecPrice = (long)(pricing?.ElectricityUnitPrice ?? 3500m);
+    var defaultWaterPrice = (long)(pricing?.WaterUnitPrice ?? 15000m);
+    var defaultSvcCharge = (long)(pricing?.DefaultServiceCharge ?? 100000m);
+    var branches = Model.Rooms
+        .Where(r => r.BranchId > 0)
+        .GroupBy(r => r.BranchId)
+        .Select(g => (
+            Id: g.Key,
+            Name: string.IsNullOrWhiteSpace(g.First().BranchName) ? $"Chi nhánh #{g.Key}" : g.First().BranchName.Trim()
+        ))
+        .OrderBy(b => b.Name)
         .ToList();
 }
 
@@ -18,7 +25,7 @@
             <div class="modal-header bg-light">
                 <div>
                     <h5 class="modal-title mb-0">Hóa đơn <span id="dtCode" class="text-primary fw-bold"></span> <span id="dtStatusBadge" class="badge ms-2"></span></h5>
-                    <small class="text-muted">Phòng <strong id="dtRoom"></strong> • Khách thuê: <strong id="dtTenant"></strong> • Hạn nộp: <strong id="dtDue"></strong></small>
+                    <small class="text-muted">Phòng <strong id="dtRoom"></strong> • Khách thuê: <strong id="dtTenant"></strong> • Hạn nộp: <strong id="dtDue"></strong><span id="dtPaidAtWrap" class="d-none"> • Thanh toán đủ: <strong id="dtPaidAt" class="text-success"></strong></span></small>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
@@ -54,21 +61,67 @@
     </div>
 </div>
 
-<!-- MODAL VIETQR -->
+<!-- MODAL VIETQR (TỰ ĐỘNG CẬP NHẬT KHI NGÂN HÀNG BÁO CÓ) -->
 <div class="modal fade" id="qrModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content text-center">
-            <div class="modal-header"><h5 class="modal-title">Quét mã VietQR Napas247</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-header py-2">
+                <h5 class="modal-title mb-0">Quét mã VietQR Napas247</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
             <div class="modal-body">
-                <p class="mb-1">Hóa đơn: <strong id="qrInvoiceCode"></strong> - Phòng <strong id="qrRoomCode"></strong></p>
-                <p class="text-danger fs-5 fw-bold mb-2">Cần thanh toán: <span id="qrAmount"></span> đ</p>
-                <p class="alert alert-warning small text-start">Hãy kiểm tra tài khoản nhận và nội dung chuyển khoản trước khi quét. Hóa đơn vẫn chờ thanh toán cho đến khi chủ trọ đối chiếu tiền trong ngân hàng và xác nhận thủ công.</p>
-                <img id="qrImage" src="" alt="VietQR" class="img-fluid rounded border p-2 mb-3" style="max-height: 290px;" />
-                <div class="bg-light rounded p-2 text-start small">
-                    <div>Ngân hàng: <strong id="qrBankInfo"></strong></div>
-                    <div>Số tài khoản: <code id="qrAccountNo"></code></div>
-                    <div>Chủ tài khoản: <strong id="qrAccountName"></strong></div>
-                    <div>Nội dung CK: <code id="qrTransferContent"></code></div>
+                <p class="mb-1">Hóa đơn: <strong id="qrInvoiceCode"></strong> — Phòng <strong id="qrRoomCode"></strong></p>
+
+                <div id="qrActiveBlock">
+                    <div class="d-flex justify-content-center gap-3 small mb-2">
+                        <span>Đã thu: <strong id="qrPaidAmount" class="text-success">0 đ</strong></span>
+                        <span>•</span>
+                        <span>Còn phải trả: <strong id="qrAmount" class="text-danger fs-6">0 đ</strong></span>
+                    </div>
+
+                    <div id="qrLiveStatus" class="alert alert-info py-2 px-3 small text-start d-flex justify-content-between align-items-center gap-2 mb-2">
+                        <span id="qrLiveStatusText"><span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Đang tự động kiểm tra giao dịch ngân hàng...</span>
+                        <button type="button" id="btnQrCheckNow" class="btn btn-outline-primary btn-sm py-0 px-2 text-nowrap" style="min-height:auto;">Kiểm tra ngay</button>
+                    </div>
+
+                    <div id="qrPartialNotice" class="alert alert-success py-2 px-3 small text-start d-none mb-2"></div>
+
+                    <div class="btn-group btn-group-sm w-100 mb-2" role="group" aria-label="Chọn mức thanh toán VietQR">
+                        <input type="radio" class="btn-check" name="qrPayMode" id="qrModeFull" autocomplete="off" checked />
+                        <label class="btn btn-outline-primary" for="qrModeFull" style="min-height:36px;display:flex;align-items:center;justify-content:center;">Thanh toán đủ</label>
+                        <input type="radio" class="btn-check" name="qrPayMode" id="qrModePartial" autocomplete="off" />
+                        <label class="btn btn-outline-primary" for="qrModePartial" style="min-height:36px;display:flex;align-items:center;justify-content:center;">Chuyển một phần</label>
+                    </div>
+
+                    <div id="qrCustomAmountWrap" class="bg-light border rounded-3 p-2 mb-2 text-start d-none">
+                        <label class="form-label small fw-semibold mb-1" for="qrCustomAmount">Số tiền muốn chuyển đợt này (đ)</label>
+                        <div class="input-group input-group-sm">
+                            <input type="number" id="qrCustomAmount" class="form-control" min="1000" step="1000" placeholder="VD: 2000 hoặc 1000000" style="min-height:36px;" />
+                            <button type="button" id="btnQrApplyCustom" class="btn btn-primary text-nowrap" style="min-height:36px;">Tạo mã QR</button>
+                        </div>
+                        <div id="qrCustomAmountHint" class="form-text mb-0"></div>
+                    </div>
+
+                    <div id="qrCurrentAmountBadge" class="small text-muted mb-1 d-none"></div>
+
+                    <img id="qrImage" src="" alt="VietQR" class="img-fluid rounded border p-2 mb-3" style="max-height: 280px;" />
+                    <div class="bg-light rounded p-2 text-start small">
+                        <div>Ngân hàng: <strong id="qrBankInfo"></strong></div>
+                        <div>Số tài khoản: <code id="qrAccountNo"></code></div>
+                        <div>Chủ tài khoản: <strong id="qrAccountName"></strong></div>
+                        <div>Nội dung CK (giữ nguyên): <code id="qrTransferContent"></code></div>
+                    </div>
+                </div>
+
+                <div id="qrSuccessBlock" class="d-none py-3">
+                    <div class="text-success mb-2" style="font-size:2.6rem;"><i class="bi bi-check-circle-fill"></i></div>
+                    <h5 class="fw-bold text-success mb-2">Thanh toán thành công!</h5>
+                    <p class="small mb-2" id="qrSuccessSummary"></p>
+                    <div class="bg-light rounded p-2 text-start small mb-3">
+                        <div>Thời gian thanh toán: <strong id="qrSuccessTime"></strong></div>
+                        <div>Mã giao dịch ngân hàng: <code id="qrSuccessRef"></code></div>
+                    </div>
+                    <button type="button" id="btnQrReloadSuccess" class="btn btn-success btn-sm px-4">Hoàn tất &amp; cập nhật danh sách</button>
                 </div>
             </div>
         </div>
@@ -77,67 +130,137 @@
 
 @if (isManager)
 {
-    <!-- MODAL LẬP HÀNG LOẠT -->
-    <div class="modal fade" id="batchInvoiceModal" tabindex="-1">
-        <div class="modal-dialog">
-            <form method="post" asp-controller="Billing" asp-action="GenerateBatchInvoices" class="modal-content">
+    <!-- MODAL LẬP & PHÁT HÀNH HÓA ĐƠN THỐNG NHẤT (CHỌN TẤT CẢ HOẶC CHỌN LẺ) -->
+    <div class="modal fade" id="createInvoicesModal" tabindex="-1" aria-labelledby="createInvoicesTitle" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <form id="createInvoicesForm" class="modal-content">
                 @Html.AntiForgeryToken()
-                <div class="modal-header"><h5 class="modal-title">Lập hóa đơn hàng loạt theo kỳ</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-                <div class="modal-body row g-2">
-                    <div class="col-12"><div class="alert alert-info py-2 small mb-2">Tự động kéo giá phòng từ Contract &amp; phí sửa chữa chưa quyết toán từ Commerce cho các phòng đã chốt điện nước.</div></div>
-                    <div class="col-6"><label class="form-label">Tháng</label><input type="number" name="billingMonth" class="form-control" value="@now.Month" min="1" max="12" required /></div>
-                    <div class="col-6"><label class="form-label">Năm</label><input type="number" name="billingYear" class="form-control" value="@now.Year" required /></div>
-                    <div class="col-6"><label class="form-label">Tiền phòng dự phòng (đ)</label><input type="number" name="defaultMonthlyRent" class="form-control" value="2500000" required /></div>
-                    <div class="col-6"><label class="form-label">Phí dịch vụ (đ)</label><input type="number" name="defaultServiceCharge" class="form-control" value="100000" required /></div>
-                    <div class="col-6"><label class="form-label">Giá điện (đ/kWh)</label><input type="number" name="defaultElectricityUnitPrice" class="form-control" value="3500" required /></div>
-                    <div class="col-6"><label class="form-label">Giá nước (đ/m³)</label><input type="number" name="defaultWaterUnitPrice" class="form-control" value="15000" required /></div>
-                    <div class="col-12"><label class="form-label">Ghi chú chung</label><input type="text" name="notes" class="form-control" /></div>
+                <div class="modal-header py-2">
+                    <div>
+                        <h5 class="modal-title mb-0" id="createInvoicesTitle">Lập &amp; Phát hành Hóa đơn</h5>
+                        <small class="text-muted">Chọn kỳ và tích chọn các phòng cần phát hành (lập cả dãy hoặc lập lẻ 1 phòng).</small>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
-                <div class="modal-footer"><button type="submit" class="btn btn-primary">Phát hành tất cả</button></div>
-            </form>
-        </div>
-    </div>
-
-    <!-- MODAL LẬP LẺ 1 PHÒNG -->
-    <div class="modal fade" id="createInvoiceModal" tabindex="-1">
-        <div class="modal-dialog">
-            <form method="post" asp-controller="Billing" asp-action="GenerateInvoice" class="modal-content">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="roomId" id="invRoomId" /><input type="hidden" name="roomCode" id="invRoomCode" /><input type="hidden" name="tenantUserId" id="invTenantUserId" />
-                <div class="modal-header"><h5 class="modal-title">Lập &amp; Phát hành Hóa đơn (1 phòng)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-                <div class="modal-body row g-2">
-                    @if (uninvoicedMeters.Any())
-                    {
-                        <div class="col-12">
-                            <label class="form-label fw-semibold">Chọn phòng đã chốt điện nước</label>
-                            <select class="form-select" id="invMeterSelect" required>
-                                <option value="">-- Chọn phòng/kỳ cần lập hóa đơn --</option>
-                                @foreach (var m in uninvoicedMeters)
+                <div class="modal-body">
+                    <!-- Hàng 1: Chọn kỳ mặc định theo tháng thực tế (+ chi nhánh nếu >= 2 chi nhánh) -->
+                    <div class="row g-2 align-items-end mb-3">
+                        <div class="col-5 col-sm-3">
+                            <label class="form-label small fw-semibold mb-1" for="genInvMonth">Tháng</label>
+                            <select id="genInvMonth" class="form-select form-select-sm">
+                                @for (int m = 1; m <= 12; m++)
                                 {
-                                    var ct = Model.ActiveContracts.FirstOrDefault(c => c.RoomId == m.RoomId);
-                                    var tenantName = ct?.Tenant?.FullName ?? $"Khách phòng {m.RoomCode}";
-                                    var tenantUid = ct?.Tenant?.UserId?.ToString() ?? "";
-                                    var rent = (long)(ct?.MonthlyRent ?? 2500000m);
-                                    <option value="@m.RoomId|@m.RoomCode|@m.BillingMonth|@m.BillingYear|@tenantName|@tenantUid|@rent">@m.RoomCode — @tenantName (Kỳ @m.BillingMonth/@m.BillingYear • @m.ElectricityUsed kWh, @m.WaterUsed m³)</option>
+                                    <option value="@m" selected="@(now.Month == m)">Tháng @m</option>
                                 }
                             </select>
                         </div>
-                    }
-                    else
-                    {
-                        <div class="col-12"><div class="alert alert-warning py-2 small mb-0">Chưa có phòng đang thuê nào đã chốt điện nước mà chưa lập hóa đơn.</div></div>
-                    }
-                    <div class="col-4"><label class="form-label">Mã phòng</label><input type="text" id="invRoomCodeDisplay" class="form-control bg-light" readonly /></div>
-                    <div class="col-8"><label class="form-label">Tên khách thuê</label><input type="text" name="tenantName" id="invTenantName" class="form-control bg-light" readonly required /></div>
-                    <div class="col-6"><label class="form-label">Tháng</label><input type="number" name="billingMonth" id="invMonth" class="form-control bg-light" readonly required /></div>
-                    <div class="col-6"><label class="form-label">Năm</label><input type="number" name="billingYear" id="invYear" class="form-control bg-light" readonly required /></div>
-                    <div class="col-6"><label class="form-label">Tiền phòng (đ)</label><input type="number" name="monthlyRent" id="invMonthlyRent" class="form-control" value="2500000" required /></div>
-                    <div class="col-6"><label class="form-label">Phí dịch vụ (đ)</label><input type="number" name="serviceCharge" class="form-control" value="100000" required /></div>
-                    <div class="col-6"><label class="form-label">Giá điện (đ/kWh)</label><input type="number" name="electricityUnitPrice" class="form-control" value="3500" required /></div>
-                    <div class="col-6"><label class="form-label">Giá nước (đ/m³)</label><input type="number" name="waterUnitPrice" class="form-control" value="15000" required /></div>
-                    <div class="col-12"><label class="form-label">Ghi chú</label><input type="text" name="notes" class="form-control" /></div>
+                        <div class="col-5 col-sm-2">
+                            <label class="form-label small fw-semibold mb-1" for="genInvYear">Năm</label>
+                            <input type="number" id="genInvYear" class="form-control form-control-sm" min="2020" max="2100" value="@now.Year" required />
+                        </div>
+                        @if (branches.Count > 1)
+                        {
+                            <div class="col-10 col-sm-5">
+                                <label class="form-label small fw-semibold mb-1" for="genInvBranchId">Chi nhánh</label>
+                                <select id="genInvBranchId" class="form-select form-select-sm">
+                                    <option value="">-- Tất cả chi nhánh --</option>
+                                    @foreach (var b in branches)
+                                    {
+                                        <option value="@b.Id">@b.Name</option>
+                                    }
+                                </select>
+                            </div>
+                        }
+                        <div class="col-2 @(branches.Count > 1 ? "col-sm-2" : "col-sm-7") text-end">
+                            <button type="button" id="btnGenReloadPreview" class="btn btn-outline-secondary btn-sm" title="Tải lại danh sách phòng">
+                                <i class="bi bi-arrow-clockwise"></i><span class="d-none d-md-inline ms-1">Tải lại</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Hàng 2: 3 ô biểu giá điện / nước / dịch vụ -->
+                    <div class="border rounded-3 p-2 bg-light mb-3">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-sm-4">
+                                <label class="form-label small fw-semibold mb-1" for="genElecPrice">Giá điện (đ/kWh)</label>
+                                <input type="number" id="genElecPrice" class="form-control form-control-sm" min="0" step="100" value="@defaultElecPrice" required />
+                            </div>
+                            <div class="col-sm-4">
+                                <label class="form-label small fw-semibold mb-1" for="genWaterPrice">Giá nước (đ/m³)</label>
+                                <input type="number" id="genWaterPrice" class="form-control form-control-sm" min="0" step="500" value="@defaultWaterPrice" required />
+                            </div>
+                            <div class="col-sm-4">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label small fw-semibold mb-0" for="genServicePrice">Phí DV mặc định (đ)</label>
+                                    <button type="button" id="btnApplyDefaultService" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:.76rem;min-height:auto;">Áp dụng hết</button>
+                                </div>
+                                <input type="number" id="genServicePrice" class="form-control form-control-sm" min="0" step="10000" value="@defaultSvcCharge" required />
+                            </div>
+                        </div>
+                        @if (isLandlord)
+                        {
+                            <div class="form-check mt-2 mb-0">
+                                <input class="form-check-input" type="checkbox" id="genSaveDefault" />
+                                <label class="form-check-label small text-muted" for="genSaveDefault">
+                                    Lưu 3 mức giá trên làm biểu giá mặc định của tôi cho các tháng sau
+                                </label>
+                            </div>
+                        }
+                    </div>
+
+                    <!-- Dòng tóm tắt trạng thái kỳ + nhắc phòng chưa chốt điện nước -->
+                    <div id="genPeriodSummary" class="small text-muted mb-2">Đang tải danh sách phòng của kỳ...</div>
+
+                    <!-- Thanh nút Chọn tất cả / Bỏ chọn tất cả -->
+                    <div id="genSelectionBar" class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 d-none">
+                        <div class="d-flex gap-2">
+                            <button type="button" id="btnGenSelectAll" class="btn btn-outline-primary btn-sm py-1 px-2" style="min-height:auto;">
+                                <i class="bi bi-check2-square me-1"></i>Chọn tất cả
+                            </button>
+                            <button type="button" id="btnGenClearAll" class="btn btn-outline-secondary btn-sm py-1 px-2" style="min-height:auto;">
+                                Bỏ chọn tất cả
+                            </button>
+                        </div>
+                        <span id="genSelectedHint" class="small text-muted"></span>
+                    </div>
+
+                    <!-- Bảng 4 cột gọn nhẹ -->
+                    <div class="table-responsive border rounded-3 mb-3">
+                        <table class="table table-sm table-hover align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th class="text-center" style="width:38px;">
+                                        <input type="checkbox" class="form-check-input" id="genCheckAll" aria-label="Chọn tất cả phòng" />
+                                    </th>
+                                    <th>Phòng / Khách</th>
+                                    <th>Cước theo HĐ &amp; Công tơ</th>
+                                    <th style="width:125px;">Phí DV (đ)</th>
+                                    <th class="text-end" style="width:120px;">Tạm tính</th>
+                                </tr>
+                            </thead>
+                            <tbody id="genRoomsBody">
+                                <tr><td colspan="5" class="text-center text-muted py-4">Đang tải dữ liệu...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Ghi chú chung tùy chọn -->
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold mb-1" for="genInvNotes">Ghi chú chung (tùy chọn)</label>
+                        <input type="text" id="genInvNotes" class="form-control form-control-sm" maxlength="500" placeholder="VD: Vui lòng thanh toán trước ngày 05 hàng tháng..." />
+                    </div>
+
+                    <div id="genFeedbackBox" class="alert py-2 small d-none mb-0 mt-2"></div>
                 </div>
-                <div class="modal-footer"><button type="submit" class="btn btn-primary" @(uninvoicedMeters.Any() ? "" : "disabled")>Phát hành &amp; Tạo VietQR</button></div>
+                <div class="modal-footer py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div class="small fw-semibold" id="genFooterTotal">Đã chọn: 0 phòng • Tổng: 0 đ</div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+                        <button type="submit" class="btn btn-primary btn-sm" id="btnGenSubmit" disabled>
+                            Phát hành hóa đơn
+                        </button>
+                    </div>
+                </div>
             </form>
         </div>
     </div>
@@ -186,6 +309,38 @@
 {
     var bank = Model.BankAccount;
     var banks = new[] { ("MB", "MB Bank"), ("VCB", "Vietcombank"), ("BIDV", "BIDV"), ("ICB", "VietinBank"), ("TCB", "Techcombank"), ("ACB", "ACB"), ("VPB", "VPBank"), ("TPB", "TPBank"), ("STB", "Sacombank") };
+    <div class="modal fade" id="billingPricingModal" tabindex="-1" aria-labelledby="billingPricingTitle" aria-hidden="true">
+        <div class="modal-dialog modal-sm">
+            <form method="post" asp-controller="Billing" asp-action="SaveBillingSettings" class="modal-content">
+                @Html.AntiForgeryToken()
+                <div class="modal-header py-2">
+                    <h6 class="modal-title fw-bold mb-0" id="billingPricingTitle">Biểu giá điện nước mặc định</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-3">Biểu giá này sẽ tự động điền sẵn mỗi khi bạn mở cửa sổ Lập hóa đơn.</p>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold" for="cfgElecPrice">Giá điện (đ/kWh)</label>
+                        <input type="number" id="cfgElecPrice" name="electricityUnitPrice" class="form-control form-control-sm" min="0" step="100" value="@defaultElecPrice" required />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold" for="cfgWaterPrice">Giá nước (đ/m³)</label>
+                        <input type="number" id="cfgWaterPrice" name="waterUnitPrice" class="form-control form-control-sm" min="0" step="500" value="@defaultWaterPrice" required />
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold" for="cfgServicePrice">Phí dịch vụ mặc định (đ/tháng)</label>
+                        <input type="number" id="cfgServicePrice" name="defaultServiceCharge" class="form-control form-control-sm" min="0" step="10000" value="@defaultSvcCharge" required />
+                        <div class="form-text">Áp dụng cho phòng chưa có hóa đơn kỳ trước (VD: rác, wifi, vệ sinh chung).</div>
+                    </div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-primary btn-sm">Lưu biểu giá</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <div class="modal fade" id="bankAccountModal" tabindex="-1">
         <div class="modal-dialog">
             <form method="post" asp-controller="Billing" asp-action="SaveBankAccount" class="modal-content">

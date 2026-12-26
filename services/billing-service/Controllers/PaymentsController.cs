@@ -65,6 +65,33 @@ public class PaymentsController : ControllerBase
     }
 
     /// <summary>
+    /// Webhook nhận biến động số dư thật trực tiếp từ SePay (xác thực header Authorization: Apikey &lt;Secret&gt;).
+    /// </summary>
+    [HttpPost("webhook/sepay")]
+    [AllowAnonymous]
+    public async Task<IActionResult> SePayWebhook(
+        [FromBody] SePayWebhookRequest request,
+        [FromHeader(Name = "Authorization")] string? authorization = null,
+        [FromHeader(Name = "X-Webhook-Secret")] string? webhookSecret = null)
+    {
+        if (!_configuration.GetValue<bool>("Payments:EnableExternalWebhook")) return NotFound();
+
+        var expectedSecret = _configuration["Webhook:Secret"] ?? string.Empty;
+        var providedSecret = ExtractSePayApiKey(authorization) ?? webhookSecret;
+        if (string.IsNullOrWhiteSpace(expectedSecret) || !SecretsMatch(providedSecret, expectedSecret))
+        {
+            return Unauthorized(ApiResponse<object>.Fail("API Key SePay không hợp lệ hoặc bị thiếu.", 401));
+        }
+
+        var result = await _paymentService.ProcessSePayWebhookAsync(request);
+        // Với hóa đơn đã thanh toán đủ hoặc bỏ qua giao dịch cá nhân, luôn trả 200 để SePay không retry vô hạn
+        if (result.StatusCode is 200 or 400 or 404 or 409)
+            return Ok(new { success = true, message = result.Message, data = result.Data });
+
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
     /// Nút mô phỏng ngân hàng báo có trên giao diện Chủ trọ / Admin (CẤM TENANT tự gạch nợ).
     /// </summary>
     [HttpPost("simulate-webhook")]
@@ -91,6 +118,8 @@ public class PaymentsController : ControllerBase
         var webhookReq = new VietQrWebhookRequest
         {
             TransactionId = txId,
+            BankReference = txId,
+            TransferredAt = DateTime.UtcNow,
             InvoiceCode = inv.InvoiceCode,
             Amount = amount,
             Description = $"Thanh toan {inv.InvoiceCode} (Mo phong bao co)"
@@ -110,6 +139,19 @@ public class PaymentsController : ControllerBase
         if (!invoice.Success) return StatusCode(invoice.StatusCode, invoice);
         var result = await _paymentService.GetPaymentsByInvoiceAsync(invoiceId);
         return StatusCode(result.StatusCode, result);
+    }
+
+    private static string? ExtractSePayApiKey(string? authorizationHeader)
+    {
+        if (string.IsNullOrWhiteSpace(authorizationHeader)) return null;
+        var trimmed = authorizationHeader.Trim();
+        const string apiKeyPrefix = "Apikey ";
+        if (trimmed.StartsWith(apiKeyPrefix, StringComparison.OrdinalIgnoreCase))
+            return trimmed[apiKeyPrefix.Length..].Trim();
+        const string bearerPrefix = "Bearer ";
+        if (trimmed.StartsWith(bearerPrefix, StringComparison.OrdinalIgnoreCase))
+            return trimmed[bearerPrefix.Length..].Trim();
+        return trimmed;
     }
 
     private static bool SecretsMatch(string? provided, string expected)
