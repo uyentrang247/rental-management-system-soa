@@ -13,6 +13,7 @@ public class BillingDbContext : DbContext
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<LandlordBankAccount> LandlordBankAccounts => Set<LandlordBankAccount>();
+    public DbSet<LandlordBillingSettings> LandlordBillingSettings => Set<LandlordBillingSettings>();
     public DbSet<InvoiceReminderLog> InvoiceReminderLogs => Set<InvoiceReminderLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -51,9 +52,13 @@ public class BillingDbContext : DbContext
             .HasForeignKey(p => p.InvoiceId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Mỗi chủ trọ có 1 cấu hình STK VietQR
+        // Mỗi chủ trọ có 1 cấu hình STK VietQR và 1 cấu hình biểu giá điện/nước/dịch vụ
         modelBuilder.Entity<LandlordBankAccount>()
             .HasIndex(b => b.LandlordId)
+            .IsUnique();
+
+        modelBuilder.Entity<LandlordBillingSettings>()
+            .HasIndex(s => s.LandlordId)
             .IsUnique();
 
         modelBuilder.Entity<InvoiceReminderLog>()

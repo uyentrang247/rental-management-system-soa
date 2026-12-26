@@ -59,6 +59,34 @@ public class LandlordBankAccountViewModel
     public bool IsDefaultFallback { get; set; }
 }
 
+public class LandlordBillingSettingsViewModel
+{
+    public long LandlordId { get; set; }
+    public decimal ElectricityUnitPrice { get; set; } = 3500m;
+    public decimal WaterUnitPrice { get; set; } = 15000m;
+    public decimal DefaultServiceCharge { get; set; } = 100000m;
+    public bool IsDefaultFallback { get; set; }
+}
+
+public class GenerateSelectedInvoiceItemRequest
+{
+    public long RoomId { get; set; }
+    public decimal ServiceCharge { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class GenerateSelectedInvoicesRequest
+{
+    public int BillingMonth { get; set; }
+    public int BillingYear { get; set; }
+    public decimal DefaultElectricityUnitPrice { get; set; }
+    public decimal DefaultWaterUnitPrice { get; set; }
+    public decimal DefaultServiceCharge { get; set; }
+    public string? Notes { get; set; }
+    public bool SavePricingAsDefault { get; set; }
+    public List<GenerateSelectedInvoiceItemRequest> Items { get; set; } = new();
+}
+
 public class InvoiceReminderLogViewModel
 {
     public long Id { get; set; }
@@ -77,6 +105,8 @@ public class InvoiceReminderLogViewModel
 public class ExternalRoomOptionViewModel
 {
     public long Id { get; set; }
+    public long BranchId { get; set; }
+    public string BranchName { get; set; } = string.Empty;
     public string RoomCode { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public decimal BasePrice { get; set; }
@@ -86,6 +116,7 @@ public class ExternalRoomOptionViewModel
 public class ExternalContractOptionViewModel
 {
     public long Id { get; set; }
+    public long BranchId { get; set; }
     public long RoomId { get; set; }
     public string RoomCode { get; set; } = string.Empty;
     public decimal MonthlyRent { get; set; }
@@ -106,6 +137,7 @@ public class BillingPageViewModel
     public string CurrentRole { get; set; } = string.Empty;
     public int? FilterMonth { get; set; }
     public int? FilterYear { get; set; }
+    public long? FilterBranchId { get; set; }
     public string? FilterStatus { get; set; }
     public long? FilterRoomId { get; set; }
     public List<MeterReadingViewModel> MeterReadings { get; set; } = new();
@@ -113,5 +145,7 @@ public class BillingPageViewModel
     public List<ExternalRoomOptionViewModel> Rooms { get; set; } = new();
     public List<ExternalContractOptionViewModel> ActiveContracts { get; set; } = new();
     public LandlordBankAccountViewModel? BankAccount { get; set; }
+    public LandlordBillingSettingsViewModel? BillingSettings { get; set; }
+    public HashSet<string> AllInvoicedKeys { get; set; } = new();
     public List<InvoiceReminderLogViewModel> ReminderLogs { get; set; } = new();
 }

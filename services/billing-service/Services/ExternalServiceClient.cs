@@ -28,6 +28,7 @@ internal class ExternalContractDto
 {
     public long Id { get; set; }
     public long LandlordId { get; set; }
+    public long BranchId { get; set; }
     public long RoomId { get; set; }
     public string RoomCode { get; set; } = string.Empty;
     public decimal MonthlyRent { get; set; }
@@ -45,9 +46,16 @@ internal class ExternalTenantDto
 internal class ExternalRoomDto
 {
     public long Id { get; set; }
+    public long BranchId { get; set; }
+    public string BranchName { get; set; } = string.Empty;
     public long LandlordId { get; set; }
     public string RoomCode { get; set; } = string.Empty;
     public decimal BasePrice { get; set; }
+}
+
+internal class ExternalRoomGridDto
+{
+    public List<ExternalRoomDto> Rooms { get; set; } = new();
 }
 
 public interface IExternalServiceClient
@@ -62,6 +70,9 @@ public interface IExternalServiceClient
 
     Task<string?> GetTenantEmailByContractAsync(long contractId)
         => Task.FromResult<string?>(null);
+
+    Task<(bool Reachable, List<ActiveRoomContractOption> Items)> GetActiveRoomContractsAsync()
+        => Task.FromResult((true, new List<ActiveRoomContractOption>()));
 }
 
 public class ExternalServiceClient : IExternalServiceClient
@@ -181,5 +192,69 @@ public class ExternalServiceClient : IExternalServiceClient
         {
             return null;
         }
+    }
+
+    public async Task<(bool Reachable, List<ActiveRoomContractOption> Items)> GetActiveRoomContractsAsync()
+    {
+        try
+        {
+            var client = _httpClientFactory.CreateClient("ContractService");
+            using var res = await client.GetAsync("/api/contracts?status=ACTIVE");
+            if (!res.IsSuccessStatusCode)
+                return (false, new());
+
+            var wrapper = await res.Content.ReadFromJsonAsync<ApiResponse<List<ExternalContractDto>>>();
+            if (wrapper is { Success: true, Data: not null })
+            {
+                var roomBranchMap = new Dictionary<long, (long BranchId, string BranchName)>();
+                try
+                {
+                    var roomClient = _httpClientFactory.CreateClient("RoomService");
+                    using var roomRes = await roomClient.GetAsync("/api/rooms");
+                    if (roomRes.IsSuccessStatusCode)
+                    {
+                        var roomWrapper = await roomRes.Content.ReadFromJsonAsync<ApiResponse<ExternalRoomGridDto>>();
+                        if (roomWrapper is { Success: true, Data.Rooms: not null })
+                        {
+                            foreach (var r in roomWrapper.Data.Rooms)
+                                roomBranchMap[r.Id] = (r.BranchId, r.BranchName?.Trim() ?? string.Empty);
+                        }
+                    }
+                }
+                catch { }
+
+                var items = wrapper.Data
+                    .Where(c => string.Equals(c.Status, "ACTIVE", System.StringComparison.OrdinalIgnoreCase) && c.RoomId > 0)
+                    .GroupBy(c => c.RoomId)
+                    .Select(g => g.First())
+                    .Select(c =>
+                    {
+                        roomBranchMap.TryGetValue(c.RoomId, out var br);
+                        var branchId = br.BranchId > 0 ? br.BranchId : c.BranchId;
+                        var branchName = !string.IsNullOrWhiteSpace(br.BranchName)
+                            ? br.BranchName
+                            : (branchId > 0 ? $"Chi nhánh #{branchId}" : string.Empty);
+
+                        return new ActiveRoomContractOption
+                        {
+                            ContractId = c.Id,
+                            BranchId = branchId,
+                            BranchName = branchName,
+                            RoomId = c.RoomId,
+                            RoomCode = string.IsNullOrWhiteSpace(c.RoomCode) ? $"#{c.RoomId}" : c.RoomCode.Trim(),
+                            TenantName = string.IsNullOrWhiteSpace(c.Tenant?.FullName) ? "Khách thuê" : c.Tenant!.FullName.Trim(),
+                            LandlordId = c.LandlordId,
+                            MonthlyRent = c.MonthlyRent
+                        };
+                    })
+                    .OrderBy(c => c.BranchName, System.StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(c => c.RoomCode, System.StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                return (true, items);
+            }
+        }
+        catch { }
+
+        return (false, new());
     }
 }

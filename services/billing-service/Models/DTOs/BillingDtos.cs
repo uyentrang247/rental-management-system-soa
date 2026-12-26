@@ -63,6 +63,63 @@ public class MeterReadingDto
     public DateTime CreatedAt { get; set; }
 }
 
+public class ActiveRoomContractOption
+{
+    public long ContractId { get; set; }
+    public long BranchId { get; set; }
+    public string BranchName { get; set; } = string.Empty;
+    public long RoomId { get; set; }
+    public string RoomCode { get; set; } = string.Empty;
+    public string TenantName { get; set; } = string.Empty;
+    public long LandlordId { get; set; }
+    public decimal MonthlyRent { get; set; }
+}
+
+public class MeterTemplateFileDto
+{
+    public string FileName { get; set; } = string.Empty;
+    public string ContentType { get; set; } = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    public byte[] Content { get; set; } = Array.Empty<byte>();
+}
+
+public class MeterImportRowResultDto
+{
+    public int RowNumber { get; set; }
+    public long? BranchId { get; set; }
+    public string BranchName { get; set; } = string.Empty;
+    public long? RoomId { get; set; }
+    public string RoomCode { get; set; } = string.Empty;
+    public string TenantName { get; set; } = string.Empty;
+    public int BillingMonth { get; set; }
+    public int BillingYear { get; set; }
+    public int? ElectricityOld { get; set; }
+    public int? ElectricityNew { get; set; }
+    public int? ElectricityUsed => ElectricityOld.HasValue && ElectricityNew.HasValue ? ElectricityNew.Value - ElectricityOld.Value : null;
+    public int? WaterOld { get; set; }
+    public int? WaterNew { get; set; }
+    public int? WaterUsed => WaterOld.HasValue && WaterNew.HasValue ? WaterNew.Value - WaterOld.Value : null;
+    public string Status { get; set; } = string.Empty; // VALID, SKIPPED, ERROR
+    public string Action { get; set; } = string.Empty; // CREATE, UPDATE, SKIP, ERROR
+    public bool HasWarning { get; set; }
+    public string? WarningMessage { get; set; }
+    public string Message { get; set; } = string.Empty;
+}
+
+public class MeterImportResultDto
+{
+    public bool DryRun { get; set; }
+    public int BillingMonth { get; set; }
+    public int BillingYear { get; set; }
+    public int TotalRows { get; set; }
+    public int ValidCount { get; set; }
+    public int CreatedCount { get; set; }
+    public int UpdatedCount { get; set; }
+    public int SkippedCount { get; set; }
+    public int ErrorCount { get; set; }
+    public int WarningCount { get; set; }
+    public List<MeterImportRowResultDto> Rows { get; set; } = new();
+}
+
 // ==================== 2. INVOICE DTOs ====================
 public class GenerateInvoiceRequest
 {
@@ -118,6 +175,90 @@ public class BatchGenerateInvoiceRequest
 
     [MaxLength(500)]
     public string? Notes { get; set; }
+
+    public bool SavePricingAsDefault { get; set; } = false;
+
+    public List<BatchInvoiceItemRequest>? Items { get; set; }
+}
+
+public class BatchInvoiceItemRequest
+{
+    [Required]
+    public long RoomId { get; set; }
+
+    [Range(0, double.MaxValue)]
+    public decimal ServiceCharge { get; set; } = 0m;
+
+    [MaxLength(500)]
+    public string? Notes { get; set; }
+}
+
+public class BatchInvoicePreviewRoomDto
+{
+    public long BranchId { get; set; }
+    public string BranchName { get; set; } = string.Empty;
+    public long RoomId { get; set; }
+    public long ContractId { get; set; }
+    public string RoomCode { get; set; } = string.Empty;
+    public string TenantName { get; set; } = string.Empty;
+    public decimal MonthlyRent { get; set; }
+    public int ElectricityOld { get; set; }
+    public int ElectricityNew { get; set; }
+    public int ElectricityUsed => ElectricityNew - ElectricityOld;
+    public int WaterOld { get; set; }
+    public int WaterNew { get; set; }
+    public int WaterUsed => WaterNew - WaterOld;
+    public decimal SuggestedServiceCharge { get; set; }
+    public bool HasPreviousServiceCharge { get; set; }
+    public decimal MaintenanceCharge { get; set; }
+    public int MaintenanceTicketCount { get; set; }
+    public bool HasAnomalyWarning { get; set; }
+}
+
+public class MissingMeterRoomDto
+{
+    public long BranchId { get; set; }
+    public string BranchName { get; set; } = string.Empty;
+    public long RoomId { get; set; }
+    public string RoomCode { get; set; } = string.Empty;
+    public string TenantName { get; set; } = string.Empty;
+}
+
+public class BatchInvoicePreviewDto
+{
+    public int BillingMonth { get; set; }
+    public int BillingYear { get; set; }
+    public decimal ElectricityUnitPrice { get; set; }
+    public decimal WaterUnitPrice { get; set; }
+    public decimal DefaultServiceCharge { get; set; }
+    public bool IsDefaultPricingFallback { get; set; }
+    public bool CommerceReachable { get; set; } = true;
+    public int ReadyCount { get; set; }
+    public int InvoicedCount { get; set; }
+    public int MissingMeterCount { get; set; }
+    public List<BatchInvoicePreviewRoomDto> ReadyRooms { get; set; } = new();
+    public List<MissingMeterRoomDto> MissingMeterRooms { get; set; } = new();
+}
+
+public class UpsertBillingSettingsRequest
+{
+    [Range(0, double.MaxValue, ErrorMessage = "Đơn giá điện không được âm.")]
+    public decimal ElectricityUnitPrice { get; set; }
+
+    [Range(0, double.MaxValue, ErrorMessage = "Đơn giá nước không được âm.")]
+    public decimal WaterUnitPrice { get; set; }
+
+    [Range(0, double.MaxValue, ErrorMessage = "Phí dịch vụ mặc định không được âm.")]
+    public decimal DefaultServiceCharge { get; set; }
+}
+
+public class LandlordBillingSettingsDto
+{
+    public long LandlordId { get; set; }
+    public decimal ElectricityUnitPrice { get; set; }
+    public decimal WaterUnitPrice { get; set; }
+    public decimal DefaultServiceCharge { get; set; }
+    public bool IsDefaultFallback { get; set; }
 }
 
 public class BatchGenerateInvoiceResultDto

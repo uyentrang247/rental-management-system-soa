@@ -15,6 +15,7 @@ public interface IInvoiceService
 {
     Task<ApiResponse<InvoiceDto>> GenerateMonthlyInvoiceAsync(GenerateInvoiceRequest request, long? actorUserId = null, string? actorRole = null);
     Task<ApiResponse<BatchGenerateInvoiceResultDto>> GenerateBatchInvoicesAsync(BatchGenerateInvoiceRequest request, long? actorUserId = null, string? actorRole = null);
+    Task<ApiResponse<BatchInvoicePreviewDto>> GetBatchPreviewAsync(int month, int year, long? actorUserId = null, string? actorRole = null, long? branchId = null);
     Task<ApiResponse<InvoiceDto>> UpdateInvoiceAsync(long id, UpdateInvoiceRequest request, long? currentUserId = null, string? role = null);
     Task<ApiResponse<bool>> DeleteInvoiceAsync(long id, long? currentUserId = null, string? role = null);
     Task<ApiResponse<List<InvoiceDto>>> GetInvoicesAsync(long? currentUserId, string role, int? month = null, int? year = null, string? status = null, long? roomId = null);
@@ -161,8 +162,155 @@ public class InvoiceService : IInvoiceService
         }
     }
 
+    public async Task<ApiResponse<BatchInvoicePreviewDto>> GetBatchPreviewAsync(int month, int year, long? actorUserId = null, string? actorRole = null, long? branchId = null)
+    {
+        if (month is < 1 or > 12 || year is < 2020 or > 2100)
+            return ApiResponse<BatchInvoicePreviewDto>.Fail("Kỳ tính tiền (tháng/năm) không hợp lệ.", 400);
+
+        var (elecPrice, waterPrice, defaultSvc, isFallback) = await GetLandlordPricingAsync(actorUserId, actorRole);
+
+        var (contractReachable, activeRooms) = await _externalClient.GetActiveRoomContractsAsync();
+        if (!contractReachable)
+            return ApiResponse<BatchInvoicePreviewDto>.Fail("Chưa thể kết nối Contract Service để lấy danh sách phòng đang thuê.", 503);
+
+        var allowed = _access is null ? null : await _access.RoomIdsAsync();
+        if (allowed is not null)
+            activeRooms = activeRooms.Where(r => allowed.Contains(r.RoomId)).ToList();
+
+        if (branchId.HasValue && branchId.Value > 0)
+            activeRooms = activeRooms.Where(r => r.BranchId == branchId.Value).ToList();
+
+        var activeRoomIds = activeRooms.Select(r => r.RoomId).ToList();
+
+        var metersByRoom = activeRoomIds.Count > 0
+            ? (await _db.MeterReadings.AsNoTracking()
+                .Where(m => !m.IsDeleted && activeRoomIds.Contains(m.RoomId) && m.BillingMonth == month && m.BillingYear == year)
+                .ToListAsync())
+                .GroupBy(m => m.RoomId)
+                .ToDictionary(g => g.Key, g => g.First())
+            : new Dictionary<long, MeterReading>();
+
+        var invoicedRoomIds = activeRoomIds.Count > 0
+            ? (await _db.Invoices.AsNoTracking()
+                .Where(i => !i.IsDeleted && activeRoomIds.Contains(i.RoomId) && i.BillingMonth == month && i.BillingYear == year)
+                .Select(i => i.RoomId)
+                .ToListAsync()).ToHashSet()
+            : new HashSet<long>();
+
+        // Gợi ý Phí dịch vụ theo hóa đơn gần nhất của chính phòng đó (không cần sửa Contract Service)
+        var lastServiceByRoom = new Dictionary<long, decimal>();
+        if (activeRoomIds.Count > 0)
+        {
+            var prevInvoices = await _db.Invoices.AsNoTracking()
+                .Where(i => !i.IsDeleted && activeRoomIds.Contains(i.RoomId))
+                .OrderByDescending(i => i.BillingYear)
+                .ThenByDescending(i => i.BillingMonth)
+                .ThenByDescending(i => i.Id)
+                .Select(i => new { i.RoomId, i.ServiceCharge })
+                .ToListAsync();
+
+            foreach (var pi in prevInvoices)
+            {
+                if (!lastServiceByRoom.ContainsKey(pi.RoomId))
+                    lastServiceByRoom[pi.RoomId] = pi.ServiceCharge;
+            }
+        }
+
+        var preview = new BatchInvoicePreviewDto
+        {
+            BillingMonth = month,
+            BillingYear = year,
+            ElectricityUnitPrice = elecPrice,
+            WaterUnitPrice = waterPrice,
+            DefaultServiceCharge = defaultSvc,
+            IsDefaultPricingFallback = isFallback,
+            CommerceReachable = true
+        };
+
+        var readyCandidates = new List<(ActiveRoomContractOption Room, MeterReading Meter)>();
+        foreach (var room in activeRooms)
+        {
+            if (invoicedRoomIds.Contains(room.RoomId))
+            {
+                preview.InvoicedCount++;
+                continue;
+            }
+
+            if (!metersByRoom.TryGetValue(room.RoomId, out var meter))
+            {
+                preview.MissingMeterRooms.Add(new MissingMeterRoomDto
+                {
+                    BranchId = room.BranchId,
+                    BranchName = room.BranchName,
+                    RoomId = room.RoomId,
+                    RoomCode = room.RoomCode,
+                    TenantName = room.TenantName
+                });
+                continue;
+            }
+
+            readyCandidates.Add((room, meter));
+        }
+
+        // Kéo trước phí sửa chữa chưa quyết toán từ Commerce Service song song cho các phòng sẵn sàng
+        var maintTasks = readyCandidates.Select(async item =>
+        {
+            var (reachable, charges) = await _externalClient.GetUnbilledMaintenanceChargesAsync(item.Room.ContractId);
+            return (item.Room.RoomId, Reachable: reachable, Total: reachable ? charges.Sum(c => c.TenantCharge) : 0m, Count: reachable ? charges.Count : 0);
+        }).ToList();
+
+        var maintResults = await Task.WhenAll(maintTasks);
+        var maintMap = maintResults.ToDictionary(x => x.RoomId);
+        if (maintResults.Any(x => !x.Reachable))
+            preview.CommerceReachable = false;
+
+        foreach (var (room, meter) in readyCandidates)
+        {
+            var elecUsed = meter.ElectricityNew - meter.ElectricityOld;
+            var waterUsed = meter.WaterNew - meter.WaterOld;
+            var hasPrevSvc = lastServiceByRoom.TryGetValue(room.RoomId, out var prevSvc);
+            maintMap.TryGetValue(room.RoomId, out var maint);
+
+            preview.ReadyRooms.Add(new BatchInvoicePreviewRoomDto
+            {
+                BranchId = room.BranchId,
+                BranchName = room.BranchName,
+                RoomId = room.RoomId,
+                ContractId = room.ContractId,
+                RoomCode = room.RoomCode,
+                TenantName = room.TenantName,
+                MonthlyRent = room.MonthlyRent > 0 ? room.MonthlyRent : 2500000m,
+                ElectricityOld = meter.ElectricityOld,
+                ElectricityNew = meter.ElectricityNew,
+                WaterOld = meter.WaterOld,
+                WaterNew = meter.WaterNew,
+                SuggestedServiceCharge = hasPrevSvc ? prevSvc : defaultSvc,
+                HasPreviousServiceCharge = hasPrevSvc,
+                MaintenanceCharge = maint.Total,
+                MaintenanceTicketCount = maint.Count,
+                HasAnomalyWarning = elecUsed > 500 || waterUsed > 50
+            });
+        }
+
+        preview.ReadyCount = preview.ReadyRooms.Count;
+        preview.MissingMeterCount = preview.MissingMeterRooms.Count;
+
+        return ApiResponse<BatchInvoicePreviewDto>.Ok(preview);
+    }
+
     public async Task<ApiResponse<BatchGenerateInvoiceResultDto>> GenerateBatchInvoicesAsync(BatchGenerateInvoiceRequest request, long? actorUserId = null, string? actorRole = null)
     {
+        if (request.SavePricingAsDefault &&
+            string.Equals(actorRole, UserRoles.Landlord, StringComparison.OrdinalIgnoreCase) &&
+            actorUserId.HasValue && actorUserId.Value > 0)
+        {
+            await UpsertLandlordPricingAsync(
+                actorUserId.Value,
+                request.DefaultElectricityUnitPrice,
+                request.DefaultWaterUnitPrice,
+                request.DefaultServiceCharge);
+        }
+
         var meters = await _db.MeterReadings
             .Where(m => !m.IsDeleted && m.BillingMonth == request.BillingMonth && m.BillingYear == request.BillingYear)
             .OrderBy(m => m.RoomCode)
@@ -171,9 +319,20 @@ public class InvoiceService : IInvoiceService
         var allowed = _access is null ? null : await _access.RoomIdsAsync();
         if (allowed is not null) meters = meters.Where(m => allowed.Contains(m.RoomId)).ToList();
 
+        Dictionary<long, BatchInvoiceItemRequest>? selectedItems = null;
+        if (request.Items is { Count: > 0 })
+        {
+            selectedItems = request.Items
+                .GroupBy(x => x.RoomId)
+                .ToDictionary(g => g.Key, g => g.Last());
+            meters = meters.Where(m => selectedItems.ContainsKey(m.RoomId)).ToList();
+        }
+
         if (!meters.Any())
             return ApiResponse<BatchGenerateInvoiceResultDto>.Fail(
-                $"Chưa có phòng nào chốt chỉ số điện nước kỳ {request.BillingMonth}/{request.BillingYear}.", 400);
+                selectedItems != null
+                    ? $"Các phòng đã chọn chưa chốt chỉ số điện nước kỳ {request.BillingMonth}/{request.BillingYear}."
+                    : $"Chưa có phòng nào chốt chỉ số điện nước kỳ {request.BillingMonth}/{request.BillingYear}.", 400);
 
         var existingRoomIds = await _db.Invoices
             .Where(i => !i.IsDeleted && i.BillingMonth == request.BillingMonth && i.BillingYear == request.BillingYear)
@@ -191,6 +350,9 @@ public class InvoiceService : IInvoiceService
                 continue;
             }
 
+            BatchInvoiceItemRequest? customItem = null;
+            selectedItems?.TryGetValue(meter.RoomId, out customItem);
+
             var singleReq = new GenerateInvoiceRequest
             {
                 RoomId = meter.RoomId,
@@ -201,8 +363,8 @@ public class InvoiceService : IInvoiceService
                 MonthlyRent = null,
                 ElectricityUnitPrice = request.DefaultElectricityUnitPrice,
                 WaterUnitPrice = request.DefaultWaterUnitPrice,
-                ServiceCharge = request.DefaultServiceCharge,
-                Notes = request.Notes
+                ServiceCharge = customItem != null ? customItem.ServiceCharge : request.DefaultServiceCharge,
+                Notes = !string.IsNullOrWhiteSpace(customItem?.Notes) ? customItem!.Notes : request.Notes
             };
 
             var created = await GenerateMonthlyInvoiceAsync(singleReq, actorUserId, actorRole);
@@ -223,7 +385,49 @@ public class InvoiceService : IInvoiceService
 
         return ApiResponse<BatchGenerateInvoiceResultDto>.Ok(
             result,
-            $"Đã phát hành hàng loạt {result.CreatedCount} hóa đơn (bỏ qua {result.SkippedCount} phòng đã lập hoặc chưa đủ điều kiện).");
+            $"Đã phát hành {result.CreatedCount} hóa đơn kỳ {request.BillingMonth}/{request.BillingYear}" +
+            (result.SkippedCount > 0 ? $" (bỏ qua {result.SkippedCount} phòng đã lập hoặc chưa đủ điều kiện)." : "."));
+    }
+
+    private async Task<(decimal ElectricityPrice, decimal WaterPrice, decimal DefaultServiceCharge, bool IsFallback)> GetLandlordPricingAsync(long? actorUserId, string? actorRole)
+    {
+        if (string.Equals(actorRole, UserRoles.Landlord, StringComparison.OrdinalIgnoreCase) &&
+            actorUserId.HasValue && actorUserId.Value > 0)
+        {
+            var entity = await _db.LandlordBillingSettings.AsNoTracking()
+                .FirstOrDefaultAsync(s => !s.IsDeleted && s.LandlordId == actorUserId.Value);
+            if (entity != null)
+                return (entity.ElectricityUnitPrice, entity.WaterUnitPrice, entity.DefaultServiceCharge, false);
+        }
+
+        return (3500m, 15000m, 100000m, true);
+    }
+
+    private async Task UpsertLandlordPricingAsync(long landlordId, decimal electricityPrice, decimal waterPrice, decimal defaultServiceCharge)
+    {
+        var entity = await _db.LandlordBillingSettings
+            .FirstOrDefaultAsync(s => !s.IsDeleted && s.LandlordId == landlordId);
+
+        if (entity == null)
+        {
+            _db.LandlordBillingSettings.Add(new LandlordBillingSettings
+            {
+                LandlordId = landlordId,
+                ElectricityUnitPrice = electricityPrice,
+                WaterUnitPrice = waterPrice,
+                DefaultServiceCharge = defaultServiceCharge,
+                CreatedAt = DateTime.UtcNow
+            });
+        }
+        else
+        {
+            entity.ElectricityUnitPrice = electricityPrice;
+            entity.WaterUnitPrice = waterPrice;
+            entity.DefaultServiceCharge = defaultServiceCharge;
+            entity.UpdatedAt = DateTime.UtcNow;
+        }
+
+        await _db.SaveChangesAsync();
     }
 
     public async Task<ApiResponse<InvoiceDto>> UpdateInvoiceAsync(long id, UpdateInvoiceRequest request, long? currentUserId = null, string? role = null)

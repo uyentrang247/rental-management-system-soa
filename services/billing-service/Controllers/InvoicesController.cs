@@ -39,6 +39,15 @@ public class InvoicesController : ControllerBase
         return StatusCode(result.StatusCode, result);
     }
 
+    [HttpGet("batch-preview")]
+    [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
+    public async Task<IActionResult> GetBatchPreview([FromQuery] int month, [FromQuery] int year, [FromQuery] long? branchId = null)
+    {
+        var (userId, role) = GetActor();
+        var result = await _invoiceService.GetBatchPreviewAsync(month, year, userId, role, branchId);
+        return StatusCode(result.StatusCode, result);
+    }
+
     [HttpPost("generate-batch")]
     [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Landlord}")]
     public async Task<IActionResult> GenerateBatch([FromBody] BatchGenerateInvoiceRequest request)
