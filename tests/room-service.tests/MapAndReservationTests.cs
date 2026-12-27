@@ -117,7 +117,8 @@ public class MapAndReservationTests : IDisposable
         Assert.Equal(2, adv.AvailableRoomsCount);
         Assert.Equal(2200000m, adv.MinPrice);
         Assert.Equal(2800000m, adv.MaxPrice);
-        Assert.Equal(new[] { "P101", "P102" }, adv.AvailableRooms.Select(r => r.RoomCode).Order().ToArray());
+        Assert.Equal(new[] { "P101", "P102" }, adv.AvailableRooms.Where(r => !r.IsReserved).Select(r => r.RoomCode).Order().ToArray());
+        Assert.Contains(adv.AvailableRooms, r => r.RoomCode == "P104" && r.IsReserved);
     }
 
     [Fact]
