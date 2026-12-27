@@ -15,11 +15,18 @@ public class RagDemoStartupTests
         try
         {
             await host.InitializeAsync();
-            using var response=await host.SendAsync(HttpMethod.Get,"/api/rag/documents",host.Token());
-            Assert.Equal(HttpStatusCode.OK,response.StatusCode);
-            using var body=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            var documents=body.RootElement.GetProperty("data").EnumerateArray().ToList();
-            Assert.Equal(expected,documents.Count);
+            List<JsonElement> documents = [];
+            for (var attempt = 0; attempt < 150; attempt++)
+            {
+                using var response = await host.SendAsync(HttpMethod.Get, "/api/rag/documents", host.Token());
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                documents = body.RootElement.GetProperty("data").EnumerateArray().Select(e => e.Clone()).ToList();
+                if (documents.Count == expected)
+                    break;
+                await Task.Delay(100);
+            }
+            Assert.Equal(expected, documents.Count);
             Assert.Single(documents,d=>d.GetProperty("accessScope").GetString()=="SYSTEM_PUBLIC");
             if(environment=="Development")
             {
