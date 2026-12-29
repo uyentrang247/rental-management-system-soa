@@ -1,0 +1,96 @@
+@model RentalManagement.Frontend.Models.ContractViewModel
+@{
+    var role = Context.Session.GetString("Role");
+    var active = Model.Status == "ACTIVE";
+    var pending = active ? Model.RenewalRequests.FirstOrDefault(r => r.Status is "PENDING" or "OFFERED") : null;
+    var offered = pending?.Status == "OFFERED";
+    var requestFrom = Model.EndDate.Date.AddDays(-LeaseTerms.RenewalRequestWindowDays);
+}
+@if (pending != null)
+{
+    <div class="alert alert-info" role="status">
+        <p class="mb-2">Khách xin gia hạn thêm <strong>@LeaseTerms.Label(pending.ExtendMonths)</strong>, đến ngày <strong>@Model.EndDate.AddMonths(pending.ExtendMonths).ToString("dd/MM/yyyy")</strong> (gửi lúc @pending.CreatedAt.AddHours(7).ToString("dd/MM/yyyy HH:mm")).@(string.IsNullOrEmpty(pending.Note) ? "" : $" Lời nhắn: {pending.Note}")</p>
+        @if (offered)
+        {
+            <p class="mb-2">Chủ trọ đồng ý gia hạn với giá mới <strong>@pending.OfferedMonthlyRent?.ToString("N0") đ/tháng</strong> (giá hiện tại @Model.MonthlyRent.ToString("N0") đ). @(role == "TENANT" ? "Bạn có đồng ý không?" : "Đang chờ khách trả lời.")</p>
+            @if (role == "TENANT")
+            {
+                @if (pending.OfferedMonthlyRent > Model.DepositAmount) { <p class="small mb-2">Nếu đồng ý, bạn cần đóng bù @((pending.OfferedMonthlyRent.Value - Model.DepositAmount).ToString("N0")) đ tiền cọc cho đủ 1 tháng tiền thuê mới.</p> }
+                <div class="d-flex flex-wrap gap-2">
+                    <form asp-action="AcceptRenewalOffer" method="post" onsubmit="return confirm('Đồng ý gia hạn với giá mới?');"><input type="hidden" name="contractId" value="@Model.Id" /><input type="hidden" name="requestId" value="@pending.Id" /><button type="submit" class="btn btn-primary">Đồng ý giá mới</button></form>
+                    <form asp-action="CancelRenewal" method="post"><input type="hidden" name="contractId" value="@Model.Id" /><input type="hidden" name="requestId" value="@pending.Id" /><button type="submit" class="btn btn-outline-secondary">Không gia hạn nữa</button></form>
+                </div>
+            }
+        }
+        @if (role == "LANDLORD")
+        {
+            <div class="row g-3">
+                @if (!offered)
+                {
+                <form asp-action="ApproveRenewal" method="post" class="col-lg-6">
+                    <input type="hidden" name="contractId" value="@Model.Id" /><input type="hidden" name="requestId" value="@pending.Id" />
+                    <label class="form-label" for="approveRent">Giá thuê khi gia hạn (đ)</label>
+                    <div class="d-flex gap-2">
+                        <input id="approveRent" name="NewMonthlyRent" type="number" min="500000" max="1000000000" step="1" class="form-control" value="@Model.MonthlyRent.ToString("0")" required />
+                        <button type="submit" class="btn btn-primary text-nowrap">Duyệt</button>
+                    </div>
+                    <div class="form-text">Nếu tăng giá, khách phải đồng ý giá mới thì hợp đồng mới gia hạn.</div>
+                </form>
+                }
+                <form asp-action="RejectRenewal" method="post" class="col-lg-6">
+                    <input type="hidden" name="contractId" value="@Model.Id" /><input type="hidden" name="requestId" value="@pending.Id" />
+                    <label class="form-label" for="rejectReason">Lý do từ chối</label>
+                    <div class="d-flex gap-2">
+                        <input id="rejectReason" name="Reason" maxlength="500" class="form-control" required />
+                        <button type="submit" class="btn btn-outline-danger text-nowrap">Từ chối</button>
+                    </div>
+                </form>
+            </div>
+        }
+        else if (role == "TENANT" && !offered)
+        {
+            <form asp-action="CancelRenewal" method="post">
+                <input type="hidden" name="contractId" value="@Model.Id" /><input type="hidden" name="requestId" value="@pending.Id" />
+                <span class="me-2">Đang chờ chủ trọ duyệt.</span>
+                <button type="submit" class="btn btn-sm btn-outline-secondary">Hủy yêu cầu</button>
+            </form>
+        }
+    </div>
+}
+else if (role == "TENANT" && active && DateTime.UtcNow.AddHours(7).Date < requestFrom)
+{
+    <p class="text-muted">Bạn có thể xin gia hạn từ ngày <strong>@requestFrom.ToString("dd/MM/yyyy")</strong> (khi hợp đồng còn @LeaseTerms.RenewalRequestWindowDays ngày trở xuống).</p>
+}
+else if (role == "TENANT" && active && Model.MoveOutNoticeAt == null)
+{
+    <form asp-action="RequestRenewal" method="post" class="mb-4">
+        <h3 class="h6">Xin gia hạn hợp đồng</h3>
+        <input type="hidden" name="contractId" value="@Model.Id" />
+        <div class="row g-2">
+            <div class="col-md-5">
+                <label class="form-label" for="requestMonths">Muốn ở thêm</label>
+                <select id="requestMonths" name="ExtendMonths" class="form-select">
+                    @foreach (var months in LeaseTerms.RenewMonths)
+                    {
+                        <option value="@months" selected="@(months == 6)">@LeaseTerms.Label(months) (đến @Model.EndDate.AddMonths(months).ToString("dd/MM/yyyy"))</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-7">
+                <label class="form-label" for="requestNote">Lời nhắn cho chủ trọ</label>
+                <input id="requestNote" name="Note" maxlength="500" class="form-control" />
+            </div>
+            <div class="col-12"><button type="submit" class="btn btn-primary">Gửi yêu cầu</button></div>
+        </div>
+    </form>
+}
+@if (Model.RenewalRequests.Any(r => r != pending))
+{
+    <h3 class="h6">Yêu cầu gia hạn đã gửi</h3>
+    <ul class="small mb-4">
+        @foreach (var item in Model.RenewalRequests.Where(r => r != pending))
+        {
+            <li>@item.CreatedAt.AddHours(7).ToString("dd/MM/yyyy"): thêm @LeaseTerms.Label(item.ExtendMonths) · <strong>@item.StatusLabel</strong>@(string.IsNullOrEmpty(item.ResponseNote) ? "" : $" · {item.ResponseNote}")</li>
+        }
+    </ul>
+}

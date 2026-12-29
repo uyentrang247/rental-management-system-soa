@@ -1,0 +1,33 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="Moq" Version="4.20.72" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Common/ServiceApiFixture.cs" Link="ServiceApiFixture.cs" />
+    <ProjectReference Include="..\..\services\contract-service\RentalManagement.Services.Contract.csproj" />
+    <ProjectReference Include="../../frontend/RentalManagement.Frontend.csproj" />
+    <ProjectReference Include="../../services/auth-service/RentalManagement.Services.Auth.csproj" />
+    <ProjectReference Include="../../services/room-service/RentalManagement.Services.Room.csproj" />
+    <ProjectReference Include="../../services/billing-service/RentalManagement.Services.Billing.csproj" />
+    <ProjectReference Include="../../services/commerce-service/RentalManagement.Services.Commerce.csproj" />
+    <ProjectReference Include="../../services/rag-service/RentalManagement.Services.Rag.csproj" />
+  </ItemGroup>
+
+</Project>

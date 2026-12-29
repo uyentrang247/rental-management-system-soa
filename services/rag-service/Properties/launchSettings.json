@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "rag-service": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5006",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+    }
+  }
+}

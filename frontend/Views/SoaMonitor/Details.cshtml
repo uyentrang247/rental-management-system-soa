@@ -1,0 +1,39 @@
+@model SoaOperationDetail
+@{ ViewData["Title"] = "Timeline giao dịch"; var operation = Model.Operation; }
+<link rel="stylesheet" href="~/css/soa-monitor.css" asp-append-version="true" />
+<a asp-action="Index" class="d-inline-block mb-3">← Danh sách giao dịch</a>
+<div class="soa-heading"><div><h1>@operation.KindText hợp đồng @(Model.ContractCode ?? $"#{operation.ContractId}")</h1><p class="font-monospace text-break">@operation.Id</p></div><span class="soa-state @SoaOperationView.StateClass(operation.Status)">@operation.StatusText</span></div>
+@if (TempData["SoaSuccess"] is string success) { <div class="alert alert-success" role="status">@success</div> }
+@if (TempData["SoaError"] is string error) { <div class="alert alert-danger" role="alert">@error</div> }
+<div class="soa-detail-grid">
+    <section class="card card-body">
+        <h2 class="h5">Dòng thời gian dịch vụ</h2>
+        <p class="text-muted small">“Không đạt” có thể là điều kiện nghiệp vụ bị chặn hoặc lỗi dịch vụ. Nhật ký không lưu mật khẩu, token hay nội dung HTTP.</p>
+        <ol class="soa-timeline">
+            <li class="soa-success"><span class="soa-dot" aria-hidden="true"></span><div><strong>Contract nhận yêu cầu</strong><p>Người thực hiện #@operation.ActorId · @operation.StartedAt.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss") (VN)</p></div></li>
+            @foreach (var step in operation.Steps)
+            {
+                <li class="@SoaOperationView.StateClass(step.Status)"><span class="soa-dot" aria-hidden="true"></span><div><div class="d-flex flex-wrap justify-content-between gap-2"><strong>@step.Name</strong><span class="soa-service">@step.Service</span></div><p>@SoaOperationView.StateLabel(step.Status) · @step.DurationMs.ToString("N0") ms · @(step.HttpStatus.HasValue ? $"HTTP {step.HttpStatus}" : "Chưa có mã HTTP") · @step.StartedAt.AddHours(7).ToString("HH:mm:ss")</p></div></li>
+            }
+            <li class="@SoaOperationView.StateClass(operation.Status)"><span class="soa-dot" aria-hidden="true"></span><div><strong>Contract · @operation.StatusText</strong><p>@if (operation.FinishedAt.HasValue) { <span>Tổng @operation.DurationMs.ToString("N0") ms · HTTP @operation.HttpStatus</span> } else { <span>Chưa có dấu kết thúc. Nếu tiến trình đã dừng, cần đối soát trước khi phục hồi.</span> }</p></div></li>
+        </ol>
+    </section>
+    <aside>
+        <section class="card card-body mb-3"><h2 class="h5">Trạng thái hiện tại</h2><p>Hợp đồng <strong>@(Model.ContractStatus ?? "Không tìm thấy")</strong></p><a asp-controller="Contracts" asp-action="Details" asp-route-id="@operation.ContractId">Mở hợp đồng</a><a class="btn btn-outline-primary mt-3" asp-action="Details" asp-route-id="@operation.Id">Tải lại trạng thái</a></section>
+        @if (Model.CanRecover)
+        {
+            <section class="card card-body soa-recovery"><h2 class="h5">Phục hồi đồng bộ</h2><p>Chọn trạng thái cần khôi phục sau khi đối soát. Hệ thống cập nhật Room/Auth và tạo một nhật ký phục hồi riêng.</p>
+                <form asp-action="Recover" method="post" onsubmit="return confirm('Xác nhận phục hồi trạng thái hợp đồng, phòng và tài khoản?');">
+                    <input type="hidden" name="id" value="@operation.Id" />
+                    <label for="soaTarget" class="form-label">Trạng thái phục hồi</label><select name="target" id="soaTarget" class="form-select mb-3"><option value="ACTIVE" selected="@(operation.Kind != "ACTIVATE")">Đang thuê (ACTIVE)</option><option value="DRAFT" selected="@(operation.Kind == "ACTIVATE")">Bản nháp (DRAFT)</option></select><button class="btn btn-warning w-100">Xác nhận phục hồi</button>
+                </form>
+            </section>
+        }
+        else { <p class="text-muted small">Chỉ hợp đồng đang đồng bộ hoặc cần đối soát mới được phục hồi. Không được phục hồi khi một thao tác vẫn đang chạy.</p> }
+    </aside>
+</div>
+@if (operation.Status == "RUNNING")
+{
+    <label class="d-block mt-3"><input type="checkbox" id="soaAutoRefresh" checked /> Tự tải lại sau mỗi 5 giây khi đang xem trang</label>
+    <script>setInterval(() => { if (document.getElementById('soaAutoRefresh')?.checked && !document.hidden) location.reload(); }, 5000);</script>
+}

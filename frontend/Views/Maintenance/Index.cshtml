@@ -1,0 +1,103 @@
+@model MaintenancePage
+@{
+    ViewData["Title"] = "Báo hỏng";
+}
+
+<div class="portal-page-header">
+    <div>
+        <h2>Phiếu báo hỏng &amp; Sửa chữa</h2>
+        <p>@(Model.IsTenant ? "Gửi yêu cầu sửa chữa điện nước, thiết bị trong phòng và theo dõi tiến độ xử lý." : "Tiếp nhận, cập nhật tiến độ và chốt chi phí sửa chữa cho các phòng thuộc chuỗi.")</p>
+    </div>
+</div>
+
+@if ((TempData["MaintenanceError"] ?? ViewData["MaintenanceError"]) is string error)
+{
+    <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">@error<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>
+}
+
+@if (Model.IsTenant && Model.Contracts.Count > 0)
+{
+    <section class="card shadow-sm mb-4">
+        <div class="card-header bg-white py-3">
+            <h3 class="h6 fw-bold mb-0"><i class="bi bi-wrench-adjustable me-2 text-success"></i>Gửi phiếu báo hỏng mới</h3>
+        </div>
+        <div class="card-body">
+            <form asp-action="Create" method="post" class="row g-3">
+                <div class="col-md-5">
+                    <label class="form-label small fw-semibold" for="contractId">Phòng</label>
+                    <select class="form-select form-select-sm" id="contractId" name="contractId" required>
+                        @foreach (var contract in Model.Contracts)
+                        {
+                            <option value="@contract.Id">Phòng #@contract.RoomId — Hợp đồng #@contract.Id</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-7">
+                    <label class="form-label small fw-semibold" for="location">Vị trí xảy ra sự cố</label>
+                    <input class="form-control form-control-sm" id="location" name="location" maxlength="200" placeholder="VD: Nhà vệ sinh, bóng đèn trần, điều hòa..." required />
+                </div>
+                <div class="col-12">
+                    <label class="form-label small fw-semibold" for="description">Mô tả sự cố</label>
+                    <textarea class="form-control form-control-sm" id="description" name="description" rows="3" maxlength="1000" placeholder="Mô tả chi tiết tình trạng hư hỏng để kỹ thuật chuẩn bị dụng cụ..." required></textarea>
+                </div>
+                <div>
+                    <button class="btn btn-primary btn-sm px-4"><i class="bi bi-send me-1"></i>Gửi phiếu</button>
+                </div>
+            </form>
+        </div>
+    </section>
+}
+else if (Model.IsTenant && ViewData["MaintenanceError"] is null)
+{
+    <div class="portal-empty mb-4">
+        <i class="bi bi-file-earmark-lock"></i>
+        Cần có hợp đồng đang hiệu lực để gửi phiếu báo hỏng mới.
+    </div>
+}
+
+@if (Model.Tickets.Count > 0)
+{
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">Phiếu</th>
+                        <th scope="col">Phòng</th>
+                        <th scope="col">Vị trí sự cố</th>
+                        <th scope="col">Trạng thái</th>
+                        <th scope="col" class="text-end">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var ticket in Model.Tickets)
+                {
+                    var badgeClass = ticket.Status?.ToUpperInvariant() switch
+                    {
+                        "COMPLETED" or "RESOLVED" => "status-pill-success",
+                        "IN_PROGRESS" => "status-pill-warning",
+                        "CANCELLED" => "status-pill-neutral",
+                        _ => "status-pill-info"
+                    };
+                    <tr>
+                        <td class="fw-semibold"><a asp-action="Details" asp-route-id="@ticket.Id" class="text-decoration-none">Phiếu #@ticket.Id</a></td>
+                        <td><span class="badge bg-light text-dark border">Phòng #@ticket.RoomId</span></td>
+                        <td>@ticket.Location</td>
+                        <td><span class="badge @badgeClass">@ticket.StatusText</span></td>
+                        <td class="text-end">
+                            <a asp-action="Details" asp-route-id="@ticket.Id" class="btn btn-sm btn-outline-primary">Chi tiết</a>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+else if (ViewData["MaintenanceError"] is null)
+{
+    <div class="portal-empty">
+        <i class="bi bi-check2-circle"></i>
+        Chưa có phiếu báo hỏng nào.
+    </div>
+}

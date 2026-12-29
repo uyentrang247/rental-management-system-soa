@@ -1,8 +1,151 @@
+@model List<RentalManagement.Frontend.Models.ContractViewModel>
 @{
-    ViewData["Title"] = "Quản Lý Khách Thuê & Hợp Đồng";
+    var role = Context.Session.GetString("Role");
+    var isManager = role is "ADMIN" or "LANDLORD";
+    ViewData["Title"] = isManager ? "Quản lý hợp đồng" : "Hợp đồng của tôi";
+    var currentStatus = ViewBag.Status as string;
+    var currentSearch = ViewBag.Search as string;
 }
 
-<div class="p-4 bg-light rounded border">
-    <h3>Quản Lý Khách Thuê & Hợp Đồng</h3>
-    <p class="text-muted mb-0">Quản lý hồ sơ khách thuê, hợp đồng nhiều người ở và thủ tục thanh lý.</p>
+<div class="portal-page-header">
+    <div>
+        <h2>@(isManager ? "Quản lý hợp đồng thuê phòng" : "Hợp đồng của tôi")</h2>
+        <p>@(isManager ? "Lập hợp đồng mới, kích hoạt cấp tài khoản tự động và theo dõi thời hạn thuê." : "Xem hợp đồng thuê phòng, thời hạn và người ở cùng.")</p>
+    </div>
+    @if (isManager)
+    {
+        <a asp-action="Create" class="btn btn-primary">
+            <i class="bi bi-plus-lg me-1"></i>Lập hợp đồng mới
+        </a>
+    }
 </div>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show py-2 small">@TempData["Success"]<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show py-2 small">@TempData["Error"]<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>
+}
+
+@if (ViewBag.RenewalNotices is List<RentalManagement.Frontend.Models.RenewalNoticeViewModel> renewalNotices)
+{
+    <partial name="_RenewalNotices" model="renewalNotices" />
+}
+@if (ViewBag.RenewalRequests is List<RentalManagement.Frontend.Models.PendingRenewalRequestViewModel> renewalRequests)
+{
+    <partial name="_RenewalRequests" model="renewalRequests" />
+}
+@if (ViewBag.Expiring is List<RentalManagement.Frontend.Models.ExpiringContractViewModel> expiring)
+{
+    <partial name="_ExpiringContracts" model="expiring" />
+}
+
+<div class="portal-filter-bar">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <nav class="d-flex flex-wrap gap-2 contract-status-tabs portal-segmented-tabs" aria-label="Lọc theo trạng thái hợp đồng">
+            @foreach (var tab in RentalManagement.Frontend.Models.ContractStatusTabs.All.Where(t => isManager || t.Value is null or "ACTIVE" or "TERMINATED"))
+            {
+                var selected = tab.Value == currentStatus;
+                <a asp-action="Index" asp-route-status="@tab.Value" asp-route-search="@currentSearch"
+                   class="btn btn-sm @(selected ? "btn-primary" : "btn-light border text-secondary")"
+                   aria-current="@(selected ? "page" : null)">@tab.Label</a>
+            }
+        </nav>
+        <span class="small text-muted">Hiển thị <strong>@Model.Count</strong> hợp đồng · Trang @ViewBag.Page</span>
+    </div>
+    <form asp-action="Index" method="get" class="row g-2 align-items-end border-top pt-2 mt-2 contract-search-form" role="search">
+        @if (currentStatus != null) { <input type="hidden" name="status" value="@currentStatus" /> }
+        <div class="col-sm-8 col-lg-6">
+            <label class="form-label small fw-semibold mb-1" for="contractSearch">Tìm hợp đồng</label>
+            <input id="contractSearch" name="search" type="search" class="form-control form-control-sm" maxlength="100" value="@currentSearch"
+                   placeholder="Mã HĐ, mã phòng, tên, SĐT hoặc CCCD khách thuê" />
+        </div>
+        <div class="col-auto d-flex gap-2">
+            <button type="submit" class="btn btn-primary btn-sm px-3">Tìm</button>
+            @if (currentSearch != null || currentStatus != null)
+            {
+                <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Xóa bộ lọc</a>
+            }
+        </div>
+    </form>
+</div>
+@if (currentSearch != null)
+{
+    <p class="text-muted small" role="status">Kết quả tìm kiếm cho "<strong>@currentSearch</strong>" (không phân biệt dấu và chữ hoa).</p>
+}
+
+@if (!Model.Any())
+{
+    <div class="card shadow-sm portal-empty p-4 text-center text-muted" role="status">
+        @if (!isManager && ViewBag.Status == null)
+        {
+            <strong class="d-block mb-1">Chưa có hợp đồng gắn với tài khoản của bạn.</strong>
+            <span>Nếu đã thuê phòng, hãy liên hệ chủ trọ để kiểm tra tài khoản được cấp khi kích hoạt hợp đồng.</span>
+        }
+        else
+        {
+            <span>Không có hợp đồng ở trạng thái này.</span>
+        }
+    </div>
+}
+else
+{
+<p class="portal-table-hint small text-muted mb-2">Vuốt ngang để xem đầy đủ thông tin hợp đồng.</p>
+<div class="card shadow-sm">
+    <div class="table-responsive" role="region" aria-label="Danh sách hợp đồng, có thể cuộn ngang" tabindex="0">
+        <table class="table table-hover align-middle mb-0 portal-contract-table">
+            <thead>
+                <tr>
+                    <th>Mã HĐ</th>
+                    <th>Phòng</th>
+                    <th>Khách thuê đại diện</th>
+                    <th>Thời hạn</th>
+                    <th class="text-end">Giá thuê/tháng</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end">Chi tiết</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var c in Model)
+                {
+                    <tr>
+                        <td class="fw-semibold text-dark text-nowrap">@c.ContractCode</td>
+                        <td><span class="badge bg-light text-dark border">@(string.IsNullOrEmpty(c.RoomCode) ? $"Phòng #{c.RoomId}" : c.RoomCode)</span></td>
+                        <td class="fw-semibold">@(c.Tenant?.FullName ?? $"Khách #{c.TenantId}")</td>
+                        <td class="small text-muted">@c.StartDate.ToString("dd/MM/yyyy") – @c.EndDate.ToString("dd/MM/yyyy")</td>
+                        <td class="text-end fw-semibold">@c.MonthlyRent.ToString("N0") đ</td>
+                        <td>
+                            @{ var badge = RentalManagement.Frontend.Models.ContractStatusTabs.Badge(c.Status); }
+                            <span class="badge @badge.Css">@badge.Label</span>
+                        </td>
+                        <td class="text-end">
+                            <a asp-action="Details" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary text-nowrap">Xem chi tiết</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+}
+
+@if ((int)ViewBag.Page > 1 || (bool)ViewBag.HasNext)
+{
+    <nav aria-label="Phân trang hợp đồng" class="d-flex justify-content-end align-items-center gap-2 mt-3">
+        @if ((int)ViewBag.Page > 1)
+        {
+            <a asp-action="Index" asp-route-status="@currentStatus" asp-route-search="@currentSearch" asp-route-page="@((int)ViewBag.Page - 1)" class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-chevron-left me-1"></i>Trang trước
+            </a>
+        }
+        <span class="small text-muted px-2">Trang @ViewBag.Page</span>
+        @if ((bool)ViewBag.HasNext)
+        {
+            <a asp-action="Index" asp-route-status="@currentStatus" asp-route-search="@currentSearch" asp-route-page="@((int)ViewBag.Page + 1)" class="btn btn-sm btn-outline-primary">
+                Trang sau<i class="bi bi-chevron-right ms-1"></i>
+            </a>
+        }
+    </nav>
+}

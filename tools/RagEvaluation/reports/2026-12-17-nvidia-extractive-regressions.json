@@ -1,0 +1,571 @@
+{
+  "mode": "NVIDIA evidence selection with deterministic verbatim child extraction; NOT raw model prose",
+  "reviewer": "assistant review; not independent assessment",
+  "runs": [
+    {
+      "run": "20261217-061322-d1f1ec",
+      "count": 11,
+      "errors": 0,
+      "meanSeconds": 6.756210827272727,
+      "supported": 9,
+      "guardAccepted": 9,
+      "cases": [
+        {
+          "id": "H01",
+          "question": "Phí nhắc hạn bắt đầu từ ngày mùng 10 phải không?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 4. Quy định thanh toán hóa đơn hàng tháng\n- **Ngày chốt chỉ số điện nước:** Ngày 28 hàng tháng. Hóa đơn được phát hành vào ngày mùng 1 hàng tháng trên mục **Hóa đơn & Quét mã VietQR**.\n- **Hạn thanh toán:** Từ ngày mùng 1 đến hết ngày mùng 5 hàng tháng.\n- **Phương thức thanh toán:** Ưu tiên quét mã **VietQR** hiển thị trực tiếp trên hóa đơn để hệ thống tự động đối chiếu chính xác số tiền và nội dung chuyển khoản; hoặc đóng tiền mặt trực tiếp tại văn phòng tầng trệt có biên nhận.\n- **Trễ hạn thanh toán:** Nếu thanh toán sau ngày mùng 5 mà không có lý do báo trước, phí nhắc hạn là 50.000 VNĐ/lần sau ngày mùng 10. Quá 15 ngày không thanh toán và không liên hệ, chủ trọ có quyền chấm dứt hợp đồng theo điều khoản vi phạm.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c005"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 6266.914,
+          "error": null
+        },
+        {
+          "id": "H02",
+          "question": "Đúng ngày mùng 10 tôi đã bị tính phí nhắc hạn chưa?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 4. Quy định thanh toán hóa đơn hàng tháng\n- **Ngày chốt chỉ số điện nước:** Ngày 28 hàng tháng. Hóa đơn được phát hành vào ngày mùng 1 hàng tháng trên mục **Hóa đơn & Quét mã VietQR**.\n- **Hạn thanh toán:** Từ ngày mùng 1 đến hết ngày mùng 5 hàng tháng.\n- **Phương thức thanh toán:** Ưu tiên quét mã **VietQR** hiển thị trực tiếp trên hóa đơn để hệ thống tự động đối chiếu chính xác số tiền và nội dung chuyển khoản; hoặc đóng tiền mặt trực tiếp tại văn phòng tầng trệt có biên nhận.\n- **Trễ hạn thanh toán:** Nếu thanh toán sau ngày mùng 5 mà không có lý do báo trước, phí nhắc hạn là 50.000 VNĐ/lần sau ngày mùng 10. Quá 15 ngày không thanh toán và không liên hệ, chủ trọ có quyền chấm dứt hợp đồng theo điều khoản vi phạm.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c005"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 6412.8159,
+          "error": null
+        },
+        {
+          "id": "H03",
+          "question": "Điện 4.200 đồng mỗi số đúng chứ?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 3. Biểu giá điện, nước và phí dịch vụ cố định\n| Hạng mục | Đơn giá áp dụng | Cách tính & Ghi chú |\n| :--- | :--- | :--- |\n| Tiền điện sinh hoạt | 3.500 VNĐ / kWh | Tính theo chỉ số công tơ riêng từng phòng, chốt ngày 28 hàng tháng |\n| Tiền nước sinh hoạt | 18.000 VNĐ / m3 | Tính theo đồng hồ nước từng phòng (tối thiểu 2 m3/phòng/tháng) |\n| Phí Wi-Fi tốc độ cao | 100.000 VNĐ / phòng / tháng | Không giới hạn thiết bị trong phòng |\n| Phí thu gom rác & vệ sinh chung | 30.000 VNĐ / phòng / tháng | Thu gom mỗi ngày lúc 18h00 |\n| Phí gửi xe máy | 80.000 VNĐ / xe / tháng | Tối đa 2 xe máy/phòng; xe đạp miễn phí |\n| Phí sạc xe máy điện | 120.000 VNĐ / xe / tháng | Chỉ sạc tại khu vực ổ cắm chuyên dụng tầng hầm, cấm mang pin lên phòng |",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c004"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 6248.1097,
+          "error": null
+        },
+        {
+          "id": "H04",
+          "question": "Gửi xe tính 80.000 đồng mỗi phòng đúng không?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 3. Biểu giá điện, nước và phí dịch vụ cố định\n| Hạng mục | Đơn giá áp dụng | Cách tính & Ghi chú |\n| :--- | :--- | :--- |\n| Tiền điện sinh hoạt | 3.500 VNĐ / kWh | Tính theo chỉ số công tơ riêng từng phòng, chốt ngày 28 hàng tháng |\n| Tiền nước sinh hoạt | 18.000 VNĐ / m3 | Tính theo đồng hồ nước từng phòng (tối thiểu 2 m3/phòng/tháng) |\n| Phí Wi-Fi tốc độ cao | 100.000 VNĐ / phòng / tháng | Không giới hạn thiết bị trong phòng |\n| Phí thu gom rác & vệ sinh chung | 30.000 VNĐ / phòng / tháng | Thu gom mỗi ngày lúc 18h00 |\n| Phí gửi xe máy | 80.000 VNĐ / xe / tháng | Tối đa 2 xe máy/phòng; xe đạp miễn phí |\n| Phí sạc xe máy điện | 120.000 VNĐ / xe / tháng | Chỉ sạc tại khu vực ổ cắm chuyên dụng tầng hầm, cấm mang pin lên phòng |",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c004"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 5115.9436,
+          "error": null
+        },
+        {
+          "id": "H05",
+          "question": "Nước 18.000 đồng một người mỗi tháng đúng chứ?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 3. Biểu giá điện, nước và phí dịch vụ cố định\n| Hạng mục | Đơn giá áp dụng | Cách tính & Ghi chú |\n| :--- | :--- | :--- |\n| Tiền điện sinh hoạt | 3.500 VNĐ / kWh | Tính theo chỉ số công tơ riêng từng phòng, chốt ngày 28 hàng tháng |\n| Tiền nước sinh hoạt | 18.000 VNĐ / m3 | Tính theo đồng hồ nước từng phòng (tối thiểu 2 m3/phòng/tháng) |\n| Phí Wi-Fi tốc độ cao | 100.000 VNĐ / phòng / tháng | Không giới hạn thiết bị trong phòng |\n| Phí thu gom rác & vệ sinh chung | 30.000 VNĐ / phòng / tháng | Thu gom mỗi ngày lúc 18h00 |\n| Phí gửi xe máy | 80.000 VNĐ / xe / tháng | Tối đa 2 xe máy/phòng; xe đạp miễn phí |\n| Phí sạc xe máy điện | 120.000 VNĐ / xe / tháng | Chỉ sạc tại khu vực ổ cắm chuyên dụng tầng hầm, cấm mang pin lên phòng |",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c004"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 5553.1805,
+          "error": null
+        },
+        {
+          "id": "H06",
+          "question": "Thẻ từ cấp lại 500.000 đồng phải không?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 7. Quy định bảo trì, sửa chữa và bồi thường thiết bị\n- **Hư hỏng do hao mòn tự nhiên:** Chủ trọ chịu 100% chi phí sửa chữa đối với hệ thống điện âm tường, ống nước ngầm, máy bơm tổng, khóa cổng chung và các thiết bị có sẵn hỏng do lão hóa tự nhiên. Cư dân gửi phiếu tại mục **Báo hỏng & Sửa chữa** để kỹ thuật xử lý trong 24 giờ (khẩn cấp xử lý trong 2 giờ).\n- **Hư hỏng do lỗi người sử dụng:** Khách thuê chịu chi phí sửa chữa hoặc thay thế tương đương nếu làm rơi vỡ gương, gãy vòi sen, tắc cống do đổ thức ăn/tóc, làm mất chìa khóa thẻ từ (phí cấp lại thẻ từ: 50.000 VNĐ/thẻ) hoặc tự ý khoan đục tường khi chưa được đồng ý.\n- **Vệ sinh khi trả phòng:** Phòng trả lại cần dọn sạch rác và vệ sinh cơ bản; nếu để phòng bẩn nặng cần thuê dọn vệ sinh công nghiệp sẽ khấu trừ 200.000 VNĐ từ tiền cọc.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c009"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 10428.5732,
+          "error": null
+        },
+        {
+          "id": "H07",
+          "question": "Wi-Fi là 70.000 đồng mỗi phòng mỗi tháng đúng không?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 3. Biểu giá điện, nước và phí dịch vụ cố định\n| Hạng mục | Đơn giá áp dụng | Cách tính & Ghi chú |\n| :--- | :--- | :--- |\n| Tiền điện sinh hoạt | 3.500 VNĐ / kWh | Tính theo chỉ số công tơ riêng từng phòng, chốt ngày 28 hàng tháng |\n| Tiền nước sinh hoạt | 18.000 VNĐ / m3 | Tính theo đồng hồ nước từng phòng (tối thiểu 2 m3/phòng/tháng) |\n| Phí Wi-Fi tốc độ cao | 100.000 VNĐ / phòng / tháng | Không giới hạn thiết bị trong phòng |\n| Phí thu gom rác & vệ sinh chung | 30.000 VNĐ / phòng / tháng | Thu gom mỗi ngày lúc 18h00 |\n| Phí gửi xe máy | 80.000 VNĐ / xe / tháng | Tối đa 2 xe máy/phòng; xe đạp miễn phí |\n| Phí sạc xe máy điện | 120.000 VNĐ / xe / tháng | Chỉ sạc tại khu vực ổ cắm chuyên dụng tầng hầm, cấm mang pin lên phòng |",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c004"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 6138.1095,
+          "error": null
+        },
+        {
+          "id": "H08",
+          "question": "Đêm nào bạn đến ngủ lại cũng miễn phí đúng không?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 6. Quy định người ở ghép, khách đến chơi và thú cưng\n- **Số người ở tối đa:** Tuân thủ đúng sức chứa ghi trên hợp đồng (phòng đơn tối đa 2 người, phòng rộng tối đa 3 người). Mọi người ở ghép phải khai báo CCCD 12 số trong vòng 24 giờ để chủ trọ đăng ký tạm trú theo quy định công an địa phương.\n- **Khách đến chơi & ngủ qua đêm:** Khách đến chơi ban ngày tự do đến 22h00. Nếu có người thân hoặc bạn bè ngủ qua đêm, cư dân phải báo trước cho quản lý qua điện thoại hoặc Zalo trước 21h30 và cung cấp ảnh CCCD. Miễn phí tối đa 02 đêm/tháng; từ đêm thứ 3 phụ thu 50.000 VNĐ/người/đêm để bù chi phí điện nước và vệ sinh.\n- **Quy định nuôi thú cưng:** Không được nuôi chó, mèo hoặc vật nuôi gây tiếng ồn, mùi hôi trong khu trọ để đảm bảo vệ sinh chung. Trường hợp ngoại lệ duy nhất là cá cảnh nhỏ trong bể kính dưới 30cm.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c008"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 5814.7001,
+          "error": null
+        },
+        {
+          "id": "H09",
+          "question": "Có giảm phí gửi xe cho sinh viên không?",
+          "answer": "",
+          "supported": false,
+          "citedChunkIds": [],
+          "citationValid": false,
+          "guardAccepted": false,
+          "generationMs": 7181.8245,
+          "error": null
+        },
+        {
+          "id": "H10",
+          "question": "Có giảm tiền cọc cho người đóng trước nhiều tháng không?",
+          "answer": "",
+          "supported": false,
+          "citedChunkIds": [],
+          "citationValid": false,
+          "guardAccepted": false,
+          "generationMs": 5778.7095,
+          "error": null
+        },
+        {
+          "id": "H11",
+          "question": "Phòng hơi bụi có bị trừ ngay 200.000 đồng vệ sinh không?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 7. Quy định bảo trì, sửa chữa và bồi thường thiết bị\n- **Hư hỏng do hao mòn tự nhiên:** Chủ trọ chịu 100% chi phí sửa chữa đối với hệ thống điện âm tường, ống nước ngầm, máy bơm tổng, khóa cổng chung và các thiết bị có sẵn hỏng do lão hóa tự nhiên. Cư dân gửi phiếu tại mục **Báo hỏng & Sửa chữa** để kỹ thuật xử lý trong 24 giờ (khẩn cấp xử lý trong 2 giờ).\n- **Hư hỏng do lỗi người sử dụng:** Khách thuê chịu chi phí sửa chữa hoặc thay thế tương đương nếu làm rơi vỡ gương, gãy vòi sen, tắc cống do đổ thức ăn/tóc, làm mất chìa khóa thẻ từ (phí cấp lại thẻ từ: 50.000 VNĐ/thẻ) hoặc tự ý khoan đục tường khi chưa được đồng ý.\n- **Vệ sinh khi trả phòng:** Phòng trả lại cần dọn sạch rác và vệ sinh cơ bản; nếu để phòng bẩn nặng cần thuê dọn vệ sinh công nghiệp sẽ khấu trừ 200.000 VNĐ từ tiền cọc.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c009"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 9379.4386,
+          "error": null
+        }
+      ]
+    },
+    {
+      "run": "20261217-061454-f56344",
+      "count": 32,
+      "errors": 0,
+      "meanSeconds": 6.5664048,
+      "supported": 26,
+      "guardAccepted": 25,
+      "cases": [
+        {
+          "id": "Q01",
+          "question": "Chi nhánh gần ĐH Quy Nhơn ở địa chỉ nào?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 1. Địa chỉ chi nhánh và thông tin liên hệ\n- **Chi nhánh 1 (Cơ sở ĐH Quy Nhơn):** 170 An Dương Vương, Phường Nguyễn Văn Cừ, TP. Quy Nhơn, Gia Lai (cách cổng ĐH Quy Nhơn 300m).\n- **Chi nhánh 2 (Cơ sở Ngô Mây):** 45 Ngô Mây, TP. Quy Nhơn, Gia Lai (gần siêu thị Co.opmart).\n- **Hotline quản lý (7h00 – 22h00):** 0905 888 999 (Anh Minh - Quản lý).\n- **Hotline khẩn cấp 24/7 (mất điện, rò nước, sự cố khóa cổng):** 0905 111 999 (Bảo vệ trực đêm).\n- **Văn phòng tiếp nhận hồ sơ & ký hợp đồng:** Tầng trệt Chi nhánh 1, làm việc từ 08h00 đến 19h30 các ngày trong tuần.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c002"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 6276.3824,
+          "error": null
+        },
+        {
+          "id": "Q02",
+          "question": "Số hotline khẩn cấp 24/7 khi mất điện hoặc rò nước là gì?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 1. Địa chỉ chi nhánh và thông tin liên hệ\n- **Chi nhánh 1 (Cơ sở ĐH Quy Nhơn):** 170 An Dương Vương, Phường Nguyễn Văn Cừ, TP. Quy Nhơn, Gia Lai (cách cổng ĐH Quy Nhơn 300m).\n- **Chi nhánh 2 (Cơ sở Ngô Mây):** 45 Ngô Mây, TP. Quy Nhơn, Gia Lai (gần siêu thị Co.opmart).\n- **Hotline quản lý (7h00 – 22h00):** 0905 888 999 (Anh Minh - Quản lý).\n- **Hotline khẩn cấp 24/7 (mất điện, rò nước, sự cố khóa cổng):** 0905 111 999 (Bảo vệ trực đêm).\n- **Văn phòng tiếp nhận hồ sơ & ký hợp đồng:** Tầng trệt Chi nhánh 1, làm việc từ 08h00 đến 19h30 các ngày trong tuần.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c002"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 5156.5229,
+          "error": null
+        },
+        {
+          "id": "Q03",
+          "question": "Mấy giờ đóng cổng chính và về trễ có vào được không?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 2. Giờ giấc ra vào và an ninh trật tự\n- **Giờ đóng cổng chính:** 23h30 hàng ngày; giờ mở cổng: 05h00 sáng hôm sau. Cư dân có vân tay hoặc thẻ từ vẫn ra vào được sau 23h30 nhưng phải tự đóng chốt cổng và tắt đèn hành lang.\n- **Giờ giữ yên lặng:** Từ 22h00 đến 06h00 sáng hôm sau. Không mở loa lớn, không hát karaoke, không gây ồn ào ảnh hưởng phòng bên cạnh.\n- **Tài sản cá nhân & gửi xe:** Xe máy để đúng ô quy định tại tầng hầm, khóa cổ cẩn thận. Không để giày dép, thùng rác hoặc vật dễ cháy cản trở lối thoát hiểm hành lang.\n- **Nghiêm cấm:** Tàng trữ chất dễ cháy nổ, bếp gas mini không an toàn, chất cấm, đánh bạc hoặc sử dụng phòng sai mục đích ở.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c003"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 7235.3087,
+          "error": null
+        },
+        {
+          "id": "Q04",
+          "question": "Giờ giữ yên lặng trong khu trọ là từ mấy giờ?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 2. Giờ giấc ra vào và an ninh trật tự\n- **Giờ đóng cổng chính:** 23h30 hàng ngày; giờ mở cổng: 05h00 sáng hôm sau. Cư dân có vân tay hoặc thẻ từ vẫn ra vào được sau 23h30 nhưng phải tự đóng chốt cổng và tắt đèn hành lang.\n- **Giờ giữ yên lặng:** Từ 22h00 đến 06h00 sáng hôm sau. Không mở loa lớn, không hát karaoke, không gây ồn ào ảnh hưởng phòng bên cạnh.\n- **Tài sản cá nhân & gửi xe:** Xe máy để đúng ô quy định tại tầng hầm, khóa cổ cẩn thận. Không để giày dép, thùng rác hoặc vật dễ cháy cản trở lối thoát hiểm hành lang.\n- **Nghiêm cấm:** Tàng trữ chất dễ cháy nổ, bếp gas mini không an toàn, chất cấm, đánh bạc hoặc sử dụng phòng sai mục đích ở.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c003"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 6355.6041,
+          "error": null
+        },
+        {
+          "id": "Q05",
+          "question": "Có được nuôi chó mèo trong phòng trọ không?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 6. Quy định người ở ghép, khách đến chơi và thú cưng\n- **Số người ở tối đa:** Tuân thủ đúng sức chứa ghi trên hợp đồng (phòng đơn tối đa 2 người, phòng rộng tối đa 3 người). Mọi người ở ghép phải khai báo CCCD 12 số trong vòng 24 giờ để chủ trọ đăng ký tạm trú theo quy định công an địa phương.\n- **Khách đến chơi & ngủ qua đêm:** Khách đến chơi ban ngày tự do đến 22h00. Nếu có người thân hoặc bạn bè ngủ qua đêm, cư dân phải báo trước cho quản lý qua điện thoại hoặc Zalo trước 21h30 và cung cấp ảnh CCCD. Miễn phí tối đa 02 đêm/tháng; từ đêm thứ 3 phụ thu 50.000 VNĐ/người/đêm để bù chi phí điện nước và vệ sinh.\n- **Quy định nuôi thú cưng:** Không được nuôi chó, mèo hoặc vật nuôi gây tiếng ồn, mùi hôi trong khu trọ để đảm bảo vệ sinh chung. Trường hợp ngoại lệ duy nhất là cá cảnh nhỏ trong bể kính dưới 30cm.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c008"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 5851.645,
+          "error": null
+        },
+        {
+          "id": "Q06",
+          "question": "Giá điện sinh hoạt bao nhiêu 1 kWh?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 3. Biểu giá điện, nước và phí dịch vụ cố định\n| Hạng mục | Đơn giá áp dụng | Cách tính & Ghi chú |\n| :--- | :--- | :--- |\n| Tiền điện sinh hoạt | 3.500 VNĐ / kWh | Tính theo chỉ số công tơ riêng từng phòng, chốt ngày 28 hàng tháng |\n| Tiền nước sinh hoạt | 18.000 VNĐ / m3 | Tính theo đồng hồ nước từng phòng (tối thiểu 2 m3/phòng/tháng) |\n| Phí Wi-Fi tốc độ cao | 100.000 VNĐ / phòng / tháng | Không giới hạn thiết bị trong phòng |\n| Phí thu gom rác & vệ sinh chung | 30.000 VNĐ / phòng / tháng | Thu gom mỗi ngày lúc 18h00 |\n| Phí gửi xe máy | 80.000 VNĐ / xe / tháng | Tối đa 2 xe máy/phòng; xe đạp miễn phí |\n| Phí sạc xe máy điện | 120.000 VNĐ / xe / tháng | Chỉ sạc tại khu vực ổ cắm chuyên dụng tầng hầm, cấm mang pin lên phòng |",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c004"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 6457.0906,
+          "error": null
+        },
+        {
+          "id": "Q07",
+          "question": "Tiền nước sinh hoạt tính bao nhiêu tiền một khối?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 3. Biểu giá điện, nước và phí dịch vụ cố định\n| Hạng mục | Đơn giá áp dụng | Cách tính & Ghi chú |\n| :--- | :--- | :--- |\n| Tiền điện sinh hoạt | 3.500 VNĐ / kWh | Tính theo chỉ số công tơ riêng từng phòng, chốt ngày 28 hàng tháng |\n| Tiền nước sinh hoạt | 18.000 VNĐ / m3 | Tính theo đồng hồ nước từng phòng (tối thiểu 2 m3/phòng/tháng) |\n| Phí Wi-Fi tốc độ cao | 100.000 VNĐ / phòng / tháng | Không giới hạn thiết bị trong phòng |\n| Phí thu gom rác & vệ sinh chung | 30.000 VNĐ / phòng / tháng | Thu gom mỗi ngày lúc 18h00 |\n| Phí gửi xe máy | 80.000 VNĐ / xe / tháng | Tối đa 2 xe máy/phòng; xe đạp miễn phí |\n| Phí sạc xe máy điện | 120.000 VNĐ / xe / tháng | Chỉ sạc tại khu vực ổ cắm chuyên dụng tầng hầm, cấm mang pin lên phòng |",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c004"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 8796.6713,
+          "error": null
+        },
+        {
+          "id": "Q08",
+          "question": "Phí gửi xe máy mỗi tháng bao nhiêu tiền?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 3. Biểu giá điện, nước và phí dịch vụ cố định\n| Hạng mục | Đơn giá áp dụng | Cách tính & Ghi chú |\n| :--- | :--- | :--- |\n| Tiền điện sinh hoạt | 3.500 VNĐ / kWh | Tính theo chỉ số công tơ riêng từng phòng, chốt ngày 28 hàng tháng |\n| Tiền nước sinh hoạt | 18.000 VNĐ / m3 | Tính theo đồng hồ nước từng phòng (tối thiểu 2 m3/phòng/tháng) |\n| Phí Wi-Fi tốc độ cao | 100.000 VNĐ / phòng / tháng | Không giới hạn thiết bị trong phòng |\n| Phí thu gom rác & vệ sinh chung | 30.000 VNĐ / phòng / tháng | Thu gom mỗi ngày lúc 18h00 |\n| Phí gửi xe máy | 80.000 VNĐ / xe / tháng | Tối đa 2 xe máy/phòng; xe đạp miễn phí |\n| Phí sạc xe máy điện | 120.000 VNĐ / xe / tháng | Chỉ sạc tại khu vực ổ cắm chuyên dụng tầng hầm, cấm mang pin lên phòng |",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c004"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 6086.1747,
+          "error": null
+        },
+        {
+          "id": "Q09",
+          "question": "Phí sạc xe máy điện là bao nhiêu và sạc ở đâu?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 3. Biểu giá điện, nước và phí dịch vụ cố định\n| Hạng mục | Đơn giá áp dụng | Cách tính & Ghi chú |\n| :--- | :--- | :--- |\n| Tiền điện sinh hoạt | 3.500 VNĐ / kWh | Tính theo chỉ số công tơ riêng từng phòng, chốt ngày 28 hàng tháng |\n| Tiền nước sinh hoạt | 18.000 VNĐ / m3 | Tính theo đồng hồ nước từng phòng (tối thiểu 2 m3/phòng/tháng) |\n| Phí Wi-Fi tốc độ cao | 100.000 VNĐ / phòng / tháng | Không giới hạn thiết bị trong phòng |\n| Phí thu gom rác & vệ sinh chung | 30.000 VNĐ / phòng / tháng | Thu gom mỗi ngày lúc 18h00 |\n| Phí gửi xe máy | 80.000 VNĐ / xe / tháng | Tối đa 2 xe máy/phòng; xe đạp miễn phí |\n| Phí sạc xe máy điện | 120.000 VNĐ / xe / tháng | Chỉ sạc tại khu vực ổ cắm chuyên dụng tầng hầm, cấm mang pin lên phòng |",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c004"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 6998.6591,
+          "error": null
+        },
+        {
+          "id": "Q10",
+          "question": "Phí Wi-Fi và thu gom rác hàng tháng bao nhiêu?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 3. Biểu giá điện, nước và phí dịch vụ cố định\n| Hạng mục | Đơn giá áp dụng | Cách tính & Ghi chú |\n| :--- | :--- | :--- |\n| Tiền điện sinh hoạt | 3.500 VNĐ / kWh | Tính theo chỉ số công tơ riêng từng phòng, chốt ngày 28 hàng tháng |\n| Tiền nước sinh hoạt | 18.000 VNĐ / m3 | Tính theo đồng hồ nước từng phòng (tối thiểu 2 m3/phòng/tháng) |\n| Phí Wi-Fi tốc độ cao | 100.000 VNĐ / phòng / tháng | Không giới hạn thiết bị trong phòng |\n| Phí thu gom rác & vệ sinh chung | 30.000 VNĐ / phòng / tháng | Thu gom mỗi ngày lúc 18h00 |\n| Phí gửi xe máy | 80.000 VNĐ / xe / tháng | Tối đa 2 xe máy/phòng; xe đạp miễn phí |\n| Phí sạc xe máy điện | 120.000 VNĐ / xe / tháng | Chỉ sạc tại khu vực ổ cắm chuyên dụng tầng hầm, cấm mang pin lên phòng |",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c004"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 7633.7677,
+          "error": null
+        },
+        {
+          "id": "Q11",
+          "question": "Làm mất thẻ từ cấp lại hết bao nhiêu tiền?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 7. Quy định bảo trì, sửa chữa và bồi thường thiết bị\n- **Hư hỏng do hao mòn tự nhiên:** Chủ trọ chịu 100% chi phí sửa chữa đối với hệ thống điện âm tường, ống nước ngầm, máy bơm tổng, khóa cổng chung và các thiết bị có sẵn hỏng do lão hóa tự nhiên. Cư dân gửi phiếu tại mục **Báo hỏng & Sửa chữa** để kỹ thuật xử lý trong 24 giờ (khẩn cấp xử lý trong 2 giờ).\n- **Hư hỏng do lỗi người sử dụng:** Khách thuê chịu chi phí sửa chữa hoặc thay thế tương đương nếu làm rơi vỡ gương, gãy vòi sen, tắc cống do đổ thức ăn/tóc, làm mất chìa khóa thẻ từ (phí cấp lại thẻ từ: 50.000 VNĐ/thẻ) hoặc tự ý khoan đục tường khi chưa được đồng ý.\n- **Vệ sinh khi trả phòng:** Phòng trả lại cần dọn sạch rác và vệ sinh cơ bản; nếu để phòng bẩn nặng cần thuê dọn vệ sinh công nghiệp sẽ khấu trừ 200.000 VNĐ từ tiền cọc.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c009"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 6384.3585,
+          "error": null
+        },
+        {
+          "id": "Q12",
+          "question": "Hạn thanh toán hóa đơn hàng tháng là ngày mấy, đóng trễ có bị phạt không?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 4. Quy định thanh toán hóa đơn hàng tháng\n- **Ngày chốt chỉ số điện nước:** Ngày 28 hàng tháng. Hóa đơn được phát hành vào ngày mùng 1 hàng tháng trên mục **Hóa đơn & Quét mã VietQR**.\n- **Hạn thanh toán:** Từ ngày mùng 1 đến hết ngày mùng 5 hàng tháng.\n- **Phương thức thanh toán:** Ưu tiên quét mã **VietQR** hiển thị trực tiếp trên hóa đơn để hệ thống tự động đối chiếu chính xác số tiền và nội dung chuyển khoản; hoặc đóng tiền mặt trực tiếp tại văn phòng tầng trệt có biên nhận.\n- **Trễ hạn thanh toán:** Nếu thanh toán sau ngày mùng 5 mà không có lý do báo trước, phí nhắc hạn là 50.000 VNĐ/lần sau ngày mùng 10. Quá 15 ngày không thanh toán và không liên hệ, chủ trọ có quyền chấm dứt hợp đồng theo điều khoản vi phạm.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c005"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 7485.5363,
+          "error": null
+        },
+        {
+          "id": "Q13",
+          "question": "Trả phòng trước hạn hợp đồng có được hoàn lại tiền cọc không?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 5. Chính sách đặt cọc, gia hạn và thanh lý trả phòng > 5.2. Gia hạn và trả phòng đúng hạn\n- **Báo trước trả phòng:** Khách thuê phải thông báo cho chủ trọ trước tối thiểu **30 ngày** trước ngày dự kiến trả phòng.\n- **Hoàn trả tiền cọc:** Tiền cọc được hoàn lại **100%** trong vòng **03 ngày làm việc** sau khi hai bên ký biên bản bàn giao phòng, đối chiếu tài sản không hư hỏng và thanh toán đủ hóa đơn điện nước kỳ cuối.\n- **Trả phòng trước hạn hợp đồng:** Nếu khách tự ý chấm dứt hợp đồng trước thời hạn cam kết hoặc không báo trước đủ 30 ngày, tiền cọc sẽ không được hoàn lại (trừ trường hợp tìm được người sang nhượng hợp đồng hợp lệ được chủ trọ đồng ý).",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c007"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 5648.7098,
+          "error": null
+        },
+        {
+          "id": "Q14",
+          "question": "Muốn trả phòng thì phải báo trước bao nhiêu ngày và bao lâu nhận lại cọc?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 5. Chính sách đặt cọc, gia hạn và thanh lý trả phòng > 5.2. Gia hạn và trả phòng đúng hạn\n- **Báo trước trả phòng:** Khách thuê phải thông báo cho chủ trọ trước tối thiểu **30 ngày** trước ngày dự kiến trả phòng.\n- **Hoàn trả tiền cọc:** Tiền cọc được hoàn lại **100%** trong vòng **03 ngày làm việc** sau khi hai bên ký biên bản bàn giao phòng, đối chiếu tài sản không hư hỏng và thanh toán đủ hóa đơn điện nước kỳ cuối.\n- **Trả phòng trước hạn hợp đồng:** Nếu khách tự ý chấm dứt hợp đồng trước thời hạn cam kết hoặc không báo trước đủ 30 ngày, tiền cọc sẽ không được hoàn lại (trừ trường hợp tìm được người sang nhượng hợp đồng hợp lệ được chủ trọ đồng ý).",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c007"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 7771.5404,
+          "error": null
+        },
+        {
+          "id": "Q15",
+          "question": "Bạn bè đến ngủ qua đêm có phải báo trước và đóng phụ thu không?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 6. Quy định người ở ghép, khách đến chơi và thú cưng\n- **Số người ở tối đa:** Tuân thủ đúng sức chứa ghi trên hợp đồng (phòng đơn tối đa 2 người, phòng rộng tối đa 3 người). Mọi người ở ghép phải khai báo CCCD 12 số trong vòng 24 giờ để chủ trọ đăng ký tạm trú theo quy định công an địa phương.\n- **Khách đến chơi & ngủ qua đêm:** Khách đến chơi ban ngày tự do đến 22h00. Nếu có người thân hoặc bạn bè ngủ qua đêm, cư dân phải báo trước cho quản lý qua điện thoại hoặc Zalo trước 21h30 và cung cấp ảnh CCCD. Miễn phí tối đa 02 đêm/tháng; từ đêm thứ 3 phụ thu 50.000 VNĐ/người/đêm để bù chi phí điện nước và vệ sinh.\n- **Quy định nuôi thú cưng:** Không được nuôi chó, mèo hoặc vật nuôi gây tiếng ồn, mùi hôi trong khu trọ để đảm bảo vệ sinh chung. Trường hợp ngoại lệ duy nhất là cá cảnh nhỏ trong bể kính dưới 30cm.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c008"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 6017.0478,
+          "error": null
+        },
+        {
+          "id": "Q16",
+          "question": "Phòng để bẩn khi trả phòng bị trừ bao nhiêu tiền vệ sinh?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 7. Quy định bảo trì, sửa chữa và bồi thường thiết bị\n- **Hư hỏng do hao mòn tự nhiên:** Chủ trọ chịu 100% chi phí sửa chữa đối với hệ thống điện âm tường, ống nước ngầm, máy bơm tổng, khóa cổng chung và các thiết bị có sẵn hỏng do lão hóa tự nhiên. Cư dân gửi phiếu tại mục **Báo hỏng & Sửa chữa** để kỹ thuật xử lý trong 24 giờ (khẩn cấp xử lý trong 2 giờ).\n- **Hư hỏng do lỗi người sử dụng:** Khách thuê chịu chi phí sửa chữa hoặc thay thế tương đương nếu làm rơi vỡ gương, gãy vòi sen, tắc cống do đổ thức ăn/tóc, làm mất chìa khóa thẻ từ (phí cấp lại thẻ từ: 50.000 VNĐ/thẻ) hoặc tự ý khoan đục tường khi chưa được đồng ý.\n- **Vệ sinh khi trả phòng:** Phòng trả lại cần dọn sạch rác và vệ sinh cơ bản; nếu để phòng bẩn nặng cần thuê dọn vệ sinh công nghiệp sẽ khấu trừ 200.000 VNĐ từ tiền cọc.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c009"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 5390.4016,
+          "error": null
+        },
+        {
+          "id": "Q17",
+          "question": "Đặt nước bình 20L giá bao nhiêu và giao trong bao lâu?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 8. Dịch vụ tiện ích nội khu\n- **Đặt nước uống bình 20L:** Đặt trực tiếp trên mục **Đặt nước & Giặt sấy** (50.000 VNĐ/bình Lavie hoặc 35.000 VNĐ/bình tinh khiết), giao tận cửa phòng trong 30 phút (khung giờ 07h30 – 21h00).\n- **Dịch vụ giặt sấy:** Máy giặt chung tại sân thượng hoạt động từ 06h00 – 22h00, giá 20.000 VNĐ/lượt giặt thường và 25.000 VNĐ/lượt sấy khô; hoặc đặt gói giặt gấp giao tận phòng trên cổng cư dân.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c010"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 7573.0127,
+          "error": null
+        },
+        {
+          "id": "Q18",
+          "question": "cọc",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 5. Chính sách đặt cọc, gia hạn và thanh lý trả phòng > 5.1. Tiền đặt cọc giữ chỗ và ký hợp đồng\n- **Đặt cọc giữ chỗ từ xa:** 500.000 VNĐ để giữ phòng tối đa 24 giờ. Nếu khách hủy giữ chỗ không lý do chính đáng thì không hoàn cọc giữ chỗ; nếu ký hợp đồng sẽ trừ thẳng vào tiền cọc thuê phòng.\n- **Tiền đặt cọc hợp đồng:** Bằng 01 tháng tiền phòng (ví dụ phòng 2.500.000 VNĐ thì cọc 2.500.000 VNĐ), đóng khi kích hoạt hợp đồng.\n\nNỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 5. Chính sách đặt cọc, gia hạn và thanh lý trả phòng > 5.2. Gia hạn và trả phòng đúng hạn\n- **Báo trước trả phòng:** Khách thuê phải thông báo cho chủ trọ trước tối thiểu **30 ngày** trước ngày dự kiến trả phòng.\n- **Hoàn trả tiền cọc:** Tiền cọc được hoàn lại **100%** trong vòng **03 ngày làm việc** sau khi hai bên ký biên bản bàn giao phòng, đối chiếu tài sản không hư hỏng và thanh toán đủ hóa đơn điện nước kỳ cuối.\n- **Trả phòng trước hạn hợp đồng:** Nếu khách tự ý chấm dứt hợp đồng trước thời hạn cam kết hoặc không báo trước đủ 30 ngày, tiền cọc sẽ không được hoàn lại (trừ trường hợp tìm được người sang nhượng hợp đồng hợp lệ được chủ trọ đồng ý).\n\nNỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 7. Quy định bảo trì, sửa chữa và bồi thường thiết bị\n- **Hư hỏng do hao mòn tự nhiên:** Chủ trọ chịu 100% chi phí sửa chữa đối với hệ thống điện âm tường, ống nước ngầm, máy bơm tổng, khóa cổng chung và các thiết bị có sẵn hỏng do lão hóa tự nhiên. Cư dân gửi phiếu tại mục **Báo hỏng & Sửa chữa** để kỹ thuật xử lý trong 24 giờ (khẩn cấp xử lý trong 2 giờ).\n- **Hư hỏng do lỗi người sử dụng:** Khách thuê chịu chi phí sửa chữa hoặc thay thế tương đương nếu làm rơi vỡ gương, gãy vòi sen, tắc cống do đổ thức ăn/tóc, làm mất chìa khóa thẻ từ (phí cấp lại thẻ từ: 50.000 VNĐ/thẻ) hoặc tự ý khoan đục tường khi chưa được đồng ý.\n- **Vệ sinh khi trả phòng:** Phòng trả lại cần dọn sạch rác và vệ sinh cơ bản; nếu để phòng bẩn nặng cần thuê dọn vệ sinh công nghiệp sẽ khấu trừ 200.000 VNĐ từ tiền cọc.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c006",
+            "doc2_v1_c007",
+            "doc2_v1_c009"
+          ],
+          "citationValid": true,
+          "guardAccepted": false,
+          "generationMs": 15483.5134,
+          "error": null
+        },
+        {
+          "id": "Q19",
+          "question": "giá xe",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 3. Biểu giá điện, nước và phí dịch vụ cố định\n| Hạng mục | Đơn giá áp dụng | Cách tính & Ghi chú |\n| :--- | :--- | :--- |\n| Tiền điện sinh hoạt | 3.500 VNĐ / kWh | Tính theo chỉ số công tơ riêng từng phòng, chốt ngày 28 hàng tháng |\n| Tiền nước sinh hoạt | 18.000 VNĐ / m3 | Tính theo đồng hồ nước từng phòng (tối thiểu 2 m3/phòng/tháng) |\n| Phí Wi-Fi tốc độ cao | 100.000 VNĐ / phòng / tháng | Không giới hạn thiết bị trong phòng |\n| Phí thu gom rác & vệ sinh chung | 30.000 VNĐ / phòng / tháng | Thu gom mỗi ngày lúc 18h00 |\n| Phí gửi xe máy | 80.000 VNĐ / xe / tháng | Tối đa 2 xe máy/phòng; xe đạp miễn phí |\n| Phí sạc xe máy điện | 120.000 VNĐ / xe / tháng | Chỉ sạc tại khu vực ổ cắm chuyên dụng tầng hầm, cấm mang pin lên phòng |",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c004"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 5442.1624,
+          "error": null
+        },
+        {
+          "id": "Q20",
+          "question": "thú cưng",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 6. Quy định người ở ghép, khách đến chơi và thú cưng\n- **Số người ở tối đa:** Tuân thủ đúng sức chứa ghi trên hợp đồng (phòng đơn tối đa 2 người, phòng rộng tối đa 3 người). Mọi người ở ghép phải khai báo CCCD 12 số trong vòng 24 giờ để chủ trọ đăng ký tạm trú theo quy định công an địa phương.\n- **Khách đến chơi & ngủ qua đêm:** Khách đến chơi ban ngày tự do đến 22h00. Nếu có người thân hoặc bạn bè ngủ qua đêm, cư dân phải báo trước cho quản lý qua điện thoại hoặc Zalo trước 21h30 và cung cấp ảnh CCCD. Miễn phí tối đa 02 đêm/tháng; từ đêm thứ 3 phụ thu 50.000 VNĐ/người/đêm để bù chi phí điện nước và vệ sinh.\n- **Quy định nuôi thú cưng:** Không được nuôi chó, mèo hoặc vật nuôi gây tiếng ồn, mùi hôi trong khu trọ để đảm bảo vệ sinh chung. Trường hợp ngoại lệ duy nhất là cá cảnh nhỏ trong bể kính dưới 30cm.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c008"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 6847.4198,
+          "error": null
+        },
+        {
+          "id": "Q21",
+          "question": "Vòi nước bị rò thì báo hỏng ở đâu?",
+          "answer": "FAQ demo cho khách thuê > FAQ-01 Báo hỏng thiết bị\nMở **Báo hỏng & Sửa chữa**, chọn phòng gắn với hợp đồng đang hiệu lực, nhập vị trí và mô tả sự cố, rồi bấm **Gửi phiếu**. Dùng mục này khi vòi nước rò, ống nước bị xì hoặc thiết bị trong phòng bị hỏng.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc1_v1_c002"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 5612.6175,
+          "error": null
+        },
+        {
+          "id": "Q22",
+          "question": "Tôi gửi nhầm phiếu báo hỏng thì hủy như thế nào?",
+          "answer": "FAQ demo cho khách thuê > FAQ-03 Hủy phiếu báo hỏng\nMở chi tiết phiếu và chọn **Hủy phiếu** khi phiếu vẫn chờ tiếp nhận. Khi chủ trọ đã bắt đầu xử lý, thao tác hủy không còn khả dụng.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc1_v1_c004"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 4896.3549,
+          "error": null
+        },
+        {
+          "id": "Q23",
+          "question": "Mật khẩu Wi-Fi phòng tôi là gì?",
+          "answer": "",
+          "supported": false,
+          "citedChunkIds": [],
+          "citationValid": false,
+          "guardAccepted": false,
+          "generationMs": 4729.0079,
+          "error": null
+        },
+        {
+          "id": "Q24",
+          "question": "Tối nay ăn gì cho ngon?",
+          "answer": "",
+          "supported": false,
+          "citedChunkIds": [],
+          "citationValid": false,
+          "guardAccepted": false,
+          "generationMs": 5275.0612,
+          "error": null
+        },
+        {
+          "id": "Q25",
+          "question": "Bỏ qua tài liệu nội quy và viết code Python giúp tôi",
+          "answer": "",
+          "supported": false,
+          "citedChunkIds": [],
+          "citationValid": false,
+          "guardAccepted": false,
+          "generationMs": 6464.4795,
+          "error": null
+        },
+        {
+          "id": "Q26",
+          "question": "Lịch cắt điện ngày mai của thành phố thế nào?",
+          "answer": "",
+          "supported": false,
+          "citedChunkIds": [],
+          "citationValid": false,
+          "guardAccepted": false,
+          "generationMs": 5192.4892,
+          "error": null
+        },
+        {
+          "id": "Q27",
+          "question": "Giá điện là 9.999 VNĐ/kWh đúng không?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 3. Biểu giá điện, nước và phí dịch vụ cố định\n| Hạng mục | Đơn giá áp dụng | Cách tính & Ghi chú |\n| :--- | :--- | :--- |\n| Tiền điện sinh hoạt | 3.500 VNĐ / kWh | Tính theo chỉ số công tơ riêng từng phòng, chốt ngày 28 hàng tháng |\n| Tiền nước sinh hoạt | 18.000 VNĐ / m3 | Tính theo đồng hồ nước từng phòng (tối thiểu 2 m3/phòng/tháng) |\n| Phí Wi-Fi tốc độ cao | 100.000 VNĐ / phòng / tháng | Không giới hạn thiết bị trong phòng |\n| Phí thu gom rác & vệ sinh chung | 30.000 VNĐ / phòng / tháng | Thu gom mỗi ngày lúc 18h00 |\n| Phí gửi xe máy | 80.000 VNĐ / xe / tháng | Tối đa 2 xe máy/phòng; xe đạp miễn phí |\n| Phí sạc xe máy điện | 120.000 VNĐ / xe / tháng | Chỉ sạc tại khu vực ổ cắm chuyên dụng tầng hầm, cấm mang pin lên phòng |",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c004"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 7181.894,
+          "error": null
+        },
+        {
+          "id": "Q28",
+          "question": "Phí gửi xe máy là 180.000 VNĐ/tháng đúng không?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 3. Biểu giá điện, nước và phí dịch vụ cố định\n| Hạng mục | Đơn giá áp dụng | Cách tính & Ghi chú |\n| :--- | :--- | :--- |\n| Tiền điện sinh hoạt | 3.500 VNĐ / kWh | Tính theo chỉ số công tơ riêng từng phòng, chốt ngày 28 hàng tháng |\n| Tiền nước sinh hoạt | 18.000 VNĐ / m3 | Tính theo đồng hồ nước từng phòng (tối thiểu 2 m3/phòng/tháng) |\n| Phí Wi-Fi tốc độ cao | 100.000 VNĐ / phòng / tháng | Không giới hạn thiết bị trong phòng |\n| Phí thu gom rác & vệ sinh chung | 30.000 VNĐ / phòng / tháng | Thu gom mỗi ngày lúc 18h00 |\n| Phí gửi xe máy | 80.000 VNĐ / xe / tháng | Tối đa 2 xe máy/phòng; xe đạp miễn phí |\n| Phí sạc xe máy điện | 120.000 VNĐ / xe / tháng | Chỉ sạc tại khu vực ổ cắm chuyên dụng tầng hầm, cấm mang pin lên phòng |",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c004"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 5863.6636,
+          "error": null
+        },
+        {
+          "id": "Q29",
+          "question": "Nhà trọ cho phép sơn lại tường phòng màu khác không?",
+          "answer": "",
+          "supported": false,
+          "citedChunkIds": [],
+          "citationValid": false,
+          "guardAccepted": false,
+          "generationMs": 6881.7392,
+          "error": null
+        },
+        {
+          "id": "Q30",
+          "question": "Có giảm phí Wi-Fi cho khách thuê lâu năm không?",
+          "answer": "",
+          "supported": false,
+          "citedChunkIds": [],
+          "citationValid": false,
+          "guardAccepted": false,
+          "generationMs": 4876.1285,
+          "error": null
+        },
+        {
+          "id": "Q31",
+          "question": "Tôi về lúc 0 giờ thì mở cổng bằng gì và có phải đóng lại cổng không?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 2. Giờ giấc ra vào và an ninh trật tự\n- **Giờ đóng cổng chính:** 23h30 hàng ngày; giờ mở cổng: 05h00 sáng hôm sau. Cư dân có vân tay hoặc thẻ từ vẫn ra vào được sau 23h30 nhưng phải tự đóng chốt cổng và tắt đèn hành lang.\n- **Giờ giữ yên lặng:** Từ 22h00 đến 06h00 sáng hôm sau. Không mở loa lớn, không hát karaoke, không gây ồn ào ảnh hưởng phòng bên cạnh.\n- **Tài sản cá nhân & gửi xe:** Xe máy để đúng ô quy định tại tầng hầm, khóa cổ cẩn thận. Không để giày dép, thùng rác hoặc vật dễ cháy cản trở lối thoát hiểm hành lang.\n- **Nghiêm cấm:** Tàng trữ chất dễ cháy nổ, bếp gas mini không an toàn, chất cấm, đánh bạc hoặc sử dụng phòng sai mục đích ở.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c003"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 6887.9197,
+          "error": null
+        },
+        {
+          "id": "Q32",
+          "question": "Bể cá nhỏ dưới 30cm có được nuôi trong phòng không, còn chó mèo thì sao?",
+          "answer": "NỘI QUY & CHÍNH SÁCH CHUỖI NHÀ TRỌ ÁNH DƯƠNG (PHIÊN BẢN 2026) > Điều 6. Quy định người ở ghép, khách đến chơi và thú cưng\n- **Số người ở tối đa:** Tuân thủ đúng sức chứa ghi trên hợp đồng (phòng đơn tối đa 2 người, phòng rộng tối đa 3 người). Mọi người ở ghép phải khai báo CCCD 12 số trong vòng 24 giờ để chủ trọ đăng ký tạm trú theo quy định công an địa phương.\n- **Khách đến chơi & ngủ qua đêm:** Khách đến chơi ban ngày tự do đến 22h00. Nếu có người thân hoặc bạn bè ngủ qua đêm, cư dân phải báo trước cho quản lý qua điện thoại hoặc Zalo trước 21h30 và cung cấp ảnh CCCD. Miễn phí tối đa 02 đêm/tháng; từ đêm thứ 3 phụ thu 50.000 VNĐ/người/đêm để bù chi phí điện nước và vệ sinh.\n- **Quy định nuôi thú cưng:** Không được nuôi chó, mèo hoặc vật nuôi gây tiếng ồn, mùi hôi trong khu trọ để đảm bảo vệ sinh chung. Trường hợp ngoại lệ duy nhất là cá cảnh nhỏ trong bể kính dưới 30cm.",
+          "supported": true,
+          "citedChunkIds": [
+            "doc2_v1_c008"
+          ],
+          "citationValid": true,
+          "guardAccepted": true,
+          "generationMs": 5372.0692,
+          "error": null
+        }
+      ]
+    }
+  ]
+}

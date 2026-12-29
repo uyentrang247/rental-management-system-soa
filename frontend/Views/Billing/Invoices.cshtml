@@ -1,0 +1,316 @@
+﻿@model RentalManagement.Frontend.Models.BillingPageViewModel
+@{
+    var isManager = Model.CurrentRole is "ADMIN" or "LANDLORD";
+    var isLandlord = Model.CurrentRole == "LANDLORD";
+    var now = DateTime.UtcNow.AddHours(7);
+    var roomBranchMap = Model.Rooms
+        .GroupBy(r => r.Id)
+        .ToDictionary(g => g.Key, g => (
+            BranchId: g.First().BranchId,
+            BranchName: string.IsNullOrWhiteSpace(g.First().BranchName) ? $"Chi nhánh #{g.First().BranchId}" : g.First().BranchName.Trim()
+        ));
+    var branches = Model.Rooms
+        .Where(r => r.BranchId > 0)
+        .GroupBy(r => r.BranchId)
+        .Select(g => (
+            Id: g.Key,
+            Name: string.IsNullOrWhiteSpace(g.First().BranchName) ? $"Chi nhánh #{g.Key}" : g.First().BranchName.Trim()
+        ))
+        .OrderBy(b => b.Name)
+        .ToList();
+    var hasMultipleBranches = isManager && branches.Count > 1;
+    var invoicedKeys = Model.AllInvoicedKeys;
+    var activeRoomIds = Model.ActiveContracts.Select(c => c.RoomId).ToHashSet();
+    var uninvoicedCount = Model.MeterReadings.Count(m =>
+        !invoicedKeys.Contains($"{m.RoomId}-{m.BillingMonth}-{m.BillingYear}")
+        && (!activeRoomIds.Any() || activeRoomIds.Contains(m.RoomId)));
+    var totalBilled = Model.Invoices.Sum(i => i.TotalAmount);
+    var totalPaid = Model.Invoices.Sum(i => i.PaidAmount);
+    var totalRemaining = Model.Invoices.Sum(i => i.RemainingAmount);
+}
+
+<div class="portal-page-header">
+    <div>
+        <h2>Hóa đơn &amp; Thanh toán VietQR</h2>
+        <p>@(isManager ? "Phát hành hóa đơn định kỳ, theo dõi thanh toán và đối soát công nợ." : "Xem số tiền cần thanh toán, lịch sử hóa đơn và mã VietQR nếu có.")</p>
+    </div>
+    @if (isManager)
+    {
+        <div class="d-flex flex-wrap gap-2">
+            @if (isLandlord)
+            {
+                <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#billingPricingModal">
+                    <i class="bi bi-sliders me-1"></i>Biểu giá
+                </button>
+                <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#bankAccountModal">
+                    <i class="bi bi-bank me-1"></i>Cấu hình STK VietQR
+                </button>
+            }
+            <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createInvoicesModal">
+                <i class="bi bi-plus-lg me-1"></i>Lập hóa đơn@(uninvoicedCount > 0 ? $" ({uninvoicedCount} phòng chờ)" : "")
+            </button>
+        </div>
+    }
+</div>
+
+@if (isLandlord && Model.BankAccount?.IsDefaultFallback == true)
+{
+    <div class="alert alert-warning py-2 small d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <span><i class="bi bi-exclamation-triangle me-1"></i>Bạn chưa cấu hình STK ngân hàng riêng — mã VietQR trên hóa đơn mới đang dùng STK mặc định.</span>
+        <button type="button" class="btn btn-sm btn-outline-dark py-0 px-2" data-bs-toggle="modal" data-bs-target="#bankAccountModal">Cấu hình STK ngay</button>
+    </div>
+}
+
+<!-- 3 Thẻ thống kê -->
+<div class="row g-3 mb-3">
+    <div class="col-md-4"><div class="portal-metric"><dl class="mb-0"><dt>Tổng cước phát hành (@Model.Invoices.Count hóa đơn)</dt><dd class="text-dark">@totalBilled.ToString("N0") đ</dd></dl></div></div>
+    <div class="col-md-4"><div class="portal-metric"><dl class="mb-0"><dt>Đã thực thu</dt><dd class="text-success">@totalPaid.ToString("N0") đ</dd></dl></div></div>
+    <div class="col-md-4"><div class="portal-metric"><dl class="mb-0"><dt>Công nợ còn thiếu</dt><dd class="text-danger">@totalRemaining.ToString("N0") đ</dd></dl></div></div>
+</div>
+
+<!-- Bộ lọc (Tháng, Năm, Chi nhánh, Phòng, Trạng thái) -->
+<form method="get" action="/Billing/Invoices" class="portal-filter-bar row g-2 align-items-end">
+        <div class="col-6 col-md-2 col-xl-1">
+            <label class="form-label small text-muted">Tháng</label>
+            <select name="month" class="form-select form-select-sm">
+                <option value="">Tất cả</option>
+                @for (int m = 1; m <= 12; m++)
+                {
+                    <option value="@m" selected="@(Model.FilterMonth == m)">T@m</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-2 col-xl-1">
+            <label class="form-label small text-muted">Năm</label>
+            <input type="number" name="year" class="form-control form-control-sm" value="@Model.FilterYear" placeholder="@now.Year" />
+        </div>
+        @if (hasMultipleBranches)
+        {
+            <div class="col-md-4 col-xl-3">
+                <label class="form-label small text-muted">Chi nhánh</label>
+                <select name="branchId" id="invFilterBranchId" class="form-select form-select-sm">
+                    <option value="">-- Tất cả chi nhánh --</option>
+                    @foreach (var b in branches)
+                    {
+                        <option value="@b.Id" selected="@(Model.FilterBranchId == b.Id)">@b.Name</option>
+                    }
+                </select>
+            </div>
+        }
+        @if (isManager)
+        {
+            <div class="col-md-4 col-xl-3">
+                <label class="form-label small text-muted">Phòng</label>
+                <select name="roomId" id="invFilterRoomId" class="form-select form-select-sm">
+                    <option value="">-- Tất cả phòng --</option>
+                    @if (hasMultipleBranches)
+                    {
+                        foreach (var grp in Model.Rooms.GroupBy(r => (r.BranchId, Name: string.IsNullOrWhiteSpace(r.BranchName) ? $"Chi nhánh #{r.BranchId}" : r.BranchName.Trim())).OrderBy(g => g.Key.Name))
+                        {
+                            <optgroup label="@grp.Key.Name" data-branch-id="@grp.Key.BranchId">
+                                @foreach (var r in grp.OrderBy(x => x.RoomCode))
+                                {
+                                    <option value="@r.Id" data-branch-id="@r.BranchId" selected="@(Model.FilterRoomId == r.Id)">@r.RoomCode - @r.Name</option>
+                                }
+                            </optgroup>
+                        }
+                    }
+                    else
+                    {
+                        foreach (var r in Model.Rooms.OrderBy(x => x.RoomCode))
+                        {
+                            <option value="@r.Id" selected="@(Model.FilterRoomId == r.Id)">@r.RoomCode - @r.Name</option>
+                        }
+                    }
+                </select>
+            </div>
+        }
+        <div class="col-md-4 col-xl-2">
+            <label class="form-label small text-muted">Trạng thái</label>
+            <select name="status" class="form-select form-select-sm">
+                <option value="">-- Tất cả --</option>
+                <option value="ISSUED" selected="@(Model.FilterStatus == "ISSUED")">Chưa thanh toán</option>
+                <option value="PARTIALLY_PAID" selected="@(Model.FilterStatus == "PARTIALLY_PAID")">Nộp một phần</option>
+                <option value="PAID" selected="@(Model.FilterStatus == "PAID")">Đã thu đủ</option>
+            </select>
+        </div>
+        <div class="col-md-4 col-xl-2 d-flex gap-2">
+            <button type="submit" class="btn btn-sm btn-primary text-nowrap">Lọc hóa đơn</button>
+            <a href="/Billing/Invoices" class="btn btn-sm btn-outline-secondary text-nowrap">Đặt lại</a>
+        </div>
+    </form>
+
+    <!-- Bảng hóa đơn -->
+    <div class="card shadow-sm mb-4">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Mã HĐ</th>
+                        <th>Phòng / Khách</th>
+                        <th>Kỳ</th>
+                        <th class="text-end">Tổng tiền</th>
+                        <th class="text-end">Đã thu</th>
+                        <th class="text-end">Còn nợ</th>
+                        <th>Trạng thái</th>
+                        <th class="text-center">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Invoices.Any())
+                    {
+                        <tr><td colspan="8" class="text-center text-muted py-4">Chưa có hóa đơn nào.</td></tr>
+                    }
+                    @foreach (var inv in Model.Invoices)
+                    {
+                        var (statusLabel, badge) = inv.Status switch
+                        {
+                            "PAID" => ("Đã thu", "status-pill-success"),
+                            "PARTIALLY_PAID" => ("Thu một phần", "status-pill-warning"),
+                            "OVERDUE" => ("Quá hạn", "status-pill-danger"),
+                            "CANCELLED" => ("Đã hủy", "status-pill-neutral"),
+                            _ => ("Chưa thu", "status-pill-danger")
+                        };
+                        <tr>
+                            <td class="fw-semibold text-nowrap">
+                                @inv.InvoiceCode
+                                @if (inv.MaintenanceCharge > 0)
+                                {
+                                    <div><span class="badge status-pill-info" style="font-size:.7rem;">+Sửa chữa @inv.MaintenanceCharge.ToString("N0") đ</span></div>
+                                }
+                            </td>
+                            <td class="text-nowrap">
+                                <div class="fw-semibold">@inv.RoomCode</div>
+                                @if (hasMultipleBranches && roomBranchMap.TryGetValue(inv.RoomId, out var invBranch) && !string.IsNullOrWhiteSpace(invBranch.BranchName))
+                                {
+                                    <div class="text-muted" style="font-size:.74rem;">@invBranch.BranchName</div>
+                                }
+                                <small class="text-muted">@inv.TenantName</small>
+                            </td>
+                            <td class="text-nowrap">@inv.BillingMonth/@inv.BillingYear</td>
+                            <td class="text-end fw-semibold text-nowrap">@inv.TotalAmount.ToString("N0") đ</td>
+                            <td class="text-end text-success text-nowrap">@inv.PaidAmount.ToString("N0") đ</td>
+                            <td class="text-end text-danger fw-bold text-nowrap">@inv.RemainingAmount.ToString("N0") đ</td>
+                            <td class="text-nowrap">
+                                <span class="badge @badge">@statusLabel</span>
+                                @if (inv.PaidAt.HasValue)
+                                {
+                                    <div class="text-muted" style="font-size:.73rem;">@inv.PaidAt.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm")</div>
+                                }
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <div class="d-inline-flex align-items-center gap-1">
+                                    <button class="btn btn-sm btn-outline-secondary" data-invoice-action="detail"
+                                            data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RoomCode, inv.TenantName, inv.Status, (long)inv.TotalAmount, (long)inv.PaidAmount, inv.RoomCharge.ToString("N0"), inv.ElectricityCharge.ToString("N0"), inv.WaterCharge.ToString("N0"), inv.ServiceCharge.ToString("N0"), inv.MaintenanceCharge.ToString("N0"), inv.TotalAmount.ToString("N0"), inv.PaidAmount.ToString("N0"), inv.RemainingAmount.ToString("N0"), inv.DueDate.ToString("dd/MM/yyyy"), inv.Notes ?? "", inv.PaidAt.HasValue ? inv.PaidAt.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss") : "" })">
+                                        Chi tiết
+                                    </button>
+                                    @if (inv.Status != "PAID")
+                                    {
+                                        <button class="btn btn-sm btn-outline-primary" data-invoice-action="qr"
+                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RoomCode, (long)inv.TotalAmount, (long)inv.PaidAmount, (long)inv.RemainingAmount, inv.VietQrImageUrl ?? "", inv.BankId ?? "", inv.BankAccountNo ?? "", inv.BankAccountName ?? "" })">
+                                            VietQR
+                                        </button>
+                                        @if (isManager)
+                                        {
+                                            <button class="btn btn-sm btn-primary" data-invoice-action="pay"
+                                                    data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, (long)inv.RemainingAmount })">
+                                                Thu tiền
+                                            </button>
+                                            <div class="btn-group">
+                                                <button type="button" class="btn btn-sm btn-light border dropdown-toggle px-2" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Thao tác khác cho @inv.InvoiceCode">
+                                                    •••
+                                                </button>
+                                                <ul class="dropdown-menu dropdown-menu-end shadow-sm small">
+                                                    @if (ViewData["EnableDemoWebhook"] is true)
+                                                    {
+                                                    <li>
+                                                        <button type="button" class="dropdown-item" data-invoice-action="sim"
+                                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RemainingAmount.ToString("N0"), (long)inv.RemainingAmount })">
+                                                            <i class="bi bi-lightning-charge me-2 text-primary"></i>Mô phỏng Webhook
+                                                        </button>
+                                                    </li>
+                                                    }
+                                                    <li>
+                                                        <button type="button" class="dropdown-item" data-invoice-action="remind"
+                                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, inv.RoomCode, inv.TenantName, inv.RemainingAmount.ToString("N0") })">
+                                                            <i class="bi bi-bell me-2 text-warning"></i>Gửi nhắc nợ
+                                                        </button>
+                                                    </li>
+                                                    <li>
+                                                        <button type="button" class="dropdown-item" data-invoice-action="edit"
+                                                                data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode, (long)inv.ServiceCharge, inv.Notes ?? "" })">
+                                                            <i class="bi bi-pencil me-2 text-secondary"></i>Sửa hóa đơn
+                                                        </button>
+                                                    </li>
+                                                    @if (inv.PaidAmount == 0)
+                                                    {
+                                                        <li><hr class="dropdown-divider" /></li>
+                                                        <li>
+                                                            <button type="button" class="dropdown-item text-danger" data-invoice-action="del"
+                                                                    data-args="@System.Text.Json.JsonSerializer.Serialize(new object?[] { inv.Id, inv.InvoiceCode })">
+                                                                <i class="bi bi-trash me-2"></i>Xóa hóa đơn
+                                                            </button>
+                                                        </li>
+                                                    }
+                                                </ul>
+                                            </div>
+                                        }
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    @if (isManager)
+    {
+        <!-- Nhật ký gửi Email nhắc nợ (Sprint 2 4.3) -->
+        <div class="card shadow-sm">
+            <div class="card-header bg-white fw-semibold">
+                <i class="bi bi-envelope-paper me-1"></i> Nhật ký gửi Email nhắc nợ VietQR (@Model.ReminderLogs.Count)
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead>
+                        <tr>
+                            <th>Thời gian</th>
+                            <th>Mã HĐ</th>
+                            <th>Người nhận</th>
+                            <th>Email</th>
+                            <th class="text-end">Số nợ nhắc</th>
+                            <th>Kênh / Trạng thái</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.ReminderLogs.Any())
+                        {
+                            <tr><td colspan="6" class="text-center text-muted py-3">Chưa có lịch sử gửi email nhắc nợ.</td></tr>
+                        }
+                        @foreach (var log in Model.ReminderLogs)
+                        {
+                            <tr>
+                                <td class="text-nowrap text-muted">@log.SentAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="fw-semibold">@log.InvoiceCode</td>
+                                <td>@log.RecipientName</td>
+                                <td><code>@log.RecipientEmail</code></td>
+                                <td class="text-end fw-semibold text-danger">@log.RemainingAmount.ToString("N0") đ</td>
+                                <td class="text-nowrap">
+                                    <span class="badge bg-light text-dark border me-1">@log.DeliveryMode</span>
+                                    <span class="badge @(log.Status == "SENT" ? "bg-success" : log.Status == "DRAFT" ? "bg-secondary" : "bg-danger")">@(log.Status == "SENT" ? "Đã gửi" : log.Status == "DRAFT" ? "Chỉ lưu local" : "Gửi lỗi")</span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+<partial name="_InvoiceModals" model="Model" />
+
+@section Scripts {
+    <script src="~/js/billing-invoices.js" asp-append-version="true"></script>
+}

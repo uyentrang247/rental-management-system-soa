@@ -1,0 +1,88 @@
+@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+@{
+    ViewData["Title"] = "Cổng Thông Tin Người Thuê";
+    var fullName = HttpContextAccessor.HttpContext?.Session.GetString("FullName");
+}
+@if (ViewBag.RenewalNotices is List<RentalManagement.Frontend.Models.RenewalNoticeViewModel> renewalNotices)
+{
+    <partial name="_RenewalNotices" model="renewalNotices" />
+}
+
+<section class="portal-summary portal-tenant-hero mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h1>Không gian cư dân</h1>
+            <p>Xin chào, <strong>@fullName</strong>. Tra cứu hợp đồng, thanh toán VietQR, đặt tiện ích và hỏi trợ lý nội quy khu trọ.</p>
+        </div>
+        <a asp-controller="Billing" asp-action="Index" class="btn btn-primary">
+            <i class="bi bi-qr-code-scan me-1" aria-hidden="true"></i> Xem hóa đơn &amp; VietQR
+        </a>
+    </div>
+</section>
+
+<section aria-labelledby="tenantTasksHeading" class="portal-tenant-tasks">
+    <h2 id="tenantTasksHeading" class="portal-section-title">Việc của bạn</h2>
+    <div class="row g-3">
+    <div class="col-md-6 col-xl-4">
+        <div class="portal-tenant-card">
+            <div>
+                <span class="portal-metric-icon mb-3"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
+                <h3>Hợp đồng &amp; Người ở ghép</h3>
+                <p>Xem thông tin hợp đồng thuê phòng đang hiệu lực, thời hạn thuê và danh sách người ở cùng.</p>
+            </div>
+            <div>
+                <a asp-controller="Contracts" asp-action="Index" class="btn btn-outline-primary btn-sm">Xem hợp đồng</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6 col-xl-4">
+        <div class="portal-tenant-card">
+            <div>
+                <span class="portal-metric-icon mb-3"><i class="bi bi-receipt" aria-hidden="true"></i></span>
+                <h3>Hóa đơn &amp; VietQR</h3>
+                <p>Xem chi tiết tiền phòng, chỉ số điện nước hàng tháng và quét mã VietQR thanh toán nhanh.</p>
+            </div>
+            <div>
+                <a asp-controller="Billing" asp-action="Index" class="btn btn-outline-primary btn-sm">Xem hóa đơn</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6 col-xl-4">
+        <div class="portal-tenant-card">
+            <div>
+                <span class="portal-metric-icon mb-3"><i class="bi bi-basket" aria-hidden="true"></i></span>
+                <h3>Đặt nước &amp; Giặt sấy</h3>
+                <p>Xem danh mục dịch vụ nội khu và đặt giao tận phòng đang thuê.</p>
+            </div>
+            <div>
+                <a asp-controller="Commerce" asp-action="Index" class="btn btn-outline-primary btn-sm">Mở gian hàng</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="portal-tenant-card">
+            <div>
+                <span class="portal-metric-icon mb-3"><i class="bi bi-tools" aria-hidden="true"></i></span>
+                <h3>Báo hỏng &amp; Sửa chữa</h3>
+                <p>Gửi phiếu báo sự cố điện nước, thiết bị trong phòng và theo dõi tiến độ xử lý của chủ trọ.</p>
+            </div>
+            <div>
+                <a asp-controller="Maintenance" asp-action="Index" class="btn btn-outline-primary btn-sm">Gửi yêu cầu</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="portal-tenant-card">
+            <div>
+                <span class="portal-metric-icon mb-3"><i class="bi bi-person-gear" aria-hidden="true"></i></span>
+                <h3>Hồ sơ &amp; Đổi mật khẩu</h3>
+                <p>Kiểm tra thông tin tài khoản và cập nhật mật khẩu cá nhân sau khi được chủ trọ cấp tài khoản.</p>
+            </div>
+            <div>
+                <a asp-controller="Auth" asp-action="Profile" class="btn btn-outline-primary btn-sm">Mở hồ sơ</a>
+            </div>
+        </div>
+    </div>
+    </div>
+</section>

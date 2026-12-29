@@ -1,8 +1,257 @@
+@model CommercePage
 @{
-    ViewData["Title"] = "Dịch Vụ Tiện Ích & Đối Soát Lãi/Lỗ";
+    ViewData["Title"] = "Tiện ích nội khu";
+    var tab = Context.Request.Query["tab"].ToString();
 }
 
-<div class="p-4 bg-light rounded border">
-    <h3>Dịch Vụ Tiện Ích & Đối Soát Lãi/Lỗ</h3>
-    <p class="text-muted mb-0">Gian hàng dịch vụ nội khu, chi phí nhà cung cấp và thống kê lợi nhuận.</p>
+@if (!string.IsNullOrEmpty(tab))
+{
+    <div class="portal-summary">
+        <h1>Dịch Vụ Tiện Ích &amp; Đối Soát Lãi/Lỗ</h1>
+        <p>Gian hàng dịch vụ nội khu, chi phí nhà cung cấp và thống kê lợi nhuận.</p>
+    </div>
+    return;
+}
+
+<div class="portal-page-header">
+    <div>
+        <h2>@(Model.IsLandlord ? "Quản lý dịch vụ tiện ích nội khu" : "Đặt nước & Giặt sấy nội khu")</h2>
+        <p>@(Model.IsLandlord ? "Cập nhật danh mục sản phẩm, giá bán, tồn kho và xác nhận thu tiền đơn dịch vụ." : "Chọn phòng đang thuê và đặt giao nước uống, giặt sấy tận cửa.")</p>
+    </div>
 </div>
+
+@if (TempData["CommerceSuccess"] is string success)
+{
+    <div class="alert alert-success alert-dismissible fade show py-2 small" role="status">@success<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>
+}
+@if ((TempData["CommerceError"] as string ?? Model.Error) is string error)
+{
+    <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">@error<button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button></div>
+}
+
+@if (Model.IsLandlord)
+{
+    <details class="card shadow-sm mb-4">
+        <summary class="card-header bg-white fw-semibold py-3" style="cursor:pointer;">
+            <i class="bi bi-plus-circle text-success me-2"></i>Thêm mặt hàng dịch vụ mới
+        </summary>
+        <div class="card-body">
+            <form method="post" asp-action="SaveProduct" class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Tên mặt hàng</label>
+                    <input class="form-control form-control-sm" name="name" maxlength="120" placeholder="VD: Nước bình Lavie 20L" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold">Giá bán (đ)</label>
+                    <input class="form-control form-control-sm" name="unitPrice" type="number" min="0" step="any" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold">Giá vốn (đ)</label>
+                    <input class="form-control form-control-sm" name="costPrice" type="number" min="0" step="any" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold">Tồn kho</label>
+                    <input class="form-control form-control-sm" name="stockQuantity" type="number" min="0" required />
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-primary btn-sm w-100"><i class="bi bi-plus-lg me-1"></i>Thêm</button>
+                </div>
+            </form>
+        </div>
+    </details>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h3 class="h6 fw-bold mb-0"><i class="bi bi-box-seam me-2 text-success"></i>Danh mục mặt hàng hiện có (@Model.Products.Count)</h3>
+        </div>
+        <div class="card-body">
+            @if (Model.Products.Count == 0)
+            {
+                <div class="portal-empty"><i class="bi bi-basket"></i>Chưa có mặt hàng nào. Mở mục "Thêm mặt hàng dịch vụ mới" ở trên để tạo.</div>
+            }
+            @foreach (var product in Model.Products)
+            {
+                <form method="post" asp-action="SaveProduct" class="row g-2 align-items-end border rounded-3 p-3 mb-2 bg-light bg-opacity-50">
+                    <input type="hidden" name="id" value="@product.Id" />
+                    <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Tên mặt hàng</label>
+                        <input class="form-control form-control-sm" name="name" maxlength="120" value="@product.Name" required />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small text-muted mb-1">Giá bán (đ)</label>
+                        <input class="form-control form-control-sm" name="unitPrice" type="number" min="0" step="any"
+                               value="@product.UnitPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)" required />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small text-muted mb-1">Giá vốn (đ)</label>
+                        <input class="form-control form-control-sm" name="costPrice" type="number" min="0" step="any"
+                               value="@product.CostPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)" required />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small text-muted mb-1">Tồn kho</label>
+                        <input class="form-control form-control-sm" name="stockQuantity" type="number" min="0" value="@product.StockQuantity" required />
+                    </div>
+                    <div class="col-md-2">
+                        <button class="btn btn-outline-primary btn-sm w-100">Lưu thay đổi</button>
+                    </div>
+                </form>
+            }
+        </div>
+    </div>
+}
+else if (Model.Contracts.Count > 0)
+{
+    <form method="get" asp-action="Index" class="portal-filter-bar d-flex flex-wrap gap-2 align-items-center">
+        <label for="contractId" class="small fw-semibold mb-0">Phòng giao hàng:</label>
+        <select class="form-select form-select-sm w-auto" id="contractId" name="contractId" required>
+            <option value="">Chọn phòng</option>
+            @foreach (var contract in Model.Contracts)
+            {
+                <option value="@contract.Id" selected="@(Model.ContractId == contract.Id)">@(string.IsNullOrWhiteSpace(contract.RoomCode) ? $"Phòng #{contract.RoomId}" : $"Phòng {contract.RoomCode}")</option>
+            }
+        </select>
+        <button class="btn btn-primary btn-sm">Xem danh mục</button>
+    </form>
+
+    @if (Model.ContractId.HasValue && Model.Products.Count == 0 && Model.Error is null)
+    {
+        <div class="portal-empty"><i class="bi bi-basket"></i>Danh mục khu trọ hiện chưa có mặt hàng nào.</div>
+    }
+    else if (Model.Products.Count > 0)
+    {
+        <div class="row g-3">
+            @foreach (var product in Model.Products)
+            {
+                <div class="col-md-6 col-xl-4">
+                    <form method="post" asp-action="PlaceOrder" class="portal-tenant-card">
+                        <input type="hidden" name="contractId" value="@Model.ContractId" />
+                        <input type="hidden" name="productId" value="@product.Id" />
+                        <div>
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <span class="portal-metric-icon"><i class="bi bi-bag-check"></i></span>
+                                <span class="badge @(product.StockQuantity > 0 ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary-subtle text-secondary")">
+                                    @(product.StockQuantity > 0 ? $"Còn {product.StockQuantity}" : "Tạm hết")
+                                </span>
+                            </div>
+                            <h6>@product.Name</h6>
+                            <div class="fs-5 fw-bold text-success">@product.UnitPrice.ToString("N0") đ</div>
+                        </div>
+                        @if (product.StockQuantity > 0)
+                        {
+                            <div class="d-flex gap-2 align-items-end pt-2 border-top">
+                                <div class="flex-grow-1">
+                                    <label class="form-label small text-muted mb-1">Số lượng</label>
+                                    <input class="form-control form-control-sm" name="quantity" type="number" value="1" min="1"
+                                           max="@product.StockQuantity" required />
+                                </div>
+                                <button class="btn btn-primary btn-sm px-3">Đặt hàng</button>
+                            </div>
+                        }
+                    </form>
+                </div>
+            }
+        </div>
+    }
+}
+else if (Model.Error is null)
+{
+    <div class="portal-empty">
+        <i class="bi bi-file-earmark-lock"></i>
+        Cần có hợp đồng thuê đang hiệu lực để đặt tiện ích nội khu.
+    </div>
+}
+
+@if (Model.IsLandlord)
+{
+    <section class="card shadow-sm mt-4">
+        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h3 class="h6 fw-bold mb-1"><i class="bi bi-cash-coin me-2 text-success"></i>Thu tiền đơn dịch vụ</h3>
+                <p class="text-muted small mb-0">Xác nhận sau khi đã nhận đủ tiền. Chỉ đơn đã thu mới được tính vào báo cáo lãi/lỗ.</p>
+            </div>
+            <form method="get" asp-action="Index" class="d-flex flex-wrap gap-2 align-items-center">
+                <label for="orderStatus" class="small text-muted mb-0">Trạng thái:</label>
+                <select id="orderStatus" name="status" class="form-select form-select-sm w-auto">
+                    <option value="">Tất cả</option>
+                    <option value="UNPAID" selected="@(Model.Status == "UNPAID")">Chưa thu</option>
+                    <option value="PAID" selected="@(Model.Status == "PAID")">Đã thu</option>
+                </select>
+                <button class="btn btn-outline-primary btn-sm">Lọc đơn</button>
+            </form>
+        </div>
+        <div class="card-body p-0">
+            @if (Model.Orders.Count == 0)
+            {
+                <div class="text-center text-muted py-4 small">Chưa có đơn dịch vụ nào.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Đơn</th>
+                                <th>Phòng</th>
+                                <th class="text-end">Số tiền</th>
+                                <th>Trạng thái</th>
+                                <th class="text-end">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var order in Model.Orders)
+                            {
+                                <tr>
+                                    <td class="fw-semibold">#@order.Id</td>
+                                    <td><span class="badge bg-light text-dark border">Phòng #@order.RoomId</span></td>
+                                    <td class="text-end fw-semibold text-nowrap">@order.TotalAmount.ToString("N0") đ</td>
+                                    <td>
+                                        @if (order.PaymentStatus == "PAID")
+                                        {
+                                            <span class="badge bg-success">Đã thu</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning text-dark">Chưa thu</span>
+                                        }
+                                    </td>
+                                    <td class="text-end">
+                                        @if (order.PaymentStatus != "PAID" && order.HasCostSnapshot)
+                                        {
+                                            <form method="post" asp-action="Collect" class="d-inline" onsubmit="return confirm('Xác nhận đã nhận đủ tiền dịch vụ?');">
+                                                <input type="hidden" name="id" value="@order.Id" />
+                                                <input type="hidden" name="orderPage" value="@Model.OrderPage" />
+                                                <input type="hidden" name="status" value="@Model.Status" />
+                                                <button class="btn btn-sm btn-outline-primary">Xác nhận đã thu</button>
+                                            </form>
+                                        }
+                                        else if (!order.HasCostSnapshot)
+                                        {
+                                            <span class="text-muted small">Đơn cũ cần đối soát giá vốn</span>
+                                        }
+                                        else if (order.PaidAt.HasValue)
+                                        {
+                                            <span class="text-muted small">@order.PaidAt.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm")</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+        <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+            <span class="small text-muted">@Model.OrderTotal đơn · Trang @Model.OrderPage / @Math.Max(1, (Model.OrderTotal + 19) / 20)</span>
+            <div class="d-flex gap-2">
+                @if (Model.OrderPage > 1)
+                {
+                    <a asp-action="Index" asp-route-orderPage="@(Model.OrderPage - 1)" asp-route-status="@Model.Status" class="btn btn-sm btn-outline-primary">Trang trước</a>
+                }
+                @if ((long)Model.OrderPage * 20 < Model.OrderTotal)
+                {
+                    <a asp-action="Index" asp-route-orderPage="@(Model.OrderPage + 1)" asp-route-status="@Model.Status" class="btn btn-sm btn-outline-primary">Trang sau</a>
+                }
+            </div>
+        </div>
+    </section>
+}

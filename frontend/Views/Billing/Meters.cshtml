@@ -1,0 +1,502 @@
+﻿@model BillingPageViewModel
+@{
+    ViewData["Title"] = "Ghi chỉ số Điện - Nước";
+    var now = DateTime.UtcNow.AddHours(7);
+    var roomBranchMap = Model.Rooms
+        .GroupBy(r => r.Id)
+        .ToDictionary(g => g.Key, g => (
+            BranchId: g.First().BranchId,
+            BranchName: string.IsNullOrWhiteSpace(g.First().BranchName) ? $"Chi nhánh #{g.First().BranchId}" : g.First().BranchName.Trim()
+        ));
+    var branches = Model.Rooms
+        .Where(r => r.BranchId > 0)
+        .GroupBy(r => r.BranchId)
+        .Select(g => (
+            Id: g.Key,
+            Name: string.IsNullOrWhiteSpace(g.First().BranchName) ? $"Chi nhánh #{g.Key}" : g.First().BranchName.Trim()
+        ))
+        .OrderBy(b => b.Name)
+        .ToList();
+    var hasMultipleBranches = branches.Count > 1;
+    var activeRooms = Model.ActiveContracts
+        .GroupBy(c => c.RoomId)
+        .Select(g => g.First())
+        .Select(c =>
+        {
+            var hasInfo = roomBranchMap.TryGetValue(c.RoomId, out var br);
+            var bId = hasInfo ? br.BranchId : c.BranchId;
+            var bName = hasInfo ? br.BranchName : (bId > 0 ? $"Chi nhánh #{bId}" : "Chưa phân chi nhánh");
+            return (Contract: c, BranchId: bId, BranchName: bName);
+        })
+        .OrderBy(x => x.BranchName)
+        .ThenBy(x => x.Contract.RoomCode)
+        .ToList();
+    var invoicedKeys = Model.Invoices
+        .Select(i => (i.RoomId, i.BillingMonth, i.BillingYear))
+        .ToHashSet();
+    var latestPeriodByRoom = Model.MeterReadings
+        .GroupBy(m => m.RoomId)
+        .ToDictionary(g => g.Key, g => g.Max(x => x.BillingYear * 100 + x.BillingMonth));
+    var earliestPeriodByRoom = Model.MeterReadings
+        .GroupBy(m => m.RoomId)
+        .ToDictionary(g => g.Key, g => g.Min(x => x.BillingYear * 100 + x.BillingMonth));
+}
+
+<div class="portal-page-header">
+    <div>
+        <h2><i class="bi bi-speedometer2 me-2 text-success"></i>Ghi chỉ số Điện - Nước</h2>
+        <p>Chỉ ghi cho phòng đang có hợp đồng ACTIVE · Hỗ trợ nhập tay từng phòng hoặc import file Excel hàng loạt.</p>
+    </div>
+    <a asp-action="Invoices" class="btn btn-outline-primary btn-sm">
+        <i class="bi bi-receipt me-1"></i>Sang trang Hóa đơn &amp; VietQR
+    </a>
+</div>
+
+<div class="row g-3">
+    <!-- CỘT TRÁI: 2 LỰA CHỌN (NHẬP TAY / IMPORT EXCEL) -->
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white pb-2">
+                <div class="fw-semibold mb-2">
+                    <i class="bi bi-plus-circle me-1 text-success"></i>Ghi chỉ số kỳ mới
+                </div>
+                <ul class="nav nav-pills nav-fill gap-1 small" id="meterInputModeTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active py-1 px-2" id="manual-mode-tab" data-bs-toggle="pill" data-bs-target="#manualMeterPane" type="button" role="tab" aria-controls="manualMeterPane" aria-selected="true">
+                            <i class="bi bi-keyboard me-1"></i>Nhập tay
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link py-1 px-2" id="excel-mode-tab" data-bs-toggle="pill" data-bs-target="#excelMeterPane" type="button" role="tab" aria-controls="excelMeterPane" aria-selected="false">
+                            <i class="bi bi-file-earmark-spreadsheet me-1"></i>Import Excel
+                        </button>
+                    </li>
+                </ul>
+            </div>
+            <div class="card-body">
+                @if (!activeRooms.Any())
+                {
+                    <div class="alert alert-warning small mb-0">
+                        Chưa có phòng nào đang có hợp đồng <strong>ACTIVE</strong> để ghi chỉ số điện nước.
+                    </div>
+                }
+                else
+                {
+                    var defaultImportMonth = Model.FilterMonth ?? now.Month;
+                    var defaultImportYear = Model.FilterYear ?? now.Year;
+                    <div class="tab-content" id="meterInputModeContent">
+                        <!-- TAB 1: NHẬP TAY TỪNG PHÒNG -->
+                        <div class="tab-pane fade show active" id="manualMeterPane" role="tabpanel" aria-labelledby="manual-mode-tab">
+                            <form asp-action="RecordMeter" method="post" id="recordMeterForm">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="roomCode" id="recordRoomCode" />
+
+                                @if (hasMultipleBranches)
+                                {
+                                    <div class="mb-2">
+                                        <label class="form-label small fw-semibold" for="recordBranchFilter">Chi nhánh / Cơ sở</label>
+                                        <select id="recordBranchFilter" class="form-select form-select-sm">
+                                            <option value="">-- Tất cả chi nhánh --</option>
+                                            @foreach (var b in branches)
+                                            {
+                                                <option value="@b.Id" selected="@(Model.FilterBranchId == b.Id)">@b.Name</option>
+                                            }
+                                        </select>
+                                    </div>
+                                }
+
+                                <div class="mb-2">
+                                    <label class="form-label small fw-semibold">Phòng đang thuê (HĐ ACTIVE)</label>
+                                    <select name="roomId" id="recordRoomId" class="form-select form-select-sm" required>
+                                        <option value="">-- Chọn phòng --</option>
+                                        @if (hasMultipleBranches)
+                                        {
+                                            foreach (var grp in activeRooms.GroupBy(x => (x.BranchId, x.BranchName)))
+                                            {
+                                                <optgroup label="@grp.Key.BranchName" data-branch-id="@grp.Key.BranchId">
+                                                    @foreach (var item in grp)
+                                                    {
+                                                        var tenant = string.IsNullOrWhiteSpace(item.Contract.Tenant?.FullName) ? "Khách thuê" : item.Contract.Tenant!.FullName;
+                                                        <option value="@item.Contract.RoomId" data-room-code="@item.Contract.RoomCode" data-branch-id="@item.BranchId">@item.Contract.RoomCode — @tenant</option>
+                                                    }
+                                                </optgroup>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            foreach (var item in activeRooms)
+                                            {
+                                                var tenant = string.IsNullOrWhiteSpace(item.Contract.Tenant?.FullName) ? "Khách thuê" : item.Contract.Tenant!.FullName;
+                                                <option value="@item.Contract.RoomId" data-room-code="@item.Contract.RoomCode" data-branch-id="@item.BranchId">@item.Contract.RoomCode — @tenant</option>
+                                            }
+                                        }
+                                    </select>
+                                </div>
+
+                                <div class="row g-2 mb-2">
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold">Tháng</label>
+                                        <input type="number" name="billingMonth" id="recordMonth" class="form-control form-control-sm" min="1" max="12" value="@now.Month" required />
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold">Năm</label>
+                                        <input type="number" name="billingYear" id="recordYear" class="form-control form-control-sm" min="2020" max="2100" value="@now.Year" required />
+                                    </div>
+                                </div>
+
+                                <div id="prevMeterInfo" class="small mb-2 text-muted">Chọn phòng để tự động tải chỉ số kỳ trước.</div>
+
+                                <div class="row g-2 mb-2">
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold">Điện cũ (kWh)</label>
+                                        <input type="number" name="electricityOld" id="recordElecOld" class="form-control form-control-sm" min="0" value="0" required />
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold">Điện mới (kWh)</label>
+                                        <input type="number" name="electricityNew" id="recordElecNew" class="form-control form-control-sm" min="0" value="0" required />
+                                    </div>
+                                </div>
+
+                                <div class="row g-2 mb-2">
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold">Nước cũ (m³)</label>
+                                        <input type="number" name="waterOld" id="recordWaterOld" class="form-control form-control-sm" min="0" value="0" required />
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold">Nước mới (m³)</label>
+                                        <input type="number" name="waterNew" id="recordWaterNew" class="form-control form-control-sm" min="0" value="0" required />
+                                    </div>
+                                </div>
+
+                                <div id="meterUsagePreview" class="small text-muted mb-2"></div>
+                                <div id="meterAnomalyWarn" class="alert alert-warning py-1 px-2 small d-none mb-2"></div>
+                                <div id="meterInvalidErr" class="alert alert-danger py-1 px-2 small d-none mb-2"></div>
+
+                                <button type="submit" id="btnSaveMeter" class="btn btn-success btn-sm w-100">
+                                    <i class="bi bi-check2-circle me-1"></i>Lưu chỉ số điện nước
+                                </button>
+                            </form>
+                        </div>
+
+                        <!-- TAB 2: IMPORT EXCEL HÀNG LOẠT -->
+                        <div class="tab-pane fade" id="excelMeterPane" role="tabpanel" aria-labelledby="excel-mode-tab">
+                            <form id="importMeterForm" enctype="multipart/form-data">
+                                @Html.AntiForgeryToken()
+
+                                <div class="row g-2 mb-2">
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold" for="importMonth">Tháng chốt số</label>
+                                        <input type="number" name="billingMonth" id="importMonth" class="form-control form-control-sm" min="1" max="12" value="@defaultImportMonth" required />
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold" for="importYear">Năm</label>
+                                        <input type="number" name="billingYear" id="importYear" class="form-control form-control-sm" min="2020" max="2100" value="@defaultImportYear" required />
+                                    </div>
+                                </div>
+
+                                @if (hasMultipleBranches)
+                                {
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold" for="importBranchId">Phạm vi chi nhánh</label>
+                                        <select name="branchId" id="importBranchId" class="form-select form-select-sm">
+                                            <option value="">-- Tất cả chi nhánh --</option>
+                                            @foreach (var b in branches)
+                                            {
+                                                <option value="@b.Id" selected="@(Model.FilterBranchId == b.Id)">@b.Name</option>
+                                            }
+                                        </select>
+                                        <div class="form-text">Chọn 1 chi nhánh nếu muốn tải/import riêng dãy đó (tránh nhầm khi các chi nhánh trùng mã phòng).</div>
+                                    </div>
+                                }
+
+                                <div class="border rounded-3 p-2 mb-3 bg-light">
+                                    <div class="small fw-semibold mb-1">
+                                        <span class="badge bg-success me-1">Bước 1</span>Tải file mẫu Excel điền sẵn
+                                    </div>
+                                    <p class="small text-muted mb-2">
+                                        File đã điền sẵn chi nhánh, phòng đang thuê và chỉ số cũ kỳ trước. Bạn chỉ cần điền Điện mới &amp; Nước mới vào ô màu vàng.
+                                    </p>
+                                    <a id="btnDownloadMeterTemplate"
+                                       href="/Billing/DownloadMeterTemplate?month=@defaultImportMonth&year=@defaultImportYear@(Model.FilterBranchId is > 0 ? $"&branchId={Model.FilterBranchId}" : "")"
+                                       class="btn btn-outline-primary btn-sm w-100">
+                                        <i class="bi bi-download me-1"></i>Tải file mẫu T@(defaultImportMonth)/@defaultImportYear (.xlsx)
+                                    </a>
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label small fw-semibold" for="importMeterFile">
+                                        <span class="badge bg-primary me-1">Bước 2</span>Chọn file đã điền (.xlsx / .csv)
+                                    </label>
+                                    <input type="file" name="file" id="importMeterFile" class="form-control form-control-sm" accept=".xlsx,.csv" required />
+                                    <div class="form-text">Tối đa 5 MB. Dòng để trống số mới sẽ tự động bỏ qua để bạn có thể nhập theo từng đợt.</div>
+                                </div>
+
+                                <div class="form-check mb-3">
+                                    <input class="form-check-input" type="checkbox" id="importOverwrite" name="overwriteExisting" value="true" />
+                                    <label class="form-check-label small" for="importOverwrite">
+                                        Ghi đè nếu phòng đã ghi kỳ này (chưa lập hóa đơn)
+                                    </label>
+                                </div>
+
+                                <div id="importClientErr" class="alert alert-danger py-1 px-2 small d-none mb-2"></div>
+
+                                <button type="submit" id="btnPreviewImport" class="btn btn-primary btn-sm w-100">
+                                    <i class="bi bi-table me-1"></i>Kiểm tra file &amp; Xem trước
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- DANH SÁCH CHỈ SỐ ĐÃ GHI -->
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="fw-semibold">Lịch sử chỉ số (@Model.MeterReadings.Count)</span>
+                <form asp-action="Meters" method="get" class="d-flex flex-wrap gap-2 align-items-center">
+                    @if (hasMultipleBranches)
+                    {
+                        <select name="branchId" class="form-select form-select-sm" style="max-width:190px;">
+                            <option value="">Tất cả chi nhánh</option>
+                            @foreach (var b in branches)
+                            {
+                                <option value="@b.Id" selected="@(Model.FilterBranchId == b.Id)">@b.Name</option>
+                            }
+                        </select>
+                    }
+                    <select name="month" class="form-select form-select-sm" style="width:110px;">
+                        <option value="">Tất cả tháng</option>
+                        @for (int m = 1; m <= 12; m++)
+                        {
+                            <option value="@m" selected="@(Model.FilterMonth == m)">Tháng @m</option>
+                        }
+                    </select>
+                    <input type="number" name="year" value="@Model.FilterYear" placeholder="Năm" class="form-control form-control-sm" style="width:86px;" />
+                    <button type="submit" class="btn btn-primary btn-sm">Lọc</button>
+                    @if (Model.FilterMonth.HasValue || Model.FilterYear.HasValue || Model.FilterBranchId.HasValue)
+                    {
+                        <a asp-action="Meters" class="btn btn-outline-secondary btn-sm">Xóa lọc</a>
+                    }
+                </form>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead>
+                        <tr>
+                            <th>Phòng</th>
+                            <th>Kỳ</th>
+                            <th>Điện (Cũ → Mới)</th>
+                            <th>Nước (Cũ → Mới)</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.MeterReadings.Any())
+                        {
+                            <tr><td colspan="6" class="text-center text-muted py-4">Chưa có bản ghi chỉ số nào.</td></tr>
+                        }
+                        @foreach (var m in Model.MeterReadings)
+                        {
+                            var periodKey = m.BillingYear * 100 + m.BillingMonth;
+                            var hasInvoice = invoicedKeys.Contains((m.RoomId, m.BillingMonth, m.BillingYear));
+                            var hasNext = latestPeriodByRoom.TryGetValue(m.RoomId, out var maxP) && periodKey < maxP;
+                            var hasPrev = earliestPeriodByRoom.TryGetValue(m.RoomId, out var minP) && periodKey > minP;
+                            var locked = hasInvoice || hasNext;
+                            roomBranchMap.TryGetValue(m.RoomId, out var rowBranch);
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold">@m.RoomCode</div>
+                                    @if (hasMultipleBranches && !string.IsNullOrWhiteSpace(rowBranch.BranchName))
+                                    {
+                                        <div class="text-muted" style="font-size:.74rem;">@rowBranch.BranchName</div>
+                                    }
+                                </td>
+                                <td>@m.BillingMonth/@m.BillingYear</td>
+                                <td>@m.ElectricityOld → @m.ElectricityNew <span class="badge bg-warning text-dark ms-1">@m.ElectricityUsed kWh</span></td>
+                                <td>@m.WaterOld → @m.WaterNew <span class="badge bg-info text-dark ms-1">@m.WaterUsed m³</span></td>
+                                <td>
+                                    @if (hasInvoice)
+                                    {
+                                        <span class="badge bg-success">Đã lập HĐ</span>
+                                    }
+                                    else if (hasNext)
+                                    {
+
+                                        <span class="badge bg-secondary">Khóa (có kỳ sau)</span>
+                                    }
+                                    else
+                                    {
+
+                                        <span class="badge bg-light text-dark border">Chưa lập HĐ</span>
+                                    }
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    @if (!locked)
+                                    {
+                                        <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2"
+                                                onclick="openEditMeterModal(@m.Id,'@m.RoomCode','@m.BillingMonth/@m.BillingYear',@m.ElectricityOld,@m.ElectricityNew,@m.WaterOld,@m.WaterNew,@(hasPrev ? "true" : "false"))">
+                                            Sửa
+                                        </button>
+                                        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2"
+                                                onclick="openDeleteMeterModal(@m.Id,'@m.RoomCode','@m.BillingMonth/@m.BillingYear')">
+                                            Xóa
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted"><i class="bi bi-lock-fill"></i></span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL SỬA CHỈ SỐ -->
+<div class="modal fade" id="editMeterModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <form asp-action="UpdateMeter" method="post" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="editMeterId" />
+            <div class="modal-header py-2">
+                <h6 class="modal-title fw-bold">Sửa chỉ số <span id="editMeterLabel"></span></h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="editPrevHint" class="small text-muted mb-2 d-none">Số đầu kỳ được khóa khớp với kỳ trước.</div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label small">Điện cũ</label>
+                        <input type="number" name="electricityOld" id="editElecOld" class="form-control form-control-sm" min="0" required />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small">Điện mới</label>
+                        <input type="number" name="electricityNew" id="editElecNew" class="form-control form-control-sm" min="0" required />
+                    </div>
+                </div>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label small">Nước cũ</label>
+                        <input type="number" name="waterOld" id="editWaterOld" class="form-control form-control-sm" min="0" required />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small">Nước mới</label>
+                        <input type="number" name="waterNew" id="editWaterNew" class="form-control form-control-sm" min="0" required />
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+                <button type="submit" class="btn btn-primary btn-sm">Lưu thay đổi</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL XÁC NHẬN XÓA -->
+<div class="modal fade" id="deleteMeterModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <form asp-action="DeleteMeter" method="post" class="modal-content">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="deleteMeterId" />
+            <div class="modal-header py-2">
+                <h6 class="modal-title fw-bold text-danger">Xác nhận xóa chỉ số</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                Bạn chắc chắn muốn xóa chỉ số của <strong id="deleteMeterLabel"></strong>?
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+                <button type="submit" class="btn btn-danger btn-sm">Xóa</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL XEM TRƯỚC & XÁC NHẬN IMPORT EXCEL -->
+<div class="modal fade" id="importPreviewModal" tabindex="-1" aria-labelledby="importPreviewTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <div>
+                    <h6 class="modal-title fw-bold mb-0" id="importPreviewTitle">
+                        <i class="bi bi-file-earmark-spreadsheet me-1 text-success"></i>Kiểm tra dữ liệu Import Excel
+                        <span id="impModalPeriod" class="badge bg-info ms-1"></span>
+                    </h6>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <div id="impSummaryAlert" class="alert py-2 small mb-3"></div>
+
+                <div class="row g-2 mb-3 text-center">
+                    <div class="col-6 col-md-3">
+                        <div class="border rounded-3 p-2 bg-light">
+                            <div class="small text-muted">Hợp lệ sẵn sàng lưu</div>
+                            <div class="fs-5 fw-bold text-success" id="impStatValid">0</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="border rounded-3 p-2 bg-light">
+                            <div class="small text-muted">Cảnh báo bất thường</div>
+                            <div class="fs-5 fw-bold text-warning" id="impStatWarn">0</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="border rounded-3 p-2 bg-light">
+                            <div class="small text-muted">Bỏ qua</div>
+                            <div class="fs-5 fw-bold text-secondary" id="impStatSkip">0</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="border rounded-3 p-2 bg-light">
+                            <div class="small text-muted">Lỗi không thể lưu</div>
+                            <div class="fs-5 fw-bold text-danger" id="impStatError">0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered table-hover align-middle mb-0 small">
+                        <thead>
+                            <tr>
+                                <th class="text-center" style="width:60px;">Dòng</th>
+                                <th>Phòng / Khách thuê</th>
+                                <th>Kỳ</th>
+                                <th>Điện (Cũ → Mới)</th>
+                                <th>Nước (Cũ → Mới)</th>
+                                <th>Trạng thái &amp; Chi tiết</th>
+                            </tr>
+                        </thead>
+                        <tbody id="impPreviewTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span id="impFooterHint" class="small text-muted">Chỉ những dòng hợp lệ mới được lưu vào hệ thống.</span>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnCloseImportModal" data-bs-dismiss="modal">Đóng</button>
+                    <button type="button" class="btn btn-success btn-sm" id="btnConfirmImport" disabled>
+                        <i class="bi bi-check2-all me-1"></i>Xác nhận lưu
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm d-none" id="btnReloadAfterImport">
+                        <i class="bi bi-arrow-clockwise me-1"></i>Hoàn tất &amp; tải lại danh sách
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/billing-meters.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../services/auth-service/RentalManagement.Services.Auth.csproj" />
+    <ProjectReference Include="../../services/room-service/RentalManagement.Services.Room.csproj" />
+    <ProjectReference Include="../../services/contract-service/RentalManagement.Services.Contract.csproj" />
+    <ProjectReference Include="../../services/billing-service/RentalManagement.Services.Billing.csproj" />
+    <ProjectReference Include="../../services/commerce-service/RentalManagement.Services.Commerce.csproj" />
+  </ItemGroup>
+</Project>

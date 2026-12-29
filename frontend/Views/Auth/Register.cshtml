@@ -1,0 +1,86 @@
+@model RentalManagement.Frontend.Models.RegisterViewModel
+@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+@{
+    var actorRole = HttpContextAccessor.HttpContext?.Session.GetString("Role");
+    ViewData["Title"] = "Cấp Tài Khoản Mới";
+}
+
+<div class="portal-page-header">
+    <div><h2>Cấp tài khoản mới</h2><p>Chọn vai trò và điền thông tin người dùng.</p></div>
+</div>
+<div class="row justify-content-center">
+    <div class="col-lg-9 col-xl-8">
+        <div class="card border shadow-sm">
+            <div class="card-body p-4">
+                <h3 class="card-title h5 mb-2">Thông tin tài khoản</h3>
+                <p class="text-muted small mb-4">
+                    @(actorRole == "ADMIN"
+                        ? "Quản trị viên cấp tài khoản cho Chủ trọ / Quản lý hoặc tài khoản Khách thuê."
+                        : "Thông thường tài khoản Khách thuê được hệ thống tự động tạo khi Chủ trọ kích hoạt hợp đồng thuê phòng. Bạn có thể cấp bổ sung tài khoản Khách thuê tại đây.")
+                </p>
+
+                @if (ViewBag.ErrorMessage != null)
+                {
+                    <div class="alert alert-danger py-2 small">@ViewBag.ErrorMessage</div>
+                }
+
+                <form asp-action="Register" method="post">
+                    @Html.AntiForgeryToken()
+
+                    <div class="mb-3">
+                        <label asp-for="Username" class="form-label">Tên đăng nhập</label>
+                        <input asp-for="Username" class="form-control" placeholder="Tối thiểu 3 ký tự" />
+                        <span asp-validation-for="Username" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Password" class="form-label">Mật khẩu khởi tạo</label>
+                        <input asp-for="Password" type="password" class="form-control" placeholder="Tối thiểu 6 ký tự" />
+                        <span asp-validation-for="Password" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="FullName" class="form-label">Họ và tên</label>
+                        <input asp-for="FullName" class="form-control" placeholder="Nhập họ tên đầy đủ" />
+                        <span asp-validation-for="FullName" class="text-danger small"></span>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label asp-for="Email" class="form-label">Email</label>
+                            <input asp-for="Email" class="form-control" placeholder="email@example.com" />
+                            <span asp-validation-for="Email" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label asp-for="Phone" class="form-label">Số điện thoại</label>
+                            <input asp-for="Phone" class="form-control" placeholder="09xxxxxxxx" />
+                        </div>
+                    </div>
+
+                    @if (actorRole == "ADMIN")
+                    {
+                        <div class="mb-3">
+                            <label asp-for="Role" class="form-label">Vai trò</label>
+                            <select asp-for="Role" class="form-select">
+                                <option value="LANDLORD">Chủ trọ / Quản lý (LANDLORD)</option>
+                                <option value="TENANT">Khách thuê trọ (TENANT)</option>
+                                <option value="ADMIN">Quản trị viên (ADMIN)</option>
+                            </select>
+                        </div>
+                    }
+                    else
+                    {
+                        <input type="hidden" asp-for="Role" value="TENANT" />
+                    }
+
+                    <div class="d-flex gap-2 mt-3">
+                        <button type="submit" class="btn btn-primary">Xác Nhận Cấp Tài Khoản</button>
+                        <a asp-action="Users" class="btn btn-outline-secondary">Quay lại</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+

@@ -1,4 +1,13 @@
 using System;
+using System.Security.Claims;
+using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Http;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.IdentityModel.Tokens;
+using RentalManagement.Common;
+using RentalManagement.Services.Commerce.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -8,13 +17,77 @@ using Microsoft.OpenApi.Models;
 using RentalManagement.Services.Commerce.Data;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddHttpClient("AccountVerification", client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:AuthService"] ?? "http://localhost:5001");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 
 // 1. Kết nối cơ sở dữ liệu SQLite độc lập cho service (commerce.db)
 builder.Services.AddDbContext<CommerceDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // 2. Cấu hình Controllers & Swagger UI
-builder.Services.AddControllers();
+var developmentAuth = new ConfigurationBuilder();
+if (builder.Environment.IsDevelopment())
+{
+    developmentAuth.AddJsonFile(Path.Combine(builder.Environment.ContentRootPath,
+        "..", "auth-service", "appsettings.json"), optional: true);
+}
+var authDefaults = developmentAuth.Build();
+string? JwtSetting(string name) => builder.Configuration[$"Jwt:{name}"] ?? authDefaults[$"Jwt:{name}"];
+var jwtKey = JwtSetting("Key") ?? throw new InvalidOperationException("Jwt:Key is missing.");
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = JwtSetting("Issuer"),
+        ValidAudience = JwtSetting("Audience"),
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
+    };
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = context =>
+        {
+            if (!long.TryParse(context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var id) || id <= 0)
+                context.Fail("Invalid user identifier.");
+            return Task.CompletedTask;
+        }
+    };
+});
+builder.Services.AddAuthorization();
+builder.Services.AddScoped<OrderService>();
+builder.Services.AddScoped<MaintenanceService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddHttpClient<BillingIncomeClient>((services, client) =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:BillingService"] ?? "http://localhost:5004");
+    client.Timeout = TimeSpan.FromSeconds(8);
+    var authorization = services.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Headers.Authorization.ToString();
+    if (AuthenticationHeaderValue.TryParse(authorization, out var header) && header.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase))
+        client.DefaultRequestHeaders.Authorization = header;
+});
+builder.Services.AddHttpClient<ContractLookupClient>((services, client) =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:ContractService"] ?? "http://localhost:5003");
+    client.Timeout = TimeSpan.FromSeconds(5);
+    var authorization = services.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Headers.Authorization.ToString();
+    if (AuthenticationHeaderValue.TryParse(authorization, out var header) &&
+        string.Equals(header.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase))
+        client.DefaultRequestHeaders.Authorization = header;
+});
+builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
+{
+    options.InvalidModelStateResponseFactory = context =>
+        new BadRequestObjectResult(ApiResponse<object>.Fail(
+            string.Join(" ", context.ModelState.Values.SelectMany(value => value.Errors)
+                .Select(error => error.ErrorMessage))));
+});
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
@@ -41,7 +114,7 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<CommerceDbContext>();
-    db.Database.EnsureCreated();
+    db.Database.Migrate();
 }
 
 if (app.Environment.IsDevelopment())
@@ -55,6 +128,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("AllowAll");
+app.UseAuthentication();
+app.UseMiddleware<RentalManagement.Security.ActiveAccountMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 

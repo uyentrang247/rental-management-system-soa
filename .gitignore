@@ -484,5 +484,14 @@ $RECYCLE.BIN/
 # SQLite database files
 *.db
 *.db-journal
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
+
+# Local Word documents
+*.[dD][oO][cC][xX]
+
+# Local SOA documentation
+/docs/soa-monitoring.md
+/docs/RAG_ARCHITECTURE_AND_BENCHMARK.md

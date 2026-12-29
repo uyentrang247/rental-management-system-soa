@@ -1,0 +1,63 @@
+﻿@model RentalManagement.Frontend.Models.TenantViewModel
+@{
+    ViewData["Title"] = "Thêm Khách Thuê";
+    var today = DateTime.UtcNow.AddHours(7).Date;
+}
+
+<div class="portal-page-header">
+    <div><h2>Thêm hồ sơ khách thuê</h2><p>Điền thông tin liên hệ để quản lý việc thuê phòng.</p></div>
+</div>
+<div class="row justify-content-center">
+    <div class="col-lg-9 col-xl-8">
+        <div class="card shadow-sm">
+            <div class="card-header fw-bold">Thông tin khách thuê</div>
+            <div class="card-body">
+                @if (!string.IsNullOrWhiteSpace(ViewBag.Error as string))
+                {
+                <div class="alert alert-danger">@ViewBag.Error</div>
+                }
+                <form asp-action="Create" method="post">
+                    <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+                    <div class="mb-3">
+                        <label asp-for="FullName" class="form-label fw-semibold">Họ và Tên *</label>
+                        <input asp-for="FullName" class="form-control" minlength="2" maxlength="150" required />
+                        <span asp-validation-for="FullName" class="text-danger"></span>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label asp-for="IdentityCard" class="form-label fw-semibold">Số CCCD *</label>
+                            <input asp-for="IdentityCard" class="form-control" inputmode="numeric" maxlength="12" pattern="[0-9]{12}" required />
+                            <span asp-validation-for="IdentityCard" class="text-danger"></span>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label asp-for="PhoneNumber" class="form-label fw-semibold">Số Điện Thoại *</label>
+                            <input asp-for="PhoneNumber" type="tel" class="form-control" maxlength="10" pattern="0[0-9]{9}" required />
+                            <span asp-validation-for="PhoneNumber" class="text-danger"></span>
+                            <small class="text-muted">10 chữ số, bắt đầu bằng 0.</small>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Email</label>
+                            <input asp-for="Email" type="email" class="form-control" maxlength="150" />
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label asp-for="DateOfBirth" class="form-label fw-semibold">Ngày Sinh *</label>
+                            <input asp-for="DateOfBirth" type="date" class="form-control" min="@today.AddYears(-120).ToString("yyyy-MM-dd")" max="@today.AddYears(-18).ToString("yyyy-MM-dd")" required />
+                            <span asp-validation-for="DateOfBirth" class="text-danger"></span>
+                            <small class="text-muted">Khách đứng tên hợp đồng phải đủ 18 tuổi.</small>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Quê Quán / Địa Chỉ Thường Trú</label>
+                        <input asp-for="Hometown" class="form-control" maxlength="250" />
+                    </div>
+                    <div class="d-flex justify-content-end gap-2">
+                        <a asp-action="Index" class="btn btn-secondary">Hủy</a>
+                        <button type="submit" class="btn btn-primary">Lưu Hồ Sơ</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

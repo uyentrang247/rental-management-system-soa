@@ -1,0 +1,169 @@
+@model List<RentalManagement.Frontend.Models.UserViewModel>
+@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+@{
+    var actorRole = HttpContextAccessor.HttpContext?.Session.GetString("Role");
+    ViewData["Title"] = actorRole == "ADMIN" ? "Quản Lý Tài Khoản" : "Tài Khoản Khách Thuê";
+}
+
+<div class="portal-page-header">
+    <div>
+        <h2>@(actorRole == "ADMIN" ? "Quản lý tài khoản hệ thống" : "Quản lý tài khoản khách thuê")</h2>
+        <p>
+            @(actorRole == "ADMIN"
+                ? "Quản trị viên cấp tài khoản Chủ trọ / Quản lý và kiểm soát trạng thái truy cập toàn hệ thống."
+                : "Tài khoản Khách thuê được hệ thống tự động cấp khi kích hoạt Hợp đồng và tự động khóa khi thanh lý. Chủ trọ có thể theo dõi hoặc khóa/mở khóa nhanh tại đây.")
+        </p>
+    </div>
+    <a asp-action="Register" class="btn btn-primary btn-sm text-nowrap">
+        <i class="bi bi-person-plus me-1"></i>Cấp tài khoản mới
+    </a>
+</div>
+
+@if (ViewBag.ErrorMessage != null)
+{
+    <div class="alert alert-danger">@ViewBag.ErrorMessage</div>
+}
+
+<p class="portal-table-hint small text-muted mb-2">Vuốt ngang để xem đầy đủ tài khoản.</p>
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 portal-wide-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Tên đăng nhập</th>
+                    <th>Họ và tên</th>
+                    <th>Email / SĐT</th>
+                    <th>Vai trò</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">Chưa có dữ liệu tài khoản.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var user in Model)
+                    {
+                        <tr>
+                            <td>@user.Id</td>
+                            <td class="fw-semibold">@user.Username</td>
+                            <td>@user.FullName</td>
+                            <td class="small text-muted">
+                                <div>@(user.Email ?? "-")</div>
+                                <div>@(user.Phone ?? "-")</div>
+                            </td>
+                            <td>
+                                @{
+                                    var (userRoleText, userRoleClass) = user.Role switch
+                                    {
+                                        "ADMIN" => ("Quản trị", "status-pill-info"),
+                                        "LANDLORD" => ("Chủ trọ", "status-pill-neutral"),
+                                        "TENANT" => ("Khách thuê", "status-pill-neutral"),
+                                        _ => (user.Role, "status-pill-neutral")
+                                    };
+                                }
+                                <span class="badge @userRoleClass">@userRoleText</span>
+                            </td>
+                            <td>
+                                @if (user.IsActive)
+                                {
+                                    <span class="badge status-pill-success">Hoạt động</span>
+                                }
+                                else
+                                {
+                                    <span class="badge status-pill-danger">Đã khóa</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <form asp-action="ToggleStatus" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@user.Id" />
+                                    @if (user.IsActive)
+                                    {
+                                        <button type="submit" name="isActive" value="false" class="btn btn-outline-danger btn-sm">Khóa</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="submit" name="isActive" value="true" class="btn btn-outline-success btn-sm">Mở khóa</button>
+                                    }
+                                </form>
+                                @if (actorRole == "ADMIN" && !user.IsActive && (user.Role is "TENANT" or "LANDLORD"))
+                                {
+                                    <form asp-action="DeleteUser" method="post" class="d-inline" onsubmit="return confirm('Xóa tài khoản này? Hệ thống sẽ kiểm tra các liên kết trước khi xóa.');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@user.Id" />
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Xóa</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@{
+    var emailLogs = ViewBag.EmailLogs as List<RentalManagement.Frontend.Models.EmailLogViewModel>
+        ?? new List<RentalManagement.Frontend.Models.EmailLogViewModel>();
+}
+
+<div class="card border shadow-sm mt-4">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <div>
+            <h6 class="mb-0 fw-semibold">
+                <i class="bi bi-envelope-check me-1"></i> Nhật Ký Gửi Email Thông Tin Tài Khoản
+            </h6>
+            <small class="text-muted">Email cấp tài khoản hướng dẫn người nhận tự thiết lập mật khẩu; nhật ký không lưu mật khẩu.</small>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small portal-wide-table">
+            <thead>
+                <tr>
+                    <th>Thời gian</th>
+                    <th>Người nhận</th>
+                    <th>Email</th>
+                    <th>Nội dung đã gửi</th>
+                    <th>Hình thức / Trạng thái</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (emailLogs.Count == 0)
+                {
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-3">Chưa có email cấp tài khoản nào được gửi.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var mail in emailLogs)
+                    {
+                        <tr>
+                            <td class="text-nowrap text-muted">@mail.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="fw-medium">@mail.RecipientName</td>
+                            <td><code>@mail.RecipientEmail</code></td>
+                            <td>
+                                <div class="fw-semibold">@mail.Subject</div>
+                                <pre class="mb-0 mt-1 text-muted small" style="white-space: pre-wrap; font-family: inherit;">@mail.Content</pre>
+                            </td>
+                            <td class="text-nowrap">
+                                <span class="badge bg-light text-dark border me-1">@mail.DeliveryMode</span>
+                                <span class="badge @(mail.Status == "SENT" ? "bg-success" : "bg-danger")">@mail.Status</span>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+

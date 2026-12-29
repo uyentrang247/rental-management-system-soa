@@ -1,0 +1,124 @@
+@model RentalManagement.Frontend.Models.ChangePasswordViewModel
+@using RentalManagement.Frontend.Models
+@{
+    ViewData["Title"] = "Hồ Sơ Cá Nhân";
+    var user = ViewBag.UserInfo as UserViewModel;
+    var roleBadge = user?.Role switch
+    {
+        "ADMIN" => "bg-danger",
+        "LANDLORD" => "bg-primary",
+        "TENANT" => "bg-success",
+        _ => "bg-secondary"
+    };
+    var roleName = user?.Role switch
+    {
+        "ADMIN" => "Quản trị viên hệ thống (SuperAdmin)",
+        "LANDLORD" => "Chủ trọ / Quản lý cơ sở kinh doanh",
+        "TENANT" => "Khách thuê / Cư dân phòng trọ",
+        _ => user?.Role ?? "Người dùng"
+    };
+}
+
+<div class="portal-page-header">
+    <div><h2>Hồ sơ cá nhân</h2><p>Xem thông tin tài khoản và cập nhật mật khẩu.</p></div>
+</div>
+<div class="row g-3">
+    <!-- Cột trái: Thẻ tóm tắt thông tin tài khoản -->
+    <div class="col-lg-5">
+        <div class="card border shadow-sm">
+            <div class="card-body p-4 border-bottom bg-white">
+                <h5 class="fw-bold mb-1 text-dark">@(user?.FullName ?? "Người dùng")</h5>
+                <p class="text-muted small mb-3">&#64;@(user?.Username ?? "username")</p>
+                <div>
+                    <span class="badge @roleBadge px-2 py-1 text-uppercase me-2" style="font-size: 0.75rem;">
+                        @(user?.Role ?? "TENANT")
+                    </span>
+                    <span class="badge bg-light text-success border px-2 py-1" style="font-size: 0.75rem;">
+                        Đang hoạt động
+                    </span>
+                </div>
+            </div>
+
+            <div class="card-body p-4 bg-white">
+                <h6 class="text-uppercase text-muted fw-semibold mb-3" style="font-size: 0.75rem; letter-spacing: 0.05em;">
+                    Chi tiết tài khoản
+                </h6>
+                <div class="list-group list-group-flush small">
+                    <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center border-bottom">
+                        <span class="text-muted">Tên đăng nhập</span>
+                        <span class="fw-semibold text-dark">@(user?.Username ?? "-")</span>
+                    </div>
+                    <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center border-bottom">
+                        <span class="text-muted">Địa chỉ Email</span>
+                        <span class="text-dark portal-profile-value ms-2">@(user?.Email ?? "Chưa cập nhật")</span>
+                    </div>
+                    <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center border-bottom">
+                        <span class="text-muted">Số điện thoại</span>
+                        <span class="text-dark">@(user?.Phone ?? "Chưa cập nhật")</span>
+                    </div>
+                    <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center border-bottom">
+                        <span class="text-muted">Cấp phân quyền</span>
+                        <span class="text-dark text-end">@roleName</span>
+                    </div>
+                    <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center">
+                        <span class="text-muted">Bảo mật</span>
+                        <span class="text-muted">Mật khẩu và phiên đăng nhập</span>
+                    </div>
+                </div>
+
+                <div class="bg-light p-3 rounded-2 mt-3 text-muted small">Bạn có thể đổi mật khẩu ở phần bên cạnh để bảo vệ tài khoản.</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cột phải: Form Đổi mật khẩu bảo mật -->
+    <div class="col-lg-7">
+        <div class="card border shadow-sm">
+            <div class="card-header bg-white border-bottom p-4">
+                <h6 class="fw-bold mb-1 text-dark">Đổi Mật Khẩu</h6>
+                <small class="text-muted">Cập nhật mật khẩu định kỳ để bảo vệ an toàn cho tài khoản của bạn.</small>
+            </div>
+
+            <div class="card-body p-4 bg-white">
+                <form asp-action="ChangePassword" method="post" autocomplete="off">
+                    @Html.AntiForgeryToken()
+
+                    <div class="mb-3">
+                        <label asp-for="CurrentPassword" class="form-label fw-semibold small text-dark">
+                            Mật khẩu hiện tại <span class="text-danger">*</span>
+                        </label>
+                        <input asp-for="CurrentPassword" type="password" class="form-control" placeholder="Nhập mật khẩu đang sử dụng" required />
+                        <span asp-validation-for="CurrentPassword" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="NewPassword" class="form-label fw-semibold small text-dark">
+                            Mật khẩu mới <span class="text-danger">*</span>
+                        </label>
+                        <input asp-for="NewPassword" type="password" class="form-control" placeholder="Tối thiểu 6 ký tự" required />
+                        <span asp-validation-for="NewPassword" class="text-danger small"></span>
+                        <div class="form-text" style="font-size: 0.78rem;">
+                            Mật khẩu nên kết hợp chữ cái và số để đảm bảo độ an toàn.
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label asp-for="ConfirmPassword" class="form-label fw-semibold small text-dark">
+                            Xác nhận mật khẩu mới <span class="text-danger">*</span>
+                        </label>
+                        <input asp-for="ConfirmPassword" type="password" class="form-control" placeholder="Nhập lại mật khẩu mới" required />
+                        <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+                    </div>
+
+                    <div class="d-flex align-items-center justify-content-between pt-3 border-top">
+                        <span class="text-muted small">Cập nhật có hiệu lực ngay lập tức</span>
+                        <button type="submit" class="btn btn-primary px-4 py-2">
+                            Lưu mật khẩu mới
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+

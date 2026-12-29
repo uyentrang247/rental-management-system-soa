@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/services/">
     <Project Path="services/auth-service/RentalManagement.Services.Auth.csproj" />
+    <Project Path="services/rag-service/RentalManagement.Services.Rag.csproj" />
     <Project Path="services/room-service/RentalManagement.Services.Room.csproj" />
     <Project Path="services/contract-service/RentalManagement.Services.Contract.csproj" />
     <Project Path="services/billing-service/RentalManagement.Services.Billing.csproj" />
@@ -8,5 +9,12 @@
   </Folder>
   <Folder Name="/frontend/">
     <Project Path="frontend/RentalManagement.Frontend.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/rag-service.tests/RentalManagement.Services.Rag.Tests.csproj" />
+    <Project Path="tests/room-service.tests/RentalManagement.Services.Room.Tests.csproj" />
+    <Project Path="tests/contract-service.tests/RentalManagement.Services.Contract.Tests.csproj" />
+    <Project Path="tests/billing-service.tests/RentalManagement.Services.Billing.Tests.csproj" />
+    <Project Path="tests/commerce-service.tests/RentalManagement.Services.Commerce.Tests.csproj" />
   </Folder>
 </Solution>
